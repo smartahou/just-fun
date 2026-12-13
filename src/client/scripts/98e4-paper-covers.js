@@ -63,15 +63,13 @@
     // custom property on every physical turn. This was invalidating the entire
     // book shell even when the photographic cover never changed.
     if(previous?.key===key)return previous.result;
-    const reader=document.getElementById('jfReader');
-    const enabled=!!(bookId&&reader?.classList.contains('paged')&&reader?.classList.contains('jf-aged-paper'));
     view.classList.remove('jf-image-stacks');
-    view.classList.toggle('jf-hardcover-book',enabled);
+    view.classList.toggle('jf-hardcover-book',active);
     // The old v7.100 CSS color filters must not wash out real materials.
     view.style.removeProperty('--jf-cover-shell-filter');
     view.style.removeProperty('--jf-cover-shell-underlay');
     delete view.dataset.coverFinish;
-    if(!enabled){
+    if(!active){
       lastPaint.set(view,{key,result:null});
       view.style.removeProperty('--jf-cover-board-url');
       view.style.removeProperty('--jf-cover-board-color');

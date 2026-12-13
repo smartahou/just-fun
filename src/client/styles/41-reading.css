@@ -54,8 +54,8 @@ body.jfNotesMode #jfDeskNotesClose{display:none}
 body.jfNotesMode .jfDeskNoteActions{grid-column:1;grid-row:2}
 body.jfNotesMode #jfDeskSearchNotes{display:none}
 body.jfNotesMode .jfDeskNoteList{grid-column:1;grid-row:3;max-height:100%;height:100%;min-height:0;overflow-y:auto;border-right:1px solid #ffffff13;padding-right:12px}
-body.jfNotesMode .jfDeskEditor{grid-column:2;grid-row:2/4;min-height:0;display:flex;flex-direction:column;padding:8px 8px 6px}
-body.jfNotesMode .jfDeskEditor textarea{line-height:2}
+body.jfNotesMode .jfDeskEditor{grid-column:2;grid-row:2/4;min-height:0;display:flex;flex-direction:column;gap:16px;padding:8px 8px 6px}
+body.jfNotesMode .jfDeskEditor textarea{font-size:15px;line-height:2}
 body.jfNotesMode #jfDeskNotesEmpty{grid-column:2;grid-row:2/4;align-self:center;color:#8299a5}
 body.jfNotesMode #jfDeskStatus{grid-column:2;grid-row:2}
 @media(max-width:780px){body.jfNotesMode #jfDeskNotes{margin:10px 12px!important;height:calc(100dvh - 110px);column-gap:12px;grid-template-columns:minmax(115px,34%) minmax(0,1fr)}}
@@ -73,7 +73,7 @@ body.jfNotesMode .jfDeskEditor input{font-weight:450;font-size:23px;border-color
 body.jfNotesMode .jfDeskEditor textarea{font-size:16px;line-height:2.1;max-width:900px}
 .jfDeskExcerpt{border:0!important;background:transparent!important;padding:0!important;max-height:38%;display:flex;flex-direction:column;gap:10px}
 .jfDeskExcerpt[hidden]{display:none!important}
-.jfDeskQuote{font:13px/1.8 system-ui;color:#bfddd9;padding:12px 15px;background:#bce6d609;border-left:2px solid #88cabc70;overflow-wrap:anywhere;border-radius:2px 9px 9px 2px;max-height:180px;overflow:auto}
+.jfDeskQuote{font:13px/1.8 system-ui;color:#bfddd9;padding:12px 15px;background:#bce6d609;border-left:2px solid #88cabc70;white-space:pre-wrap;overflow-wrap:anywhere;border-radius:2px 9px 9px 2px;max-height:180px;overflow:auto}
 .jfDeskQuote a,.jfDeskQuote button{display:block;border:0;background:transparent;color:#90d3c8;font:11px/1.5 system-ui;margin-top:7px;padding:4px 0;cursor:pointer}
 #jfDeskJump{display:none!important}
 #feedMagnify,.miniMagnify,.magnifyBtn{display:none!important}
@@ -124,7 +124,18 @@ body.jfNotesMode .jfDeskNoteList{padding-right:12px!important}
   gap:10px;
 }
 .jfReader .jfReadBack{width:36px;height:36px}
-
+body.jfNotesMode #jfDeskNotes{
+  
+  
+  
+  
+  
+  
+  
+  
+  
+  box-sizing:border-box;
+}
 body.jfNotesMode #jfDeskNotes .jfDeskNotesHead{align-self:center}
 body.jfNotesMode #jfDeskNotes .jfDeskNoteList{
   
@@ -319,9 +330,9 @@ body.jfNotesMode #jfDeskNotes{height:calc(100dvh - 91px)!important;max-height:ca
 #jfPdfSharpen[hidden]{display:none!important}
 #jfPdfSharpen[aria-pressed="true"]{color:#a7e5d7;background:#91dcca14}
 .jfPdfVirtualPage.jfPdfSharpSoft canvas{filter:url(#jfPdfSharpenSoft)}
-
+.jfPdfVirtualPage.jfPdfSharpStrong canvas{filter:url(#jfPdfSharpenStrong)}
 .jfPdfVirtualPage.jfPdfPageNight.jfPdfSharpSoft canvas{filter:url(#jfPdfSharpenSoft) invert(1)}
-
+.jfPdfVirtualPage.jfPdfPageNight.jfPdfSharpStrong canvas{filter:url(#jfPdfSharpenStrong) invert(1)}
 .jfDeskQuoteImage{display:block;max-width:min(100%,560px);max-height:370px;width:auto;height:auto;object-fit:contain;border-radius:7px;box-shadow:0 5px 18px #0003;cursor:zoom-in;background:#ffffff08}
 .jfDeskQuote.jfDeskImageQuote{background:transparent;border-left:0;padding:6px 0;max-height:none;overflow:visible}
 .jfDeskQuoteCaption{display:block;max-width:560px;white-space:pre-wrap;color:#b6cec9;font-size:12px;line-height:1.7;margin-top:7px}
@@ -390,7 +401,7 @@ body.jfNotesMode #jfDeskNotes{height:calc(100dvh - 91px)!important;max-height:ca
 .jfPdfMarkItem{width:100%;border:0;background:transparent;color:#b2cbd0;text-align:left;cursor:pointer;display:flex;flex-direction:column;gap:3px;padding:10px 12px;border-radius:9px}
 .jfPdfMarkItem:hover,.jfPdfMarkItem:focus-visible{background:#9fcfc619;outline:none}
 .jfPdfMarkPage{font:600 12px/1.3 system-ui;color:#d8f5ef}
-.jfPdfMarkText{font:11px/1.5 system-ui;color:#8fa9b7;text-overflow:ellipsis;white-space:nowrap;width:100%}
+.jfPdfMarkText{font:11px/1.5 system-ui;color:#8fa9b7;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;width:100%}
 .jfPdfMarksEmpty{padding:12px;color:#8daab4;font:12px system-ui}
 #jfPdfMarksListToggle[aria-expanded="true"]{
   color:#a8e6d7;background:#8fcdbc22;
@@ -525,23 +536,23 @@ body.jfNotesMode #jfDeskNotes{grid-template-columns:minmax(130px,var(--jf-note-l
 body.jfNotesMode .jfDeskNotesDivider{display:block;position:absolute;z-index:8;top:81px;bottom:18px;width:16px;transform:translateX(-50%);cursor:col-resize;touch-action:none;user-select:none;border-radius:8px;outline:none}
 .jfDeskNotesDivider::after{content:'';position:absolute;left:7px;top:0;bottom:0;width:1px;background:#8faeb02c;transition:background .15s,width .15s}
 .jfDeskNotesDivider:hover::after,.jfDeskNotesDivider:focus-visible::after,.jfDeskNotesDivider.jfDragging::after{background:#8fd7c4;width:2px}
-.jfNoteImageBulk{gap:4px;flex:none;}
+.jfNoteImageBulk{display:flex;align-items:center;gap:4px;flex:none;font:11px/1.3 system-ui;color:#90b1b3;white-space:nowrap}
 .jfNoteImageBulk select{background:#14252c;color:#c3e5da;border:1px solid #86c9b72f;border-radius:7px;padding:4px 6px;min-height:26px;cursor:pointer;max-width:82px}
-.jfDeskExcerpt .jfDeskImageQuote{width:var(--jf-quote-width,100%);transition:box-shadow .12s}
+.jfDeskExcerpt .jfDeskImageQuote{width:var(--jf-quote-width,100%);box-sizing:border-box;transition:box-shadow .12s}
 .jfDeskExcerpt .jfDeskImageQuote[data-image-align=center]{}
 .jfDeskExcerpt .jfDeskImageQuote[data-image-align=right]{}
-
-.jfDeskImageControls{gap:5px;margin:5px 0 6px;flex-wrap:wrap;opacity:.65;font:10px system-ui}
+.jfDeskExcerpt .jfDeskImageQuote .jfDeskQuoteImage{object-fit:contain;cursor:default;box-sizing:border-box}
+.jfDeskImageControls{display:flex;align-items:center;gap:5px;margin:5px 0 6px;flex-wrap:wrap;opacity:.65;transition:opacity .15s;font:10px system-ui}
 .jfDeskImageQuote:hover .jfDeskImageControls,.jfDeskImageQuote:focus-within .jfDeskImageControls{opacity:1}
 .jfDeskImageControls input[type=range]{width:86px;accent-color:#83d7c1;cursor:ew-resize}
-.jfDeskImageControls .jfNoteImagePercent{min-width:31px;}
-
+.jfDeskImageControls .jfNoteImagePercent{min-width:31px;text-align:right;font-variant-numeric:tabular-nums;color:#a9d6ca}
+.jfDeskImageControls button{min-width:25px;min-height:24px;cursor:pointer;border-radius:6px;}
 .jfDeskImageControls button[aria-pressed=true]{background:#8dd8c429!important;color:#d2f4ea!important}
 @media(max-width:760px){body.jfNotesMode #jfDeskNotes{column-gap:14px!important}.jfNoteImageBulk{font-size:0}.jfNoteImageBulk select{font-size:11px}}
 
 
 /* v6.86 · bulk image slider, centered handles, full-width image quote controls, more editor breathing room. */
-.jfNoteImageBulk{align-items:center;gap:10px;min-width:min(320px,36vw);max-width:min(420px,40vw);flex:0 1 360px;font:11px/1.3 system-ui;color:#90b1b3;white-space:nowrap}
+.jfNoteImageBulk{display:flex;align-items:center;gap:10px;min-width:min(320px,36vw);max-width:min(420px,40vw);flex:0 1 360px;font:11px/1.3 system-ui;color:#90b1b3;white-space:nowrap}
 .jfNoteImageBulk .jfNoteImageBulkLabel{flex:none}
 .jfNoteImageBulk .jfNoteBulkImageRange{flex:1 1 auto;min-width:130px}
 .jfNoteImageBulk .jfNoteImageBulkPercent{min-width:40px;text-align:right;font-variant-numeric:tabular-nums;color:#cce8df}
@@ -551,7 +562,7 @@ body.jfNotesMode .jfDeskNotesDivider{display:block;position:absolute;z-index:8;t
 .jfDeskImageControls input[type=range]::-moz-range-track,.jfNoteImageBulk input[type=range]::-moz-range-track{height:12px;border-radius:999px;background:#ffffff26;box-shadow:inset 0 0 0 1px #ffffff1f}
 .jfDeskImageControls input[type=range]::-moz-range-thumb,.jfNoteImageBulk input[type=range]::-moz-range-thumb{width:18px;height:18px;border-radius:50%;border:0;background:#97e0d1;box-shadow:0 0 0 1px #bff0e63d,0 3px 10px #0007}
 .jfDeskImageControls input[type=range]::-moz-range-progress,.jfNoteImageBulk input[type=range]::-moz-range-progress{height:12px;border-radius:999px;background:#97e0d1}
-.jfDeskExcerpt .jfDeskImageQuote{gap:8px;margin-left:0!important;margin-right:0!important}
+.jfDeskExcerpt .jfDeskImageQuote{box-sizing:border-box;display:flex;flex-direction:column;gap:8px;margin-left:0!important;margin-right:0!important}
 .jfDeskExcerpt .jfDeskImageQuote .jfDeskQuoteImageFrame{width:var(--jf-quote-width,100%);max-width:100%;box-sizing:border-box;margin-left:0;margin-right:auto}
 .jfDeskExcerpt .jfDeskImageQuote[data-image-align=center] .jfDeskQuoteImageFrame{margin-left:auto;margin-right:auto}
 .jfDeskExcerpt .jfDeskImageQuote[data-image-align=right] .jfDeskQuoteImageFrame{margin-left:auto;margin-right:0}
@@ -954,7 +965,7 @@ body:has(.jfReader.paper) .jfDeskNotes .jfDeskNoteCanvas .jfNoteTextChunk{
 }
 .jfReader.paged .jfReadCenter::-webkit-scrollbar{display:none;height:0}
 .jfReader.paged .jfReadText{
-  height:100%!important;
+  height:100%!important;max-width:none!important;
   padding-left:0!important;padding-right:0!important;padding-top:0!important;padding-bottom:0!important;
   column-width:var(--jf-page-w,600px);
   column-gap:var(--jf-page-gap,40px);
@@ -1000,10 +1011,10 @@ body:has(.jfReader.paper) .jfDeskNotes .jfDeskNoteCanvas .jfNoteTextChunk{
   background-blend-mode:normal,multiply,multiply;
   box-shadow:inset 0 0 60px rgba(122,96,54,.10),0 10px 34px rgba(0,0,0,.55);
 }
-.jfReader.paged .jfReadCenter::before{box-shadow:inset -26px 0 34px -30px rgba(84,62,32,.55),inset 0 0 60px rgba(122,96,54,.10),0 10px 34px rgba(0,0,0,.55)}
-.jfReader.paged .jfReadCenter::after{box-shadow:inset 26px 0 34px -30px rgba(84,62,32,.55),inset 0 0 60px rgba(122,96,54,.10),0 10px 34px rgba(0,0,0,.55)}
+.jfReader.paged .jfReadCenter::before{left:12px;box-shadow:inset -26px 0 34px -30px rgba(84,62,32,.55),inset 0 0 60px rgba(122,96,54,.10),0 10px 34px rgba(0,0,0,.55)}
+.jfReader.paged .jfReadCenter::after{right:12px;box-shadow:inset 26px 0 34px -30px rgba(84,62,32,.55),inset 0 0 60px rgba(122,96,54,.10),0 10px 34px rgba(0,0,0,.55)}
 /* Text flows on top of the sheets; the reader itself must not paint a panel. */
-.jfReader.paged .jfReadText{position:relative;z-index:1;box-shadow:none!important}
+.jfReader.paged .jfReadText{position:relative;z-index:1;background:none!important;box-shadow:none!important}
 /* Narrow windows: one sheet only. */
 @media (max-width:1119px){
   .jfReader.paged .jfReadCenter::after{display:none}
@@ -1064,7 +1075,7 @@ body:has(.jfReader.paper) .jfDeskNotes .jfDeskNoteCanvas .jfNoteTextChunk{
   width:auto!important;height:auto!important;left:0!important;right:0!important;
   top:0!important;bottom:0!important;
   transform:none!important;pointer-events:none;z-index:0;
-  
+  background-color:#0e100f!important;
   background-image:
     radial-gradient(120% 60% at 50% 0%,rgba(255,253,246,.9) 0%,rgba(255,253,246,0) 60%),
     linear-gradient(90deg,rgba(90,68,36,.16),rgba(90,68,36,0) 12%,rgba(90,68,36,0) 88%,rgba(90,68,36,.16)),
@@ -1072,7 +1083,7 @@ body:has(.jfReader.paper) .jfDeskNotes .jfDeskNoteCanvas .jfNoteTextChunk{
     linear-gradient(#f8f3e5,#f8f3e5)!important;
   background-size:100% 100%,100% 100%,calc(50vw - 26px) calc(100vh - 120px),calc(50vw - 26px) calc(100vh - 120px)!important;
   background-position:0 0,0 0,left 12px top 64px,right 12px top 64px!important;
-  
+  background-repeat:no-repeat!important;
   background-blend-mode:normal,multiply,normal,normal!important;
   box-shadow:none!important;
 }
@@ -1146,7 +1157,7 @@ body:has(.jfReader.paper) .jfDeskNotes .jfDeskNoteCanvas .jfNoteTextChunk{
 /* Paged mode must not be scrollable by hand: any free horizontal scroll lands
    between two spreads and shows a sliver of a third column. Page turns are a
    transform on the text block, so the viewport is always exactly one spread. */
-.jfReader.paged .jfReadCenter{touch-action:pan-y}
+.jfReader.paged .jfReadCenter{overflow:hidden!important;touch-action:pan-y}
 .jfReader.paged .jfReadText{
   transform:translateX(calc(-1 * var(--jf-page-shift,0px)));
   transition:transform .32s cubic-bezier(.22,.61,.36,1);
@@ -1221,7 +1232,7 @@ body:has(.jfReader.paper) .jfDeskNotes .jfDeskNoteCanvas .jfNoteTextChunk{
 .jfReader.paged .jfPageView{display:flex}
 
 .jfSheet{
-  position:relative;box-sizing:border-box;
+  position:relative;box-sizing:border-box;overflow:hidden;
   width:var(--jf-page-w);height:var(--jf-page-h);
   background-color:var(--jf-paper);
   color:var(--jf-ink);
@@ -1232,7 +1243,7 @@ body:has(.jfReader.paper) .jfDeskNotes .jfDeskNoteCanvas .jfNoteTextChunk{
 .jfSheet::after{
   content:'';position:absolute;inset:0;pointer-events:none;
   background-image:url("data:image/svg+xml;charset=utf-8,%3Csvg xmlns='http://www.w3.org/2000/svg' width='160' height='160'%3E%3Cfilter id='g'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.9' numOctaves='2' stitchTiles='stitch'/%3E%3CfeColorMatrix type='saturate' values='0'/%3E%3C/filter%3E%3Crect width='160' height='160' filter='url(%23g)' opacity='0.5'/%3E%3C/svg%3E");
-  opacity:.028;
+  opacity:.028;mix-blend-mode:multiply;
 }
 /* Fold: a soft inner shadow on the binding edge, not a white band. */
 .jfSheet[data-side='left']{border-radius:2px 1px 1px 2px;box-shadow:inset -14px 0 22px -18px var(--jf-fold),0 1px 2px rgba(0,0,0,.28),0 14px 34px -14px rgba(0,0,0,.55)}
@@ -1240,7 +1251,7 @@ body:has(.jfReader.paper) .jfDeskNotes .jfDeskNoteCanvas .jfNoteTextChunk{
 .jfReader.paged.single .jfSheet{border-radius:2px}
 
 .jfSheetBody{
-  box-sizing:border-box;
+  position:relative;z-index:1;box-sizing:border-box;
   width:100%;height:100%;overflow:hidden;
   padding:var(--jf-pad-y,40px) var(--jf-pad-x,52px);
   font-family:'Source Han Serif SC','Noto Serif SC','Songti SC',STSong,SimSun,serif;
@@ -1267,8 +1278,8 @@ body:has(.jfReader.paper) .jfDeskNotes .jfDeskNoteCanvas .jfNoteTextChunk{
 .jfSheetBody ul,.jfSheetBody ol{margin:.4em 0 .8em;padding-left:1.5em}
 .jfSheetBody li{margin:.2em 0;text-indent:0}
 /* Figures and their captions must stay on one page and inside the text block. */
-.jfSheetBody figure{margin:.8em 0;break-inside:avoid}
-.jfSheetBody figcaption{font-size:.84em;line-height:1.6;margin-top:.5em}
+.jfSheetBody figure{margin:.8em 0;text-align:center;break-inside:avoid}
+.jfSheetBody figcaption{font-size:.84em;line-height:1.6;color:var(--jf-ink-soft);text-indent:0;margin-top:.5em}
 .jfSheetBody img{max-width:100%;height:auto;display:block;margin:0 auto;object-fit:contain}
 .jfSheetBody table{max-width:100%;border-collapse:collapse;font-size:.92em}
 .jfSheetBody pre{max-width:100%;overflow-x:auto;font-size:.88em}
@@ -1292,7 +1303,7 @@ body:has(.jfReader.paper) .jfDeskNotes .jfDeskNoteCanvas .jfNoteTextChunk{
 .jfPageMeasure{font-family:'Source Han Serif SC','Noto Serif SC','Songti SC',STSong,SimSun,serif}
 
 /* v7.35 · page turn transition: transform/opacity only, no relayout. */
-
+.jfPageView{position:relative}
 .jfPageView.jf-turning .jfSheet{animation:jfSheetTurn .16s cubic-bezier(.22,.61,.36,1) both}
 .jfPageView.jf-turning[data-dir='next'] .jfSheet[data-side='left']{}
 @keyframes jfSheetTurn{
@@ -1365,9 +1376,9 @@ body:has(.jfReader.paper) .jfDeskNotes .jfDeskNoteCanvas .jfNoteTextChunk{
    right. Width is driven by reading progress; it lives inside the sheet's own
    padding, so the text column never moves. */
 .jfSheetStack{
-  top:6px;bottom:6px;
-  
-  background-repeat:repeat-y;
+  position:absolute;top:6px;bottom:6px;z-index:0;pointer-events:none;
+  background-image:var(--jf-page-edge);
+  background-repeat:repeat-y;background-size:100% 100%;
   opacity:.62;mix-blend-mode:multiply;
 }
 .jfSheet[data-side='left'] .jfSheetStack{left:0;width:var(--jf-stack-read,5px);background-position:left center}
@@ -1464,7 +1475,7 @@ body:has(.jfReader.paper) .jfDeskNotes .jfDeskNoteCanvas .jfNoteTextChunk{
       rgba(52,40,26,.13) 56%,
       rgba(52,40,26,.045) 74%,
       rgba(52,40,26,0) 100%);
-  opacity:.95;
+  mix-blend-mode:multiply;opacity:.95;
 }
 .jfPageView.single .jfSpineShade{display:none}
 /* Remove the old narrow crease so the two do not stack up. */
@@ -1482,7 +1493,7 @@ body:has(.jfReader.paper) .jfDeskNotes .jfDeskNoteCanvas .jfNoteTextChunk{
 .jfSheetStack{
   background-color:#f3ecdc;
   background-blend-mode:multiply;
-  
+  border-left:1px solid rgba(255,255,255,.85);
   box-shadow:
     inset 1px 0 0 rgba(255,255,255,.95),
     inset -1px 0 0 rgba(120,100,72,.18),
@@ -1514,7 +1525,7 @@ body:has(.jfReader.paper) .jfDeskNotes .jfDeskNoteCanvas .jfNoteTextChunk{
       rgba(46,34,20,.16) 58%,
       rgba(46,34,20,.06) 76%,
       rgba(46,34,20,0) 100%);
-  
+  opacity:1;
 }
 
 /* ===== v7.40c · visible sheet plies ==================================== */
@@ -1531,7 +1542,7 @@ body:has(.jfReader.paper) .jfDeskNotes .jfDeskNoteCanvas .jfNoteTextChunk{
     var(--jf-page-edge);
   background-size:5px 100%,100% 100%;
   background-repeat:repeat,no-repeat;
-  
+  background-blend-mode:normal,multiply;
   border-left:1px solid rgba(255,255,255,.9);
   box-shadow:
     2px 2px 7px rgba(48,38,24,.22),
@@ -1630,8 +1641,8 @@ body:has(.jfReader.paper) .jfDeskNotes .jfDeskNoteCanvas .jfNoteTextChunk{
       rgba(146,126,92,.16) 1px 2px,
       rgba(255,255,255,.20) 2px 3.2px);
   background-size:100% 100%,3.2px 100%;
-  
-  
+  background-repeat:no-repeat,repeat;
+  background-blend-mode:normal,multiply;
   border-left:1px solid rgba(255,255,255,.75);
   box-shadow:
     -1px 1px 0 rgba(255,255,255,.55),
@@ -1656,7 +1667,7 @@ body:has(.jfReader.paper) .jfDeskNotes .jfDeskNoteCanvas .jfNoteTextChunk{
       rgba(150,130,95,.14) 1px 2px,
       rgba(255,255,255,.26) 2px 3.4px);
   background-size:100% 100%,3.4px 100%;
-  
+  background-repeat:no-repeat,repeat;
   background-blend-mode:normal,multiply;
   border-left:1px solid rgba(255,255,255,.85);
   box-shadow:
@@ -1784,12 +1795,12 @@ body:has(.jfReader.paper) .jfDeskNotes .jfDeskNoteCanvas .jfNoteTextChunk{
    broad variations prevent the flat smooth-screen effect. */
 .jfPageView .jfSheet::after{
   /* One small pre-rasterized WebP tile: no giant inline SVG or blend pass. */
-  
+  background-image:var(--jf-paper-fiber)!important;
   background-size:460px 460px!important;
   background-repeat:repeat!important;
   background-position:23px 17px!important;
   opacity:.19!important;
-  
+  mix-blend-mode:normal!important;
   z-index:0;
 }
 .jfPageView .jfSheetBody{position:relative;z-index:1}
@@ -1813,7 +1824,7 @@ body:has(.jfReader.paper) .jfDeskNotes .jfDeskNoteCanvas .jfNoteTextChunk{
    Small static page shadows and the pre-rasterized paper tile give a material
    feel without repaint-heavy blend and transform stacks. */
 .jfPageView.jf-turning .jfSheet{animation:none!important;transform:none!important}
-
+.jfPageView .jfBookPile{transition:none!important}
 .jfPageView .jfSheet{
   box-shadow:0 0 1px rgba(70,52,31,.16),0 2px 4px rgba(0,0,0,.12)
 }
@@ -1926,7 +1937,7 @@ body:has(.jfReader.paper) .jfDeskNotes .jfDeskNoteCanvas .jfNoteTextChunk{
 /* The exterior stacks stay subtle and never draw over the page itself. */
 .jfReader.paged .jfPageView .jfBookPile{
   box-shadow:0 2px 4px rgba(34,25,14,.12);
-  transition:none!important;
+  filter:none!important;transition:none!important;
 }
 
 
@@ -1958,7 +1969,7 @@ body:has(.jfReader.paper) .jfDeskNotes .jfDeskNoteCanvas .jfNoteTextChunk{
    The 7.37 page geometry reserves a stable footer; CSS here never affects it. */
 .jfReader.paged #jfPageView .jfSheet::before{
   left:auto;right:auto;bottom:30px!important;
-  
+  z-index:3!important;
   font-family:'JustFun Book Serif CN','Source Han Serif SC','Noto Serif SC','Songti SC',STSong,SimSun,serif!important;
   color:#746044!important;
   font-size:clamp(12px,calc(var(--jf-read-font,18px) * .74),14px)!important;
@@ -1977,11 +1988,11 @@ body:has(.jfReader.paper) .jfDeskNotes .jfDeskNoteCanvas .jfNoteTextChunk{
 }
 /* Clip the slender crease exactly to the sheet height, including 1px caps. */
 .jfReader.paged #jfPageView .jfSpineShade{
-  
-  
-  
+  top:calc(50% - var(--jf-page-h) / 2 + 1px)!important;
+  height:calc(var(--jf-page-h) - 2px)!important;
+  bottom:auto!important;
   background:linear-gradient(90deg,transparent,rgba(49,35,20,.08) 41%,rgba(47,32,20,.16) 50%,rgba(49,35,20,.07) 59%,transparent)!important;
-  
+  filter:none!important;mix-blend-mode:normal!important;
 }
 @media (max-width:780px){
   .jfReader.paged #jfPageView .jfSheet::before{bottom:20px!important}
@@ -1997,12 +2008,12 @@ body:has(.jfReader.paper) .jfDeskNotes .jfDeskNoteCanvas .jfNoteTextChunk{
    This does not change page dimensions, pagination or hit testing. */
 .jfReader.paged.jf-aged-paper #jfPageView .jfSheet[data-paper-group][data-paper-side]::after{
   display:block!important;
-  
-  
-  
-  
-  
-  
+  opacity:1!important;
+  background-size:100% 100%!important;
+  background-repeat:no-repeat!important;
+  background-position:center center!important;
+  mix-blend-mode:normal!important;
+  pointer-events:none!important;
 }
 .jfReader.paged:not(.jf-aged-paper) #jfPageView .jfSheet::after,
 .jfReader.paged #jfPageView .jfSheet:not([data-paper-group])::after{
@@ -2016,11 +2027,11 @@ body:has(.jfReader.paper) .jfDeskNotes .jfDeskNoteCanvas .jfNoteTextChunk{
   background-image:
     linear-gradient(90deg,rgba(245,235,214,.57),rgba(206,182,142,.17) 72%,rgba(149,116,75,.17)),
     repeating-linear-gradient(180deg,#dfcba9 0px,#dfcba9 7px,#cbb38b 7.6px,#e2d2b6 9px,#d5bd97 13px)!important;
-  
+  background-repeat:no-repeat,repeat!important;
   background-size:100% 100%,100% 13px!important;
-  
+  background-blend-mode:normal!important;
   box-shadow:0 2px 3px rgba(67,49,26,.11)!important;
-  
+  filter:none!important;
 }
 
 
@@ -2045,9 +2056,9 @@ body:has(.jfReader.paper) .jfDeskNotes .jfDeskNoteCanvas .jfNoteTextChunk{
     repeating-linear-gradient(180deg,#d8c6a6 0 6px,#cdb794 7px,#dac8a9 12px,#c1a681 13px,#dcc9ab 22px)!important;
   background-size:100% 100%,100% 22px!important;
   background-repeat:no-repeat,repeat!important;
-  
+  background-blend-mode:normal!important;
   box-shadow:0 1px 3px rgba(70,52,29,.11)!important;
-  
+  filter:none!important;
 }
 /* Low-amplitude edge distress is painted on the existing WebP layer. */
 .jfReader.paged.jf-aged-paper #jfPageView .jfSheet[data-paper-group]::after{
@@ -2072,11 +2083,11 @@ body:has(.jfReader.paper) .jfDeskNotes .jfDeskNoteCanvas .jfNoteTextChunk{
 .jfReader.paged #jfPageView .jfBookPile{
   background-color:#d4c4aa!important;
   background-image:linear-gradient(90deg,rgba(247,238,218,.72),rgba(213,194,161,.18) 60%,rgba(155,125,86,.13))!important;
-  
-  
-  
+  background-size:100% 100%!important;
+  background-repeat:no-repeat!important;
+  background-blend-mode:normal!important;
   box-shadow:0 2px 4px rgba(69,53,32,.11)!important;
-  
+  filter:none!important;
 }
 .jfReader.paged #jfPageView .jfBookPile[data-side='left']{
   clip-path:polygon(100% 0,18% .45%,5% 1.6%,0 3.6%,2% 19%,0 45%,2% 78%,0 96%,8% 98.8%,100% 100%);
@@ -2086,7 +2097,13 @@ body:has(.jfReader.paper) .jfDeskNotes .jfDeskNoteCanvas .jfNoteTextChunk{
 }
 /* Existing ::after receives its single immutable SVG patina + WebP.
    Folios and page text are in other layers, unaffected by the wear. */
-
+.jfReader.paged.jf-aged-paper #jfPageView .jfSheet[data-paper-group][data-paper-side]::after{
+  opacity:1!important;
+  background-size:100% 100%!important;
+  background-repeat:no-repeat!important;
+  mix-blend-mode:normal!important;
+  pointer-events:none!important;
+}
 /* Do not modify the plain-paper mode when old-paper is disabled. */
 
 /* Immutable wear masks vary per paper group without rendering any extra image.
@@ -2131,9 +2148,9 @@ body:has(.jfReader.paper) .jfDeskNotes .jfDeskNoteCanvas .jfNoteTextChunk{
 .jfReader.paged #jfPageView .jfBookPile{
   background-color:#d7c8b1!important;
   background-image:linear-gradient(90deg,rgba(248,241,229,.96) 0%,rgba(224,207,177,.73) 46%,rgba(170,143,105,.32) 100%)!important;
-  
+  background-repeat:no-repeat!important;background-size:100% 100%!important;
   box-shadow:inset 1px 0 0 rgba(251,246,235,.62),0 1px 2px rgba(53,40,23,.10)!important;
-  
+  filter:none!important;
 }
 .jfReader.paged #jfPageView .jfBookPile::before{
   content:"";position:absolute;top:0;bottom:0;width:3px;
@@ -2187,12 +2204,12 @@ body:has(.jfReader.paper) .jfDeskNotes .jfDeskNoteCanvas .jfNoteTextChunk{
    禁止再次裁切或叠加泛白涂层；不改变分页盒模型。 */
 .jfReader.paged.jf-aged-paper #jfPageView .jfSheet[data-paper-group][data-paper-side]::after{
   clip-path:none!important;
-  
+  background-size:100% 100%!important;
   background-position:center!important;
-  
-  
-  
-  
+  background-repeat:no-repeat!important;
+  opacity:1!important;
+  mix-blend-mode:normal!important;
+  filter:none!important;
   pointer-events:none!important;
 }
 /* 做旧档位保留，但边缘附加污迹只作极淡辅助，不遮盖新素材。 */
@@ -2343,10 +2360,10 @@ body:has(.jfReader.paper) .jfDeskNotes .jfDeskNoteCanvas .jfNoteTextChunk{
 }
 /* A sliver of bounce just right of the crease: light catching the curl. */
 .jfReader.paged #jfPageView .jfSpineShade::after{
-  
-  
-  
-  left:calc(50% + 2px)!important;width:10px!important;
+  display:block!important;
+  content:''!important;
+  position:absolute!important;
+  top:0!important;bottom:0!important;left:calc(50% + 2px)!important;width:10px!important;
   background:linear-gradient(90deg,rgba(255,250,238,.30),rgba(255,250,238,0))!important;
 }
 
@@ -2438,8 +2455,8 @@ body:has(.jfReader.paper) .jfDeskNotes .jfDeskNoteCanvas .jfNoteTextChunk{
    without touching the sources, page boxes, text or folio geometry. */
 .jfReader.paged.jf-aged-paper #jfPageView .jfSheet[data-paper-group][data-paper-side]::after{
   background-size:calc(100% + 8px) calc(100% + 8px)!important;
-  
-  
+  background-position:center center!important;
+  box-shadow:none!important;
 }
 /* v7.52 reused the old inner stack and inadvertently restored its white
    border-left. The separate outer pile already conveys reading progress. */
@@ -2581,10 +2598,10 @@ body:has(.jfReader.paper) .jfDeskNotes .jfDeskNoteCanvas .jfNoteTextChunk{
    Chinese still wraps normally; keep-all on an entire paragraph would overflow. */
 .jfReader.paged #jfPageView .jfSheetBody>.jfPrintImprint{
   text-align:left;
-  
-  
-  
-  
+  text-align:start;
+  text-justify:auto;
+  text-indent:0!important;
+  font-size:.94em;
   font-weight:400;
   line-height:1.76;
   letter-spacing:.006em;
@@ -2619,7 +2636,7 @@ body:has(.jfReader.paper) .jfDeskNotes .jfDeskNoteCanvas .jfNoteTextChunk{
 .jfReader.paged.jf-aged-paper #jfPageView .jfSheetBody{
   color:#51422f;
   font-kerning:normal;
-  
+  text-rendering:optimizeLegibility;
   text-shadow:0 .22px .28px rgba(77,52,29,.11);
 }
 .jfReader.paged.jf-aged-paper #jfPageView .jfSheetBody :is(a,em,strong){
@@ -2703,7 +2720,7 @@ body:has(.jfReader.paper) .jfDeskNotes .jfDeskNoteCanvas .jfNoteTextChunk{
   text-rendering:optimizeLegibility;
   /* Very mild print dot gain; not a blurred halo or a drop shadow. */
   -webkit-text-stroke:.085px rgba(50,34,20,.12);
-  
+  text-shadow:none;
 }
 .jfReader.paged.jf-aged-paper #jfPageView .jfSheetBody>
   :is(p,h1,h2,h3,h4,h5,h6,div,section,blockquote,address,li,ul,ol,dl,table):not(:has(img,picture,svg,canvas,video,object)){
@@ -2780,21 +2797,21 @@ body:has(.jfReader.paper) .jfDeskNotes .jfDeskNoteCanvas .jfNoteTextChunk{
    font measurement, visible sheets and anchors use exactly that same markup.
    Keep it on the baseline as a single Chinese character, never display:block. */
 .jfReader.paged #jfPageView .jfSheetBody img.jfInlineGlyph{
-  
+  display:inline-block!important;
   position:static!important;
-  
+  width:auto!important;
   height:1em!important;
   max-width:1.25em!important;
-  
+  max-height:1.04em!important;
   min-width:0!important;
   margin:0 .025em!important;
-  
+  padding:0!important;
   vertical-align:-.11em!important;
-  
-  
-  
+  object-fit:contain!important;
+  mix-blend-mode:multiply!important;
+  filter:none!important;
   -webkit-mask-image:none!important;
-  
+  mask-image:none!important;
   border:0!important;
   box-shadow:none!important;
 }
@@ -2846,7 +2863,9 @@ body:has(.jfReader.paper) .jfDeskNotes .jfDeskNoteCanvas .jfNoteTextChunk{
    A hidden seam span keeps source whitespace in textContent/reading offsets,
    but removes the phantom gap left when a gaiji image <p> is recombined.
    Pure prose and photographs retain their original layout. */
-
+.jfReader.paged #jfPageView .jfSheetBody .jfGlyphSeamSpace{
+  display:none!important;
+}
 .jfReader.paged #jfPageView .jfSheetBody p:has(img.jfInlineGlyph){
   letter-spacing:0!important;
   word-spacing:0!important;
@@ -2996,7 +3015,7 @@ p:has(img.jfInlineGlyph):not(:has(img:not(.jfInlineGlyph),picture,svg,canvas,vid
   width:23px;height:47px;box-sizing:border-box;
   border:1px solid rgba(101,77,48,.25);
   border-left:0;border-radius:0 3px 4px 0;
-  padding:0;display:flex;
+  padding:0;display:flex;align-items:center;justify-content:center;
   background:linear-gradient(90deg,#c6b28e 0%,#e2d3b6 16%,#e3d3b5 85%,#d2bd98 100%);
   box-shadow:2px 2px 3px rgba(35,24,12,.16);
   color:#594630;font:16px/1.25 'Songti SC','Noto Serif SC',SimSun,serif;
@@ -3015,7 +3034,7 @@ p:has(img.jfInlineGlyph):not(:has(img:not(.jfInlineGlyph),picture,svg,canvas,vid
   top:50%;transform:translateY(-50%);
   height:min(83%,730px);width:clamp(240px,18.7vw,316px);
   max-height:calc(100% - 46px);min-height:0;
-  overflow:hidden;
+  box-sizing:border-box;overflow:hidden;
   padding:23px 22px 18px 26px;
   background:
     radial-gradient(ellipse 80% 45% at 3% 6%,rgba(137,105,59,.10),transparent 90%),
@@ -3040,11 +3059,11 @@ p:has(img.jfInlineGlyph):not(:has(img:not(.jfInlineGlyph),picture,svg,canvas,vid
 .jfEpubTocList{
   overflow-y:auto;overflow-x:hidden;
   height:calc(100% - 55px);max-height:none;
-  scrollbar-color:rgba(112,90,65,.36) transparent;
+  scrollbar-width:thin;scrollbar-color:rgba(112,90,65,.36) transparent;
   padding-right:4px;overscroll-behavior:contain;
 }
 .jfEpubTocEntry{
-  display:block;
+  display:block;width:100%;
   box-sizing:border-box;
   background:transparent;border:0;
   padding:8px 4px 8px calc(7px + var(--toc-depth,0) * 13px);
@@ -3061,7 +3080,7 @@ p:has(img.jfInlineGlyph):not(:has(img:not(.jfInlineGlyph),picture,svg,canvas,vid
 .jfEpubTocTab:focus-visible,.jfEpubTocEntry:focus-visible,
 .jfEpubNoteEntry:focus-visible{outline:1px solid #806a4d;outline-offset:2px}
 .jfEpubNoteEntry{
-  display:block;background:transparent;
+  display:block;width:100%;background:transparent;
   border:0;border-bottom:1px solid rgba(101,75,44,.13);
   padding:13px 5px 12px;text-align:left;color:#493b2d;
   font:14px/1.75 'Songti SC','Noto Serif SC',SimSun,serif;
@@ -3071,7 +3090,7 @@ p:has(img.jfInlineGlyph):not(:has(img:not(.jfInlineGlyph),picture,svg,canvas,vid
   font-size:13px;line-height:1.6;
   color:#786247;margin:0 0 5px;word-break:break-word;
 }
-
+.jfEpubNoteText{white-space:pre-wrap;overflow-wrap:anywhere}
 .jfEpubNoteFlash{
   position:absolute;z-index:10;pointer-events:none;
   background:rgba(160,105,54,.22);border-radius:1px;
@@ -3210,15 +3229,15 @@ p:has(img.jfInlineGlyph):not(:has(img:not(.jfInlineGlyph),picture,svg,canvas,vid
    24px overscan trims the outermost 12px of the scanned rim from every edge;
    the book's actual page width, text box, and progress pile stay unchanged. */
 .jfReader.paged.jf-aged-paper #jfPageView .jfSheet[data-paper-group][data-paper-side]{
-  
+  background-image:none!important;
   box-shadow:0 1px 3px rgba(24,17,10,.18)!important;
-  
+  border:0!important;
 }
 .jfReader.paged.jf-aged-paper #jfPageView .jfSheet[data-paper-group][data-paper-side]::after{
   background-size:calc(100% + 24px) calc(100% + 24px)!important;
-  
-  
-  
+  background-position:center center!important;
+  opacity:1!important;filter:none!important;
+  box-shadow:none!important;
 }
 .jfReader.paged.jf-aged-paper #jfPageView .jfSheet>.jfSheetCurl{
   display:none!important;
@@ -3256,7 +3275,10 @@ p:has(img.jfInlineGlyph):not(:has(img:not(.jfInlineGlyph),picture,svg,canvas,vid
 
 /* Higher specificity than the bookmark's display:flex!important.
    Without this the DOM hidden attribute loses and note-free books show tabs. */
-
+.jfReader.paged #jfPageView #jfEpubTocTab[hidden],
+.jfReader.paged #jfPageView #jfEpubNoteTab[hidden]{
+  display:none!important;
+}
 
 /* Only the loose right-hand drawer moves; the book stays full-size.
    This intentional side overlay can cover part of the rightmost leaf while
@@ -3488,10 +3510,10 @@ p:has(img.jfInlineGlyph):not(:has(img:not(.jfInlineGlyph),picture,svg,canvas,vid
     rgba(41,28,16,.076) 66%,
     rgba(46,31,19,.022) 82%,
     rgba(48,33,20,0) 100%)!important;
-  
+  background-color:transparent!important;
   background-blend-mode:normal!important;
-  mix-blend-mode:normal!important;
-  box-shadow:none!important;
+  opacity:1!important;mix-blend-mode:normal!important;
+  filter:none!important;box-shadow:none!important;pointer-events:none!important;
 }
 /* Retain the v7.86 non-rectangular warm desk and Alpha paper surfaces. */
 .jfReader.paged.jf-aged-paper #jfReadCenter{
@@ -3507,23 +3529,23 @@ p:has(img.jfInlineGlyph):not(:has(img:not(.jfInlineGlyph),picture,svg,canvas,vid
    The image data itself (including transparent padding and worn corners)
    determines the irregular thickness. No masks, filters or stretching. */
 .jfReader.paged.jf-aged-paper #jfPageView:not(.single).jf-image-stacks .jfBookPile{
-  
-  
+  top:calc(50% - var(--jf-page-h)/2)!important;
+  height:var(--jf-page-h)!important;
   width:var(--jf-stack-art-width)!important;
   max-width:none!important;
   min-width:0!important;
-  
+  border:0!important;
   background:var(--jf-stack-art) center center / 100% 100% no-repeat!important;
-  
-  
-  
-  
-  
-  
-  
+  background-color:transparent!important;
+  border-radius:0!important;
+  clip-path:none!important;
+  box-shadow:none!important;
+  filter:none!important;
+  opacity:1!important;
+  transform:none!important;
   transition:none!important;
   z-index:1!important;
-  
+  pointer-events:none!important;
 }
 .jfReader.paged.jf-aged-paper #jfPageView:not(.single).jf-image-stacks .jfBookPile[data-side='left']{
   right:calc(50% + var(--jf-page-w) - 1px)!important;
@@ -3555,15 +3577,15 @@ p:has(img.jfInlineGlyph):not(:has(img:not(.jfInlineGlyph),picture,svg,canvas,vid
 .jfReader.paged.jf-aged-paper #jfPageView:not(.single).jf-image-stacks .jfBookPile{
   top:calc(50% - var(--jf-page-h)/2 + 1px)!important;
   height:calc(var(--jf-page-h) - 2px)!important;
-  
-  
-  
-  
-  
-  
-  
+  background-size:100% 100%!important;
+  background-position:center center!important;
+  background-color:transparent!important;
+  box-shadow:none!important;
+  border:0!important;
+  clip-path:none!important;
+  filter:none!important;
   transform:none!important;
-  
+  pointer-events:none!important;
 }
 .jfReader.paged.jf-aged-paper #jfPageView:not(.single).jf-image-stacks .jfBookPile[data-side='left']{
   right:calc(50% + var(--jf-page-w) - 3px)!important;
@@ -3594,8 +3616,8 @@ p:has(img.jfInlineGlyph):not(:has(img:not(.jfInlineGlyph),picture,svg,canvas,vid
 .jfReader.paged.jf-aged-paper #jfPageView:not(.single).jf-image-stacks .jfBookPile{
   top:calc(50% - var(--jf-page-h) / 2 + 2px)!important;
   height:calc(var(--jf-page-h) - 4px)!important;
-  
-  
+  background-size:100% 100%!important;
+  border-radius:0!important;
 }
 .jfReader.paged.jf-aged-paper #jfPageView:not(.single).jf-image-stacks .jfBookPile[data-side='left']{
   right:calc(50% + var(--jf-page-w) - 4px)!important;
@@ -3613,8 +3635,8 @@ p:has(img.jfInlineGlyph):not(:has(img:not(.jfInlineGlyph),picture,svg,canvas,vid
 .jfReader.paged.jf-aged-paper #jfPageView:not(.single).jf-image-stacks .jfBookPile {
   top:calc(50% - var(--jf-page-h) / 2 + 4px)!important;
   height:calc(var(--jf-page-h) - 8px)!important;
-  
-  
+  background-size:100% 100%!important;
+  pointer-events:none!important;
 }
 
 /* v7.94 · Solid photographic paper edge, no opacity-faded ghost.
@@ -3622,12 +3644,12 @@ p:has(img.jfInlineGlyph):not(:has(img:not(.jfInlineGlyph),picture,svg,canvas,vid
    remains fully opaque INSIDE its contour and transparent OUTSIDE.
    Preserve the old stack behind the front leaf with no white halo. */
 .jfReader.paged.jf-aged-paper #jfPageView:not(.single).jf-image-stacks .jfBookPile {
-  
-  
-  
-  
-  
-  
+  opacity:1!important;
+  background-color:transparent!important;
+  mix-blend-mode:normal!important;
+  filter:none!important;
+  box-shadow:none!important;
+  mask:none!important;
   -webkit-mask:none!important;
 }
 
@@ -3637,19 +3659,19 @@ p:has(img.jfInlineGlyph):not(:has(img:not(.jfInlineGlyph),picture,svg,canvas,vid
    pages and the text flow untouched, and preserve exact 64:1440 aspect
    by matching the JS-computed width to the rendered height. */
 .jfReader.paged.jf-aged-paper #jfPageView:not(.single).jf-image-stacks .jfBookPile {
-  
-  
-  
-  
-  
+  top:calc(50% - var(--jf-page-h) / 2 + 3px)!important;
+  height:calc(var(--jf-page-h) - 6px)!important;
+  background-size:100% 100%!important;
+  background-position:center center!important;
+  opacity:1!important;
   border:0!important;
   border-radius:0!important;
-  
-  
+  filter:none!important;
+  box-shadow:none!important;
   clip-path:none!important;
   mask:none!important;
   -webkit-mask:none!important;
-  
+  pointer-events:none!important;
 }
 
 /* v7.96 · Thin folio edges, not folded cardboard.
@@ -3660,13 +3682,13 @@ p:has(img.jfInlineGlyph):not(:has(img:not(.jfInlineGlyph),picture,svg,canvas,vid
 .jfReader.paged.jf-aged-paper #jfPageView:not(.single).jf-image-stacks .jfBookPile{
   top:calc(50% - var(--jf-page-h) / 2 + 3px)!important;
   height:calc(var(--jf-page-h) - 6px)!important;
-  
-  
-  
-  
-  
+  background-size:100% 100%!important;
+  background-color:transparent!important;
+  opacity:1!important;
+  filter:none!important;
+  box-shadow:none!important;
   mix-blend-mode:normal!important;
-  
+  pointer-events:none!important;
 }
 .jfReader.paged.jf-aged-paper #jfPageView:not(.single).jf-image-stacks .jfBookPile[data-side='left']{
   right:calc(50% + var(--jf-page-w) - 5px)!important;
@@ -3703,29 +3725,31 @@ p:has(img.jfInlineGlyph):not(:has(img:not(.jfInlineGlyph),picture,svg,canvas,vid
    existing per-page corner transparency, folios, or the central crease.
    This bookboard sits BEHIND those surfaces and is independent of progress.
    No fake stacked stripes, glow, white halo, or generated turn-time artwork. */
-
+.jfReader.paged #jfPageView .jfBookPile{
+  display:none!important;
+}
 .jfReader.paged.jf-aged-paper #jfPageView.jf-hardcover-book .jfBookBoard,
 .jfReader.paged.jf-aged-paper #jfPageView.jf-hardcover-book:has(.jfSheet[data-paper-group]) .jfBookBoard{
-  
-  
-  
-  
-  
-  
+  display:block!important;
+  position:absolute!important;
+  z-index:0!important;
+  left:50%!important;
+  top:50%!important;
+  transform:translate(-50%,-50%)!important;
   width:calc(var(--jf-page-w) * 2 + 14px)!important;
   height:calc(var(--jf-page-h) + 10px)!important;
-  
-  
+  max-width:none!important;
+  background-image:var(--jf-cover-board-url)!important;
   background-color:#66503b!important;
-  
-  
-  
-  
+  background-size:100% 100%!important;
+  background-position:center center!important;
+  background-repeat:no-repeat!important;
+  border:0!important;
   border-radius:18px 18px 20px 20px / 15px 15px 18px 18px!important;
   box-shadow:0 1px 3px rgba(48,34,19,.12),0 4px 7px rgba(48,34,19,.08)!important;
-  
-  
-  
+  filter:none!important;
+  opacity:1!important;
+  pointer-events:none!important;
 }
 /* Single-page mobile reading keeps the same book skin, using one half of it. */
 .jfReader.paged.jf-aged-paper #jfPageView.jf-hardcover-book.single .jfBookBoard{
@@ -3743,39 +3767,39 @@ p:has(img.jfInlineGlyph):not(:has(img:not(.jfInlineGlyph),picture,svg,canvas,vid
    duplicate spine. This layer never participates in page measurement. */
 .jfReader.paged.jf-aged-paper #jfPageView.jf-hardcover-book .jfBookBoard,
 .jfReader.paged.jf-aged-paper #jfPageView.jf-hardcover-book:has(.jfSheet[data-paper-group]) .jfBookBoard {
-  
-  
-  
-  
-  
-  
+  display:block!important;
+  position:absolute!important;
+  z-index:0!important;
+  left:50%!important;
+  top:50%!important;
+  transform:translate(-50%,-50%)!important;
   width:calc(var(--jf-page-w) * 2 + 18px)!important;
-  
-  
+  height:calc(var(--jf-page-h) + 16px)!important;
+  box-sizing:border-box!important;
   padding:0!important;
   /* Zero-blur inset fills represent actual solid boards beneath rounded outer
      paper corners. Unlike a full-page background they never colour the gutter. */
   background:none!important;
-  
+  background-color:transparent!important;
   border:9px solid transparent!important;
   border-image-source:var(--jf-cover-board-url)!important;
   border-image-slice:32 32 32 32!important;
   border-image-width:8px 9px 8px 9px!important;
   border-image-outset:0!important;
   border-image-repeat:stretch!important;
-  
+  border-radius:0!important;
   box-shadow:inset 55px 0 0 var(--jf-cover-board-color),
              inset -55px 0 0 var(--jf-cover-board-color),
              0 2px 5px rgba(48,34,19,.11)!important;
-  
-  
-  
+  filter:none!important;
+  opacity:1!important;
+  pointer-events:none!important;
 }
 /* A single reading page uses the outer corner samples of the same cloth/leather
    cover, never a squeezed two-page photograph. */
 .jfReader.paged.jf-aged-paper #jfPageView.jf-hardcover-book.single .jfBookBoard {
   width:calc(var(--jf-page-w) + 18px)!important;
-  
+  height:calc(var(--jf-page-h) + 16px)!important;
   /* Retain the same side-board backing in single-page mobile reading. */
 }
 
@@ -3803,26 +3827,26 @@ p:has(img.jfInlineGlyph):not(:has(img:not(.jfInlineGlyph),picture,svg,canvas,vid
   width:calc(var(--jf-page-w) * 2 + 22px)!important;
   height:calc(var(--jf-page-h) + 16px)!important;
   max-width:none!important;
-  
-  
-  
-  
-  
-  
-  
-  
-  
-  
-  
+  background-image:var(--jf-cover-board-url)!important;
+  background-color:transparent!important;
+  background-size:100% 100%!important;
+  background-position:center center!important;
+  background-repeat:no-repeat!important;
+  border:0!important;
+  border-image:none!important;
+  border-radius:0!important;
+  clip-path:none!important;
+  box-shadow:none!important;
+  filter:none!important;
   opacity:1!important;
-  
+  pointer-events:none!important;
 }
 /* Portrait-specific photographic casework on single-page/mobile.
    Same per-book material choice; no squeezed two-page cover or inner void. */
 .jfReader.paged.jf-aged-paper #jfPageView.jf-hardcover-book.single .jfBookBoard{
   width:calc(var(--jf-page-w) + 22px)!important;
   height:calc(var(--jf-page-h) + 16px)!important;
-  
+  background-size:100% 100%!important;
   background-position:center center!important;
 }
 
@@ -3841,15 +3865,16 @@ p:has(img.jfInlineGlyph):not(:has(img:not(.jfInlineGlyph),picture,svg,canvas,vid
   /* No opaque corner pads: they produced artificial dark square blocks in
      the real Chromium renders. Keep one continuous photographic casework,
      with only a quiet nearly-straight outer board hairline. */
-  
-  
+  background-image:
+    var(--jf-cover-board-url)!important;
+  background-size:100% 100%!important;
   background-position:center center!important;
-  
-  
+  background-repeat:no-repeat!important;
+  background-color:transparent!important;
   border:1px solid color-mix(in srgb,var(--jf-cover-shell-underlay,#5c4939) 46%,#d8cab2)!important;
-  
+  border-image:none!important;
   border-radius:6px 6px 7px 7px!important;
-  
+  clip-path:none!important;
   box-shadow:0 2px 4px rgba(35,24,17,.12)!important;
   filter:var(--jf-cover-shell-filter,none)!important;
   pointer-events:none!important;
@@ -3857,7 +3882,7 @@ p:has(img.jfInlineGlyph):not(:has(img:not(.jfInlineGlyph),picture,svg,canvas,vid
 .jfReader.paged.jf-aged-paper #jfPageView.jf-hardcover-book.single .jfBookBoard{
   width:calc(var(--jf-page-w) + 34px)!important;
   height:calc(var(--jf-page-h) + 24px)!important;
-  
+  background-size:100% 100%!important;
 }
 /* Half the old width, a little more true darkness at the center. Long,
    gentle shoulders and feathered end caps prevent a ruler-straight black bar. */
@@ -3873,11 +3898,11 @@ p:has(img.jfInlineGlyph):not(:has(img:not(.jfInlineGlyph),picture,svg,canvas,vid
     rgba(27,17,10,.250) 58%,
     rgba(33,22,14,.108) 73%,
     rgba(39,27,17,0) 100%)!important;
-  
-  
+  background-color:transparent!important;
+  opacity:1!important;
   mask-image:linear-gradient(to bottom,transparent 0%,#000 3.5%,#000 96.5%,transparent 100%)!important;
   -webkit-mask-image:linear-gradient(to bottom,transparent 0%,#000 3.5%,#000 96.5%,transparent 100%)!important;
-  
+  pointer-events:none!important;
 }
 
 

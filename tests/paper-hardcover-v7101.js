@@ -42,6 +42,7 @@ assert(build.includes("assets/paper-covers/embedded-v7101.json"));
 assert(build.includes("assets/paper-covers/v7101/"));
 const source=fs.readFileSync(path.join(root,'src/client/scripts/98e4-paper-covers.js'),'utf8');
 const urls=Array.from({length:12},(_,i)=>'data:image/webp;base64,'+Buffer.from('photo'+i).toString('base64'));
+const singleUrls=Array.from({length:12},(_,i)=>'data:image/webp;base64,'+Buffer.from('portrait'+i).toString('base64'));
 const storage={};
 let sets=0;
 const store={getItem:k=>storage[k]??null,setItem(k,v){storage[k]=v;sets++;}};
@@ -55,7 +56,7 @@ function view(){
 const run=()=>{
  const win={};
  vm.runInNewContext(source.replace('__JUSTFUN_PAPER_COVER_ASSETS__',JSON.stringify(urls))
-   .replace('__JUSTFUN_SINGLE_COVER_ASSETS__',JSON.stringify(urls)),{window:win,document:doc,localStorage:store,Math,JSON,String,Number,Object,Array,Error});
+   .replace('__JUSTFUN_SINGLE_COVER_ASSETS__',JSON.stringify(singleUrls)),{window:win,document:doc,localStorage:store,Math,JSON,String,Number,Object,Array,Error});
  return win.JFPaperCovers;
 };
 let controller=run();
@@ -65,8 +66,11 @@ for(let i=0;i<200;i++){
  const v=view(),id='physical-book-'+i;
  let idx=controller.apply(v,id,true);
  assert(idx>=1&&idx<=12);
- assert.equal(controller.apply(v,id,false),idx);
+ assert.equal(v.dataset.coverMode,'spread');
  assert(v.style.p['--jf-cover-board-url'].includes(urls[idx-1]));
+ assert.equal(controller.apply(v,id,false),idx);
+ assert.equal(v.dataset.coverMode,'single');
+ assert(v.style.p['--jf-cover-board-url'].includes(singleUrls[idx-1]));
  selection.add(idx);
 }
 assert.equal(selection.size,12);
@@ -78,4 +82,19 @@ assert.equal(controller.apply(v,id,false),stable);
 classes.delete('jf-aged-paper');
 assert.equal(controller.apply(v,id,false),null);
 assert(!v.classList.contains('jf-hardcover-book'));
+assert(!v.style.p['--jf-cover-board-url']);
+classes.add('jf-aged-paper');
+classes.delete('paged');
+assert.equal(controller.apply(v,id,true),null);
+classes.add('paged');
+// Legacy six-style localStorage mappings still migrate to a matching family.
+for(const k of Object.keys(storage))delete storage[k];
+storage['jf-reader-hardcover-board-v798']=JSON.stringify({'legacy-book':4});
+controller=run();
+const migrated=view();
+assert([5,11].includes(controller.apply(migrated,'legacy-book',true)));
+assert.equal(JSON.parse(storage['jf-reader-hardcover-board-v7101'])['legacy-book']%6,4);
+const reader=fs.readFileSync(path.join(root,'src/client/scripts/99-reading.js'),'utf8');
+assert(reader.includes('window.JFPaperCovers?.apply(pageView,jfDeskBook?.id,twoPages)'));
+assert(!reader.includes('window.JFPaperStacks?.apply('));
 console.log('PASS v7.101: 24 authentic photographed WebPs, 12 remembered choices, full-height narrow gutter, no CSS fake case');

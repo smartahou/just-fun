@@ -249,47 +249,14 @@ function build() {
       stackUrls[i*2+(side==='right'?1:0)]='data:image/webp;base64,'+b64;
     }
   }
-  // v7.98 · Offline photographed hardcover boards; preserve all old-paper photos.
-  const coverSpec=JSON.parse(read('assets/paper-covers/embedded-v799.json'));
-  if(coverSpec.version!=='7.99.0'||coverSpec.type!=='transparent-hollow-hardcover-rim'||
-     coverSpec.canvas?.width!==960||coverSpec.canvas?.height!==600||coverSpec.covers?.length!==6||
-     coverSpec.singleCanvas?.width!==480||coverSpec.singleCanvas?.height!==960||
-     coverSpec.single_covers?.length!==6||coverSpec.render_strategy!=='hollow-cover-background'||
-     coverSpec.purpose!=='cover-border-only-transparent-center')
-    throw Error('Invalid offline hardcover set');
-  const coverUrls=[];
-  for(let n=0;n<6;n++){
-    const c=coverSpec.covers[n],raw=Buffer.from(c.base64,'base64');
-    if(c.filename!=='cover-'+String(n+1).padStart(2,'0')+'.webp'||
-       raw.toString('base64')!==c.base64||raw.length!==c.bytes||
-       raw.toString('ascii',0,4)!=='RIFF'||raw.toString('ascii',8,12)!=='WEBP'||
-       raw.toString('ascii',12,16)!=='VP8X'||!(raw[20]&0x10)||
-       raw.readUIntLE(24,3)+1!==960||raw.readUIntLE(27,3)+1!==600||
-       crypto.createHash('sha256').update(raw).digest('hex')!==c.sha256)
-      throw Error('Invalid hardcover photo '+n);
-    coverUrls.push('data:image/webp;base64,'+c.base64);
-  }
-  const singleCoverUrls=[];
-  for(let n=0;n<6;n++){
-    const c=coverSpec.single_covers[n],raw=Buffer.from(c.base64,'base64');
-    if(c.filename!=='cover-'+String(n+1).padStart(2,'0')+'-single.webp'||
-       raw.toString('base64')!==c.base64||raw.length!==c.bytes||
-       raw.toString('ascii',0,4)!=='RIFF'||raw.toString('ascii',8,12)!=='WEBP'||
-       raw.toString('ascii',12,16)!=='VP8X'||!(raw[20]&0x10)||
-       raw.readUIntLE(24,3)+1!==480||raw.readUIntLE(27,3)+1!==960||
-       crypto.createHash('sha256').update(raw).digest('hex')!==c.sha256)
-      throw Error('Invalid portrait hardcover photo '+n);
-    singleCoverUrls.push('data:image/webp;base64,'+c.base64);
-  }
-  // v7.101 · checked-in actual photo assets, generated exactly once by tooling.
-  // Original v7.99 sources above are preserved and verified for rollback.
+  // The current twelve photographic cases supersede all previous cover sets.
+  const coverUrls=[],singleCoverUrls=[];
   const actual=JSON.parse(read('assets/paper-covers/embedded-v7101.json'));
   if(actual.version!=='7.101.0'||actual.render_strategy!=='photo-only-alpha'||
      actual.canvas?.width!==960||actual.canvas?.height!==600||
      actual.singleCanvas?.width!==480||actual.singleCanvas?.height!==960||
      actual.covers?.length!==12||actual.single_covers?.length!==12)
     throw Error('Invalid v7.101 real photographic hardcover pack');
-  coverUrls.length=0;singleCoverUrls.length=0;
   const actualCoverHashes=[];
   for(const [key,assets,urls,w,h,suffix] of [
     ['covers',actual.covers,coverUrls,960,600,''],
