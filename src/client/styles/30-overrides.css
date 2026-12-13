@@ -549,7 +549,7 @@ body.jfBooting{overflow:hidden!important}
 .jfMarkPopoverName{width:100%;box-sizing:border-box;font:inherit;font-size:13px;color:#fff;background:#1a2b3e;border:1px solid #aac6e25c;border-radius:7px;padding:9px 10px}
 .jfMarkPopoverTime{margin:10px 0;color:#b6cbdc;font-size:12px;line-height:1.5;font-variant-numeric:tabular-nums;overflow-wrap:anywhere}
 .jfMarkPopoverActions{display:flex;gap:6px;align-items:center}
-.jfMarkPopoverActions button{border:1px solid #b9d3e327;border-radius:7px;background:#2d4359;color:#e1efff;padding:7px 9px;font-size:11px;cursor:pointer;white-space:nowrap}
+.jfMarkPopoverActions button{border:1px solid #b9d3e327;border-radius:7px;background:#2d4359;color:#e1efff;padding:7px 9px;cursor:pointer;white-space:nowrap}
 .jfMarkPopoverActions button:hover{background:#3c5873}
 .jfMarkPopoverActions .warn{color:#f3bac5;background:#4b2e3a}
 .jfCurrentMarksPanel{position:fixed;right:20px;top:82px;bottom:90px;z-index:86;display:flex;flex-direction:column;width:min(350px,calc(100vw - 40px));border-radius:15px;background:#101c2bed;backdrop-filter:blur(23px);border:1px solid #d6eaff27;box-shadow:0 20px 50px #0008;color:#e9f2fe;overflow:hidden}
@@ -695,7 +695,7 @@ body.jfBooting{overflow:hidden!important}
 .jfLearnToolbar{display:flex;gap:8px;padding:12px 18px}
 .jfLearnToolbar button,.jfLearnFileLabel{display:inline-flex;align-items:center;border-radius:9px;padding:8px 11px;font-size:12px!important;border:1px solid #b1c8db35;background:#b2c7da16;color:#d7e6f5;cursor:pointer}
 .jfLearnToolbar button:disabled{opacity:.4}
-.jfLearnStatus{padding:0 18px;margin:0;font-size:12px;color:#91d1c5;line-height:1.5;min-height:0}
+.jfLearnStatus{padding:0 18px;margin:0;font-size:12px;color:#91d1c5;line-height:1.5;}
 .jfLearnStatus.isError{color:#eea3b4}
 .jfLearnContent{overflow-y:auto;min-height:0;flex:1;padding:10px 18px 22px;overscroll-behavior:contain}
 .jfLearnEntry{padding:14px;margin-bottom:8px;border:1px solid #b8d4ee19;border-radius:13px;background:#c1d7f009}
@@ -726,7 +726,7 @@ body.jfBooting{overflow:hidden!important}
 .jfTransGuide{color:#b3c9d4;font-size:12px;line-height:1.7;margin:5px 0 15px}
 .jfTransEntry{}
 .jfTransJump{font-size:12px;font-variant-numeric:tabular-nums;cursor:pointer;padding-bottom:7px!important}
-.jfTransRowEdit{width:100%;min-height:65px;resize:vertical;box-sizing:border-box;background:#07172375;color:#eef6f7;border:1px solid #b5d7e51c;border-radius:9px;padding:10px 11px;font-family:inherit;font-size:13px;line-height:1.7;outline:0}
+.jfTransRowEdit{width:100%;min-height:65px;resize:vertical;box-sizing:border-box;background:#07172375;color:#eef6f7;border:1px solid #b5d7e51c;border-radius:9px;padding:10px 11px;font-size:13px;line-height:1.7;outline:0}
 .jfTransRowEdit:focus{border-color:#82daca99;box-shadow:0 0 0 2px #86ddd111}
 
 /* v6.42 · immersive, document-like transcript review */
@@ -756,7 +756,7 @@ body.jfBooting{overflow:hidden!important}
 #jfAiLearningDrawer>.jfLearnResize{z-index:40}
 
 /* v6.43 · minimal time-range edit affordance and no-typing picker */
-.jfTransTimeActions{position:absolute;top:5px;right:0;display:flex;align-items:center;gap:3px;z-index:2}
+.jfTransTimeActions{position:absolute;top:5px;z-index:2}
 .jfTransTimeActions>.jfTransJump{top:auto!important;right:auto!important;min-height:27px}
 .jfTransTimeEdit{display:inline-flex;align-items:center;justify-content:center;width:26px;height:26px;padding:5px;border:0;border-radius:8px;background:transparent;color:#7896a0;opacity:.56;cursor:pointer;transition:color .18s,opacity .18s,background .18s}
 .jfTransTimeEdit svg{width:13px;height:13px}
@@ -768,7 +768,7 @@ body.jfBooting{overflow:hidden!important}
 .jfTransPickerGroup{display:grid;gap:7px;min-width:0}
 .jfTransPickerLabel{font-size:11px;color:#91b5be}
 .jfTransPickerFields{display:flex;align-items:center;justify-content:space-between;gap:2px;border:1px solid #769da845;border-radius:10px;padding:5px 4px;background:#07141f92}
-.jfTransTimeSelect{appearance:none;min-width:0;flex:1;width:30px;border:0;outline:none;border-radius:5px;background:transparent;color:#f0faf8;font-variant-numeric:tabular-nums;text-align:center;font-size:13px;font-weight:500;padding:7px 0;cursor:pointer}
+.jfTransTimeSelect{appearance:none;width:30px;border:0;border-radius:5px;background:transparent;color:#f0faf8;font-variant-numeric:tabular-nums;text-align:center;font-size:13px;font-weight:500;padding:7px 0;cursor:pointer}
 .jfTransTimeSelect option{background:#192c38;color:#f0faf8}
 .jfTransTimeSelect:focus-visible{background:#76d8c828;outline:1px solid #7be9d5}
 .jfTransPickerColon{color:#5e8994;font-size:12px}

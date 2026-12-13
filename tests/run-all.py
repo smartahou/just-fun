@@ -90,8 +90,16 @@ BATCHES={
   1:['browser-preview','startup-port-unicode','browser-frames-v625','recovery-v626','ai-audio-preparation-v637','ai-learning-v638','ai-transcription-v639','ai-transcript-ux-v642','ai-transcript-ranges-v643','ai-transcript-ux-v643','live-photo-v644','live-photo-gestures-v645','photo-crop-v646','photo-crop-zoom-v647','metadata-vault-v648','notes-commonmark-v732','epub-render-v732','paged-typography-v733','paged-stability-v735','paged-correctness-v736','paged-no-skip-v737'],
   2:['keyboard-seek-v627','keyboard-seek-v630','long-video-frames-v628','delete-drive-v629','long-real-server-v628'],
   3:['annotations-ui-v632','annotations-ui-v633','annotation-alignment-v634','annotations-v635','ux-v636','browser','isolated'],
-  4:['security','workspace','annotations-v631'],
+  4:['security','workspace','annotations-v631','write-origin-and-instance-lock-v7152'],
 }
+def check_plan():
+    names=[name for group in BATCHES.values() for name in group]
+    if len(names)!=len(CASES) or len(set(names))!=len(names) or set(names)!=set(CASES):
+        raise SystemExit('Missing or duplicated test suite in batch plan')
+    missing=[name for name in names if not (ROOT/'tests'/f'{name}.py').is_file()]
+    if missing:raise SystemExit('Missing test files: '+', '.join(missing))
+    print(f'PASS batch plan: {len(names)} suites in {len(BATCHES)} batches',flush=True)
+
 def batch_run(number):
     t0=time.monotonic();root=ROOT/'dist'/'test-logs';root.mkdir(parents=True,exist_ok=True)
     build=subprocess.run(['node','scripts/build.js'],cwd=ROOT,capture_output=True,text=True)
@@ -150,7 +158,10 @@ def batch_merge():
     return 0
 
 if __name__=='__main__':
-    if len(sys.argv)==3 and sys.argv[1]=='--batch' and sys.argv[2] in '1234':
+    if sys.argv[1:]==['--check-plan']:
+        check_plan();sys.exit(0)
+    check_plan()
+    if len(sys.argv)==3 and sys.argv[1]=='--batch' and sys.argv[2] in ('1','2','3','4'):
         sys.exit(batch_run(int(sys.argv[2])))
     if len(sys.argv)==3 and sys.argv[1]=='--suite':sys.exit(suite_run(sys.argv[2]))
     if sys.argv[1:]==['--merge']:sys.exit(batch_merge())
