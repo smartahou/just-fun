@@ -4,7 +4,9 @@
 >
 > Immersion first, tools second. A local-first media, reading and note-taking workspace.
 
-**当前版本：v7.158 / Current version: v7.158** · 持续迭代 / Actively evolving
+**当前版本：v7.160 / Current version: v7.160** · 持续迭代 / Actively evolving
+
+**v7.160 · 第一轮退役资产清理（待构建验证）**：删除旧版专属打包脚本、已退出构建的封面滤镜模块，以及被现行资源替代的历史纸边/封面包及其专属测试；现行资源、运行逻辑、数据格式不改。旧版本文件可从 Git 历史恢复；下文历史记录中的旧文件名不代表当前文件仍存在。保留现行资源的 SHA-256、尺寸、透明度与行为回归。
 
 **源码许可证：[MIT](LICENSE)。** 可依照许可条款学习、修改和分发本项目有权授权的源码。仓库的 Public / Private 可见性由 GitHub 设置单独控制；源码开源不代表开放任何用户的私人媒体、笔记、缓存和密钥。
 

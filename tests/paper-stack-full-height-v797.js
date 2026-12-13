@@ -8,7 +8,6 @@ const fs=require('node:fs');
 const path=require('node:path');
 const root=path.join(__dirname,'..');
 const pack=require('../assets/paper-stacks/embedded-v797.json');
-const older=require('../assets/paper-stacks/embedded-v796.json');
 assert(Number(require('../package.json').version.split('.')[1])>=97);
 assert.equal(pack.version,'7.97.0');
 assert.deepEqual(pack.canvas,{width:64,height:1440});
@@ -38,7 +37,6 @@ for(let i=0;i<11;i++){
     assert.equal(raw.length<600,empty,'empty ends only');
     if(!empty){
       unique.add(row[side+'_sha256']);
-      assert.notEqual(row[side+'_sha256'],older.progress_states[i][side+'_sha256']);
       assert.equal(row[side+'_opaque_first'],0,'tiny top-corner allowance');
       assert(row[side+'_opaque_near']>0,'no v7.96 59px top blank');
       assert(row[side+'_opaque_middle']>=row[side+'_opaque_near'],'shortened corner');
