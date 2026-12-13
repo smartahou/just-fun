@@ -559,6 +559,7 @@ document
 
 document.querySelector('#feedScreenshot').addEventListener('click',()=>performVideoAction('shot'));
 document.querySelector('#feedAudio').addEventListener('click',()=>performVideoAction('audio'));
+document.querySelector('#feedTags')?.addEventListener('click',()=>{const item=allItems.find(x=>x.key===currentFeedKey);if(item)jfEditMediaTags(item);});
 
 document.querySelector('#feedPortrait').addEventListener('click', () => {
   if (currentFeedKey) {

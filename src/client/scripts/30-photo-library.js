@@ -432,6 +432,7 @@ async function openShotStudio(item, sourceVideo) {
         '<div class="shotActions">'+
           '<button type="button" class="shotSave" disabled>保存截图</button>'+
           '<button type="button" class="shotCover" disabled>设为封面</button>'+
+          '<button type="button" class="shotUpload">上传图片</button>'+
           '<button type="button" class="shotClose" aria-label="关闭">×</button>'+
         '</div>'+
       '</header>'+
@@ -738,6 +739,10 @@ async function openShotStudio(item, sourceVideo) {
   };
   save.addEventListener('click',()=>apply('save'));
   cover.addEventListener('click',()=>apply('cover'));
+  // A cover from a still image works even when frame extraction failed and the
+  // frame-based "设为封面" button above is disabled.
+  const uploadCover=layer.querySelector('.shotUpload');
+  if(uploadCover)uploadCover.addEventListener('click',()=>{if(!closed)jfUploadVideoCover(item);});
   preview.src=item.videoUrl||item.mediaUrl;
   preview.load();
   try {

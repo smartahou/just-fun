@@ -26,6 +26,8 @@ function itemPublic(item) {
     hlsDirectMime:jfHlsIsPlaylist(item)?jfHlsDetectedMime(item):'',
     displayName: item.displayName || '',
     favorite: item.favorite === true,
+    tags:
+      Array.isArray(item.tags) ? item.tags : [],
     creator:
       item.creator || '',
     creatorLink:

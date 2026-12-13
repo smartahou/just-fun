@@ -65,6 +65,7 @@ function card(item) {
           <button class="creatorLinkBtn creatorLinkCardEdit" type="button" data-creator="${esc(item.creator || '')}" title="编辑作者链接" aria-label="编辑作者链接">${studioIcon('link')}</button>
         </div>
         <span class="titleText" data-key="${esc(item.key)}" title="双击修改名称">${esc(item.displayName || item.title || '未命名')}</span>
+        ${Array.isArray(item.tags)&&item.tags.length?'<div class="jfTagRow">'+item.tags.map(t=>'<span class="jfTagChip" data-jf-tag="'+esc(t)+'" title="搜索标签：'+esc(t)+'">'+esc(t)+'</span>').join('')+'</div>':''}
         <div class="actions">
           <div class="stars" data-key="${esc(item.key)}" data-rating="${Number(item.rating || 0)}">${stars}<span class="ratingValue">${Number(item.rating || 0).toFixed(1)}</span></div>
           <div class="iconActions">

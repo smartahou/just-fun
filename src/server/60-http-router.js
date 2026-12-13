@@ -664,6 +664,37 @@ function startServer() {
             }
             sendJson(res,{ok:true,updated:targets.length});return;
           }
+          if (url.pathname === '/api/media-tags' && req.method === 'POST') {
+            const body = await parseBody(req);
+            const key = body && body.key;
+            if (typeof key !== 'string' || !/^[a-f0-9]{16}$/.test(key)) {
+              sendJson(res,{ok:false,error:'媒体编号无效'},400);return;
+            }
+            if (!Array.isArray(body.tags) || body.tags.length>48 ||
+                body.tags.some(t=>typeof t!=='string')) {
+              sendJson(res,{ok:false,error:'标签参数无效'},400);return;
+            }
+            const tags=[];
+            const seen=new Set();
+            for (const raw of body.tags) {
+              const t=String(raw).trim();
+              if (!t) continue;
+              if (t.length>32) {sendJson(res,{ok:false,error:'单个标签不能超过 32 个字符'},400);return;}
+              const norm=t.toLowerCase();
+              if (seen.has(norm)) continue;
+              seen.add(norm);
+              tags.push(t);
+              if (tags.length>24) {sendJson(res,{ok:false,error:'最多 24 个标签'},400);return;}
+            }
+            const item = catalog.items.find(x=>x.key===key && x.state==='ready');
+            if (!item) {sendJson(res,{ok:false,error:'媒体不存在，请刷新'},404);return;}
+            const before = item.tags;
+            item.tags = tags;
+            try {saveCatalog();} catch(error) {
+              item.tags = before; sendJson(res,{ok:false,error:error.message},500);return;
+            }
+            sendJson(res,{ok:true,key,tags});return;
+          }
           if (url.pathname === '/api/media-delete-batch' && req.method === 'POST') {
             const body = await parseBody(req);
             const keys=body && body.keys;
@@ -1238,6 +1269,50 @@ function startServer() {
                   item.coverTime
               }
             );
+
+            return;
+          }
+
+          if (
+            url.pathname ===
+              '/api/set-cover-image' &&
+            req.method ===
+              'POST'
+          ) {
+            const body =
+              await parseBody(
+                req
+              );
+
+            const item =
+              catalog.items.find(
+                x =>
+                  x.key ===
+                  body.key
+              );
+
+            if (!item) {
+              sendJson(res,{ok:false,error:'媒体不存在'},404);
+              return;
+            }
+
+            if (itemMediaKind(item) !== 'video') {
+              sendJson(res,{ok:false,error:'仅支持为视频设置封面'},400);
+              return;
+            }
+
+            try {
+              setCoverImage(item,String(body.dataUrl||''));
+            } catch (error) {
+              sendJson(res,{ok:false,error:'设置封面失败：'+error.message},400);
+              return;
+            }
+
+            sendJson(res,{
+              ok:true,
+              cover:'/asset/'+encodeURIComponent(item.cover),
+              time:Number(item.coverTime)||0
+            });
 
             return;
           }

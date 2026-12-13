@@ -243,7 +243,8 @@ function render() {
           [
             item.creator,
             item.title,
-            item.displayName
+            item.displayName,
+            Array.isArray(item.tags)?item.tags.join(' '):''
           ]
             .join(' ')
             .toLowerCase();

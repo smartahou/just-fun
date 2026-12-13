@@ -520,7 +520,8 @@ function ingestSourceTree(){
           item.modifiedAt=new Date(stat.mtimeMs).toISOString();
           item.duration=0;item.durationText='';item.resolution='';
           item.width=0;item.height=0;item.codec='';item.cover='';item.coverTime=0;
-          item.probeAttemptFingerprint='';item.coverAttemptFingerprint='';changed=true;
+          item.probeAttemptFingerprint='';item.coverAttemptFingerprint='';
+          item.probeFailedFingerprint='';item.probeFailedAt=0;changed=true;
         }
       }else{
         const parsed=parseOriginalName(entry.name);
@@ -1088,9 +1089,11 @@ async function writeCover(
       await runCommand('ffmpeg',makeArgs(t),{
         stdio:['ignore','ignore','pipe'],timeoutMs:60000});
     }catch(error){
-      // Some HLS manifests cannot seek directly to 35%. Still capture the
-      // first actual decoded frame rather than leaving a permanent blank cover.
-      if(!hls||indexed)throw error;
+      // Some HLS manifests (and containers with a broken index) cannot seek
+      // directly to a percentage. Still capture the first decoded frame rather
+      // than leaving a permanent blank cover. Skip the retry only when the
+      // frame is already indexed or the requested point was the very start.
+      if(indexed||(!hls&&Number(t)<=0))throw error;
       try{fs.unlinkSync(temp);}catch{}
       await runCommand('ffmpeg',makeArgs(0),{
         stdio:['ignore','ignore','pipe'],timeoutMs:60000});
@@ -1155,6 +1158,51 @@ async function writeCover(
   };
 }
 
+// Manual cover upload for videos. FFmpeg frame capture fails for some
+// containers/HLS manifests, which used to leave the clip with no cover and no
+// way to set one. This stores a user-supplied image directly (no decoder
+// involved) and marks it manual so rescans keep it instead of overwriting it.
+function setCoverImage(item, dataUrl) {
+  const match=/^data:image\/(?:jpeg|jpg|png|webp);base64,([A-Za-z0-9+/=\s]+)$/i.exec(String(dataUrl||''));
+  if(!match)throw new Error('仅支持 JPEG、PNG 或 WebP 图片');
+  const bytes=Buffer.from(match[1].replace(/\s+/g,''),'base64');
+  if(!bytes.length)throw new Error('图片内容为空');
+  if(bytes.length>8*1024*1024)throw new Error('图片需小于 8MB');
+  let ok=false;
+  if(bytes.length>3&&bytes[0]===0xFF&&bytes[1]===0xD8&&bytes[2]===0xFF)ok=true;
+  else if(bytes.length>8&&bytes.subarray(0,8).equals(Buffer.from('89504e470d0a1a0a','hex')))ok=true;
+  else if(bytes.length>12&&bytes.subarray(0,4).toString('latin1')==='RIFF'&&bytes.subarray(8,12).toString('latin1')==='WEBP')ok=true;
+  if(!ok)throw new Error('图片内容无法识别');
+  const rel='covers/'+makeExtensionlessCoverName(item.key);
+  const out=path.join(ASSET_DIR,rel);
+  fs.mkdirSync(path.dirname(out),{recursive:true});
+  const temp=out+'.tmp-'+crypto.randomBytes(4).toString('hex');
+  fs.writeFileSync(temp,bytes);
+  fs.renameSync(temp,out);
+  const old=coverFullPath(item);
+  item.cover=rel;
+  item.coverManual=true;
+  if(old&&old!==out){try{if(fs.existsSync(old))fs.unlinkSync(old);}catch{}}
+  saveCatalog();
+  return {rel,time:Number(item.coverTime)||0};
+}
+
+// 探测一次失败（导入拷贝未完成、网盘/硬盘休眠、瞬时 IO 错误）不能把条目
+// 永久锁死：只有拿到有效元数据才写成功指纹；失败登记时间与指纹，冷却后再试。
+// 旧版本把失败的尝试也写进了 probeAttemptFingerprint，历史条目完全无元数据
+// （duration/resolution 均为空）时同样按“待重试”处理一次。
+const PROBE_RETRY_COOLDOWN_MS = 10 * 60 * 1000;
+function probeDue(item) {
+  if (REFRESH) return true;
+  if (item.duration && item.resolution) return false;
+  if (item.probeAttemptFingerprint === item.fingerprint && item.fingerprint &&
+      (item.duration || item.resolution)) return false;
+  if (item.probeFailedFingerprint === item.fingerprint &&
+      Number.isFinite(item.probeFailedAt) &&
+      Date.now() - item.probeFailedAt < PROBE_RETRY_COOLDOWN_MS) return false;
+  return true;
+}
+
 async function enrichCatalog() {
   const started =
     Date.now();
@@ -1174,8 +1222,7 @@ async function enrichCatalog() {
           return false;
 
         const cover=coverFullPath(item);
-        const freshProbe=REFRESH || ((!item.duration||!item.resolution) &&
-          (!item.probeAttemptFingerprint||item.probeAttemptFingerprint!==item.fingerprint));
+        const freshProbe=probeDue(item);
         const missingCover=!item.cover||!cover||!fs.existsSync(cover);
         const freshCover=!NO_SCREENSHOT && (REFRESH||missingCover) &&
           (REFRESH||!item.coverAttemptFingerprint||item.coverAttemptFingerprint!==item.fingerprint);
@@ -1217,8 +1264,7 @@ async function enrichCatalog() {
     const itemStarted =
       Date.now();
 
-    if(REFRESH || ((!item.duration||!item.resolution) &&
-      (!item.probeAttemptFingerprint||item.probeAttemptFingerprint!==item.fingerprint))){
+    if(probeDue(item)){
       const probeHls=jfHlsIsPlaylist(item)&&!jfHlsDirectVideo(item)&&!jfHlsBinaryTs(item);
       const meta=await probeVideo(probeHls?
         jfHlsLocalUrl(item):managedPath(item));
@@ -1231,7 +1277,15 @@ async function enrichCatalog() {
         path.parse(other.originalName||other.managedName||'').name.toLowerCase()===stillBase);
       Object.assign(item,meta);
       if(item.livePhotoManual!==false && (meta.appleLive||paired))item.livePhoto=true;
-      item.probeAttemptFingerprint=item.fingerprint;
+      if(meta.duration||meta.resolution){
+        // 成功指纹只在拿到有效元数据后写入，避免一次瞬时失败永久跳过探测与封面。
+        item.probeAttemptFingerprint=item.fingerprint;
+        item.probeFailedFingerprint='';
+        item.probeFailedAt=0;
+      } else {
+        item.probeFailedFingerprint=item.fingerprint||'';
+        item.probeFailedAt=Date.now();
+      }
     }
 
     const cover =
@@ -1239,7 +1293,12 @@ async function enrichCatalog() {
         item
       );
 
+    // A manually uploaded cover stays put across rescans while its file exists;
+    // only fall back to auto-capture once that file is gone.
+    const manualCover = item.coverManual === true && !!item.cover && !!cover && fs.existsSync(cover);
+    if (item.coverManual && !manualCover) item.coverManual = false;
     if (
+      !manualCover &&
       !NO_SCREENSHOT &&
       (item.duration||jfHlsReady(item)) &&
       (

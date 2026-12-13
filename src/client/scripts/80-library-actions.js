@@ -119,6 +119,8 @@ function showUnifiedContext(key,x,y) {
   const buttons=[
     ...(item.kind==='image'?[['open','查看图片','image']]:item.kind==='audio'?[['open','播放音频','volume']]:[]),
     ...(['.mp4','.mov','.m4v'].includes(String(item.originalExt||'').toLowerCase())?[[ 'livephoto',item.livePhoto?'恢复普通视频':'设为实况照片','image' ]]:[]),
+    ...(item.kind==='video'?[['tags','编辑标签','rename']]:[]),
+    ...(item.kind==='video'?[['cover','上传封面图片','image']]:[]),
     ...(item.kind==='video'?[['transcode','兼容性检测 / 转码','rotate']]:[]),
     ...(item.readOnly?[['move','移到管理目录','move']]:[['rename','重命名','rename'],['move','移动到目录','move']]),
     ['delete','永久删除文件','delete']
@@ -328,6 +330,79 @@ async function deleteUnifiedMedia(keys) {
     lastStamp='';await load();alert('删除中断；此前已成功删除 '+deleted+' 项。\n原因：'+(error.message||error));
   }
 }
+// Manual video cover upload. Independent of FFmpeg so clips whose frames cannot
+// be decoded can still get a cover. The image is downscaled client-side to stay
+// well under the JSON body cap, then stored server-side as a manual cover.
+let jfVideoCoverTarget=null;
+const jfVideoCoverInput=document.createElement('input');
+jfVideoCoverInput.type='file';jfVideoCoverInput.accept='image/jpeg,image/png,image/webp';
+jfVideoCoverInput.hidden=true;jfVideoCoverInput.id='jfVideoCoverInput';
+document.body.append(jfVideoCoverInput);
+function jfUploadVideoCover(item){jfVideoCoverTarget=item||null;jfVideoCoverInput.value='';jfVideoCoverInput.click();}
+jfVideoCoverInput.addEventListener('change',()=>{
+  const file=jfVideoCoverInput.files&&jfVideoCoverInput.files[0];
+  if(file&&jfVideoCoverTarget)void jfApplyVideoCover(jfVideoCoverTarget,file);
+});
+function jfReadVideoCoverImage(file){
+  return new Promise((resolve,reject)=>{
+    const url=URL.createObjectURL(file);const img=new Image();
+    img.onload=()=>{
+      try{
+        const max=768,scale=Math.min(1,max/Math.max(img.width||max,img.height||max));
+        const canvas=document.createElement('canvas');
+        canvas.width=Math.max(1,Math.round((img.width||max)*scale));
+        canvas.height=Math.max(1,Math.round((img.height||max)*scale));
+        const ctx=canvas.getContext('2d');if(!ctx)throw Error('无法处理图片');
+        ctx.fillStyle='#fff';ctx.fillRect(0,0,canvas.width,canvas.height);
+        ctx.drawImage(img,0,0,canvas.width,canvas.height);
+        resolve(canvas.toDataURL('image/jpeg',0.82));
+      }catch(error){reject(error);}finally{URL.revokeObjectURL(url);}
+    };
+    img.onerror=()=>{URL.revokeObjectURL(url);reject(Error('这张图片无法读取'));};
+    img.src=url;
+  });
+}
+async function jfApplyVideoCover(item,file){
+  try{
+    const dataUrl=await jfReadVideoCoverImage(file);
+    const response=await fetch('/api/set-cover-image',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({key:item.key,dataUrl})});
+    const result=await response.json().catch(()=>({}));
+    if(!response.ok||!result.ok)throw Error(result.error||'设置封面失败');
+    item.cover=result.cover+'?v='+Date.now();
+    item.coverManual=true;
+    jfRenderKeepScroll();
+    unifiedToast('封面已更新');
+  }catch(error){alert('设置封面失败：'+error.message);}
+}
+// Custom tags for videos: free-form labels used for grouping and search.
+(function(){
+  if(document.getElementById('jfTagStyles'))return;
+  const s=document.createElement('style');s.id='jfTagStyles';
+  s.textContent='.jfTagRow{display:flex;flex-wrap:wrap;gap:4px;margin-top:4px}.jfTagChip{font-size:11px;line-height:1.4;padding:1px 7px;border-radius:999px;background:#ffffff1a;color:#e8eef7;border:1px solid #ffffff2e;max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;cursor:pointer}.jfTagChip:hover{background:#ffffff2e}';
+  document.head.appendChild(s);
+})();
+// Re-render after a metadata edit without losing the page's scroll position.
+function jfRenderKeepScroll(){
+  const x=window.scrollX, y=window.scrollY;
+  render();
+  window.scrollTo(x,y);
+  if(typeof jfScheduleVideoWindow==='function')jfScheduleVideoWindow();
+}
+async function jfEditMediaTags(item){
+  if(!item)return;
+  const current=Array.isArray(item.tags)?item.tags.join(' '):'';
+  const entered=prompt('给该视频设置标签（用逗号或空格分隔，留空清除）：',current);
+  if(entered===null)return;
+  const tags=[...new Set(String(entered).split(/[,，、;；\s]+/).map(t=>t.trim()).filter(Boolean))].slice(0,24);
+  try{
+    const response=await fetch('/api/media-tags',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({key:item.key,tags})});
+    const result=await response.json().catch(()=>({}));
+    if(!response.ok||!result.ok)throw Error(result.error||'保存标签失败');
+    item.tags=Array.isArray(result.tags)?result.tags:tags;
+    jfRenderKeepScroll();
+    unifiedToast(tags.length?'标签已保存':'已清除标签');
+  }catch(error){alert('保存标签失败：'+error.message);}
+}
 async function unifiedContextAction(action,key) {
   hideUnifiedContext();
   const item=allItems.find(x=>x.key===key);if(!item)return;
@@ -349,6 +424,8 @@ async function unifiedContextAction(action,key) {
     }catch(e){unifiedToast('实况照片设置失败：'+e.message);}
     return;
   }
+  if(action==='tags'){jfEditMediaTags(item);return;}
+  if(action==='cover'){jfUploadVideoCover(item);return;}
   if(action==='transcode'){await jfTranscodeDialog(item);return;}
   if(item.readOnly && action==='rename'){unifiedToast('来源目录文件不能直接重命名，可先移入管理目录');return;}
   if(action==='rename'){openUnifiedRename(key);return;}
@@ -358,6 +435,16 @@ async function unifiedContextAction(action,key) {
   if(action==='select'){setUnifiedSelectMode(true);toggleUnifiedSelection(key);return;}
   if(action==='delete'){await deleteUnifiedMedia([key]);return;}
 }
+
+// Tag chips are one-click search: clicking a label fills the search box and filters.
+document.querySelector('#grid').addEventListener('click',event=>{
+  const chip=event.target.closest('.jfTagChip');
+  if(!chip)return;
+  event.preventDefault();event.stopImmediatePropagation();
+  const tag=(chip.dataset.jfTag||chip.textContent||'').trim();
+  const search=document.querySelector('#search');
+  if(search){search.value=tag;search.dispatchEvent(new Event('input',{bubbles:true}));}
+},true);
 
 // Capture-level delegation: prevent the video feed, photo viewer or audio playback from opening
 // when the user is selecting files. Ignore browser-native editing inputs and controls.
