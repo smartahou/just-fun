@@ -12,7 +12,7 @@ const sleep=()=>new Promise(r=>setTimeout(r,0));
  let passes=0,concurrent=0,maxConcurrent=0;
  let releaseFirst;
  const gate=new Promise(resolve=>{releaseFirst=resolve});
- const context={setImmediate,Promise,logStep(){},recoverPendingImports(){},ingestNewFiles(){},ingestDataTree(){},ingestSourceTree(){},reconcileCatalog(){},syncFileModificationTimes(){},
+ const context={setImmediate,Promise,logStep(){},jfRecoverPendingHlsMove(){},recoverPendingImports(){},ingestNewFiles(){},ingestDataTree(){},ingestSourceTree(){},async jfHlsScan(){},reconcileCatalog(){},syncFileModificationTimes(){},
    async enrichCatalog(){passes++;concurrent++;maxConcurrent=Math.max(maxConcurrent,concurrent);if(passes===1)await gate;concurrent--;}};
  vm.createContext(context);vm.runInContext(code+'\nthis.scanAll=scanAll;this.scanning=()=>scanRunning;',context);
  const first=context.scanAll('initial');

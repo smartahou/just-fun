@@ -2572,34 +2572,68 @@ function jfDeskTagPoetryLeads(blocks){
   const verse=node=>{
     if(!plain(node))return false;
     const t=tidy(node);
-    return t.length>=8&&t.length<=160&&/[，。！？；]/.test(t)&&
-      !/^[【\[]/.test(t);
+    const poemClass=/(?:^|[-_\s])poem(?:$|[-_\s])/i.test(String(node.className||''))||
+      !!node.querySelector?.('[class*="poem"]');
+    return t.length>=8&&(poemClass||t.length<=40)&&/[，。！？；]/.test(t)&&
+      !/^[【\[]/.test(t)&&!/[()（）《》]/.test(t);
   };
-  for(let i=0;i<blocks.length-1;i++){
-    const title=blocks[i].node,text=tidy(title);
-    if(!plain(title)||text.length<1||text.length>25||
-       /[，。！？；：\[\]【】]/.test(text))continue;
+  // Some EPUBs (中华书局 唐诗三百首) wrap an entire chapter in one plain div;
+  // top-level siblings alone can never reveal title/author/verse order there.
+  // Descend through pure-text wrappers to collect the editorial sequence, but
+  // never restructure the paginated blocks themselves.
+  const seq=[];
+  const flatten=node=>{
+    const kids=node.children?Array.from(node.children):[];
+    if(node.tagName==='DIV'&&kids.length>1&&plain(node)&&
+       kids.every(k=>['P','DIV','H1','H2','H3','H4','H5','H6'].includes(k.tagName))){
+      for(const kid of kids)flatten(kid);
+      return;
+    }
+    seq.push(node);
+  };
+  for(const block of blocks)flatten(block.node);
+  for(let i=0;i<seq.length-1;i++){
+    const title=seq[i],text=tidy(title);
+    const titleText=text.replace(/[〔\[][0-9一二三四五六七八九十]+[〕\]]/g,'');
+    if(!plain(title)||titleText.length<1||titleText.length>25||
+       /[，。！？；：【】]/.test(titleText))continue;
     const heading=/^H[1-4]$/.test(title.tagName)||
       /(?:^|[-_\s])(?:poem[-_]?title|poetry[-_]?title|title)(?:$|[-_\s])/i.test(String(title.className||''))||
       (title.tagName==='P'&&text.length<=16);
     if(!heading)continue;
-    let j=i+1;
-    const author=tidy(blocks[j]?.node);
-    if(author&&author.length<=12&&
-       !/[，。！？；：\[\]【】]/.test(author)&&
-       blocks[j+1]&&verse(blocks[j+1].node))j++;
-    if(!blocks[j]||!verse(blocks[j].node))continue;
+    let j=i+1,authorNode=null;
+    const short=(n)=>!!n&&tidy(n).length<=4&&!/[，。！？；：]/.test(tidy(n));
+    const author=tidy(seq[j]);
+    if(author&&author.length<=12&&!/[，。！？；：【】]/.test(author)&&
+       ((seq[j+1]&&verse(seq[j+1]))||(short(seq[j+1])&&seq[j+2]&&verse(seq[j+2])))){
+      authorNode=seq[j];j++;
+    }
+    // 其一/其二 markers may sit between the author and the first verse line.
+    let v=j,markerNode=null;
+    if(short(seq[v])&&seq[v+1]&&verse(seq[v+1])){markerNode=seq[v];v++;}
+    if(!seq[v]||!verse(seq[v]))continue;
+    // Preserve short verse blocks as one unit, including 4-line or 8-line
     // Preserve short verse blocks as one unit, including 4-line or 8-line
     // poems encoded as multiple <p> elements, but stop at commentary labels.
-    let end=j+1;
-    while(end<blocks.length&&end-j<8){
-      const next=blocks[end].node;
+    // v7.159: anthologies separate 其一/其二 with quiet blank spacers; step
+    // over them instead of ending the unit, or the second poem's verse would
+    // start a new leaf without its title and author.
+    let end=v+1,lastVerse=end;
+    while(end<seq.length&&end-v<9){
+      const next=seq[end];
       const value=tidy(next);
+      if(!value&&plain(next)){end++;continue;}
       if(!value||value.length>26||!verse(next))break;
-      end++;
+      end++;lastVerse=end;
     }
+    end=lastVerse;
     title.classList.add('jfPrintPoetryLead');
     title.dataset.jfPoetryKeep=String(end-i);
+    if(authorNode)authorNode.classList.add('jfPrintPoetryAuthor');
+    if(markerNode&&markerNode!==authorNode)markerNode.classList.add('jfPrintPoetryAuthor');
+    for(let x=v;x<end;x++){
+      if(tidy(seq[x]))seq[x].classList.add('jfPrintPoemBody');
+    }
     i=end-1;
   }
 }

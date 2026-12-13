@@ -3156,6 +3156,56 @@ p:has(img.jfInlineGlyph):not(:has(img:not(.jfInlineGlyph),picture,svg,canvas,vid
   text-justify:none!important;
   word-spacing:normal!important;
 }
+/* v7.159 · Tang-poetry print hierarchy. The EPUB exposes the right words but
+   not the editorial roles: title, author, verse, analysis and collected
+   criticism all arrive as siblings. These classes are applied only to printed
+   clones; source offsets and continuous reading stay untouched. Prose keeps
+   full justification — that IS how a printed Chinese book sets a text block;
+   only verse, labels and metadata opt out of the justified measure. */
+.jfReader.paged #jfPageView .jfSheetBody .jfPrintPoetryLead{
+  margin:1.02em 0 .22em!important;
+  padding:0!important;
+  text-align:center!important;
+  text-indent:0!important;
+  font-size:1.12em!important;
+  font-weight:600!important;
+  letter-spacing:.08em!important;
+  line-height:1.45!important;
+  text-justify:none!important;
+}
+.jfReader.paged #jfPageView .jfSheetBody .jfPrintPoetryAuthor{
+  margin:0 0 .72em!important;
+  padding:0!important;
+  text-align:center!important;
+  text-indent:0!important;
+  font-size:.88em!important;
+  letter-spacing:.08em!important;
+  color:rgba(81,66,47,.82)!important;
+  line-height:1.45!important;
+}
+.jfReader.paged #jfPageView .jfSheetBody .jfPrintPoemBody{
+  margin:0!important;
+  padding:0 2.15em!important;
+  text-align:left!important;
+  text-indent:0!important;
+  text-justify:none!important;
+  word-spacing:normal!important;
+  letter-spacing:.025em!important;
+  line-height:1.72!important;
+}
+.jfReader.paged #jfPageView .jfSheetBody .jfPrintKeepWithNext{
+  margin-top:1.08em!important;
+  margin-bottom:.38em!important;
+  text-align:left!important;
+  text-indent:0!important;
+  text-justify:none!important;
+  letter-spacing:.06em!important;
+  font-weight:600!important;
+}
+.jfReader.paged #jfPageView .jfSheetBody > .jfPrintCommentaryNote{
+  line-height:1.7!important;
+  margin-bottom:.34em!important;
+}
 /* v7.84: Calibre gaiji in commentary tables should read as a printed
    character, slightly below full em height; no special photo handling.
    Shared .jfSheetBody styles keep print measurement and display identical. */

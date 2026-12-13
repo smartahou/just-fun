@@ -245,3 +245,4 @@ async function jfBookCover(req,res,id){
   finally{jfBookCoverJobs--;}
 
 }
+

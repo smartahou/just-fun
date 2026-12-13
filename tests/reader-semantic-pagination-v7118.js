@@ -32,8 +32,61 @@ tag(blocks);
 assert.equal(blocks[0].node.dataset.jfPoetryKeep,'3',
   'poem title, author and complete verse must be measured together');
 assert(blocks[0].node.classList.added.has('jfPrintPoetryLead'));
+assert(blocks[1].node.classList.added.has('jfPrintPoetryAuthor'),
+  'author line gets its own print class');
+assert(blocks[2].node.classList.added.has('jfPrintPoemBody'),
+  'verse gets the poem-body class');
 assert(!blocks[3].node.classList.added.has('jfPrintPoetryLead'),
   'commentary heading must never be classified as a poetry title');
+// v7.159: 其一/其二 separated by a quiet blank must stay one poetry unit,
+// otherwise the second poem opens a leaf without its title and author.
+const duo=[
+  {node:node('H2','长干行二首')},
+  {node:node('P','崔颢')},
+  {node:node('P','君家何处住？妾住在横塘。停船暂借问，或恐是同乡。')},
+  {node:node('P','\n\u3000')},
+  {node:node('P','家临九江水，来去九江侧。同是长干人，生小不相识。')},
+  {node:node('P','【评析】')}
+];
+tag(duo);
+assert.equal(duo[0].node.dataset.jfPoetryKeep,'5',
+  'verse separated by a quiet blank stays in one unit');
+assert(duo[2].node.classList.added.has('jfPrintPoemBody')&&
+       duo[4].node.classList.added.has('jfPrintPoemBody'),
+  'both verses of a two-part poem carry the verse style');
+assert(!duo[3].node.classList.added.has('jfPrintPoemBody'),
+  'blank spacer is never styled as verse');
+// v7.159: 中华书局 wraps chapters in one plain div and marks the poem as
+// 诗题 → 诗人 → 其一 → 诗文; the sequence must still be recognised.
+const wrapped=(tagName,text)=>({tagName,textContent:text,className:'',dataset:{},
+  querySelector:()=>null,classList:{added:new Set(),add(v){this.added.add(v);}}});
+const wrapper={tagName:'DIV',textContent:'',dataset:{},className:'x',
+  querySelector:()=>null,
+  children:[
+    wrapped('H3','感 遇〔1〕二首'),
+    wrapped('H4','张九龄'),
+    wrapped('H5','其 一'),
+    wrapped('P','兰叶春葳蕤〔2〕，桂华秋皎洁〔3〕。'),
+    wrapped('P','欣欣此生意〔4〕，自尔为佳节〔5〕。')
+  ],
+  classList:{add(){}}};
+tag([{node:wrapper}]);
+assert(wrapper.children[0].classList.added.has('jfPrintPoetryLead'),
+  'wrapped 诗题 is still centred');
+assert(wrapper.children[1].classList.added.has('jfPrintPoetryAuthor'),
+  'wrapped 诗人 line gets author style');
+assert(wrapper.children[2].classList.added.has('jfPrintPoetryAuthor'),
+  '其一/其二 marker reads with the author line');
+assert(wrapper.children[3].classList.added.has('jfPrintPoemBody'),
+  'wrapped verse gets verse style');
+const readingCss=fs.readFileSync(path.join(root,'src/client/styles/41-reading.css'),'utf8');
+assert(readingCss.includes('.jfSheetBody .jfPrintPoetryLead{'),'title print style present');
+assert(/\.jfPrintPoetryLead\{[\s\S]*?text-align:center!important/.test(readingCss),
+  'poem titles are centered like a printed anthology');
+assert(/\.jfPrintPoemBody\{[\s\S]*?padding:0 2\.15em!important/.test(readingCss),
+  'verse is inset from the prose measure');
+assert(/\.jfPrintPoemBody\{[\s\S]*?text-justify:none!important/.test(readingCss),
+  'verse never inherits justification stretch');
 const classify=vm.runInNewContext(segment(reader,
   'function jfDeskIsSourceCommentaryTable(node){','// v7.67 ·')+
   '\njfDeskIsSourceCommentaryTable',{String,Array,Number,Math});
