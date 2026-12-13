@@ -1,7 +1,7 @@
 name: Just Fun main CI
 on:
   push:
-    branches: [main]
+    branches: [main, 'cleanup/**']
   workflow_dispatch:
 concurrency:
   group: just-fun-main-${{ github.ref }}
@@ -20,6 +20,9 @@ jobs:
           cache: npm
       - name: Continuous chapter semantics and reading regressions
         run: |
+          npm run test:runtime-cleanup
+          node tests/reading-save-budget-v709.js
+          node tests/reading-durable-save-v714.js
           node --check src/client/scripts/99-reading.js
           node tests/lan-ipad-v7128.js
           node --check src/client/scripts/98d-page-engine.js

@@ -1,6 +1,6 @@
 {
   "name": "just-fun",
-  "version": "7.160.0",
+  "version": "7.161.0",
   "private": true,
   "description": "Just Fun — local-first multimedia, reading, and notes workspace (human-led, AI-assisted)",
   "devDependencies": {
@@ -37,7 +37,8 @@
     "test:deploy-deps": "node tests/deploy-deps-v7145.js",
     "test:hls-teardown": "node tests/hls-teardown-v7149.js",
     "test:hls-move": "node tests/hls-move-v7150.js",
-    "test:media-speed": "node tests/media-speed-v7151.js"
+    "test:media-speed": "node tests/media-speed-v7151.js",
+    "test:runtime-cleanup": "node tests/runtime-cleanup-v7161.js"
   },
   "license": "MIT",
   "dependencies": {

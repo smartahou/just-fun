@@ -1189,7 +1189,6 @@ function jfDeskEditorBlocks(){
   document.getElementById('jfDeskNoteBody').value=blocks.filter(b=>b.kind==='text').map(b=>b.text).join('\n');
   return blocks;
 }
-function jfDeskSizeNoteFields(){} // Browser lays out the single editable document naturally.
 function jfDeskClearDeleteFocus(keep=null){
   for(const card of document.querySelectorAll('#jfDeskExcerpt .jfDeskQuoteDeleteArmed')){
     if(card===keep)continue;card.classList.remove('jfDeskQuoteDeleteArmed');delete card.dataset.deleteArmed;

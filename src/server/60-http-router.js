@@ -1,6 +1,17 @@
 
 
 let compiledHomeHTML = null;
+function jfCatalogFindBatch(keys,accept){
+  const remaining=new Set(keys),found=new Map();
+  for(const item of catalog.items){
+    if(remaining.has(item.key)&&accept(item)){
+      found.set(item.key,item);
+      remaining.delete(item.key);
+      if(!remaining.size)break;
+    }
+  }
+  return keys.map(key=>found.get(key));
+}
 function startServer() {
   const server =
     http.createServer(
@@ -296,7 +307,7 @@ function startServer() {
               sendJson(res,{ok:false,error:'图片数量或格式无效（最多 500 张）'},400);return;
             }
             const unique=[...new Set(keys)];
-            const found=unique.map(key=>catalog.items.find(x=>x.key===key&&x.state==='ready'&&itemMediaKind(x)==='image'));
+            const found=jfCatalogFindBatch(unique,x=>x.state==='ready'&&itemMediaKind(x)==='image');
             if(found.some(x=>!x)){sendJson(res,{ok:false,error:'部分图片已不存在，请刷新图库'},409);return;}
             const failed=[],deleted=[];
             for(const item of found){
@@ -534,7 +545,7 @@ function startServer() {
                typeof target!=='string'||!(target==='root'||target==='data'||catalog.folders.some(f=>f.relativeDir===target&&f.state==='ready'&&(f.relativeDir.startsWith('data/')||f.relativeDir.startsWith('source/'))))){
               sendJson(res,{ok:false,error:'目标目录或选中文件无效'},400);return;
             }
-            const items=keys.map(k=>catalog.items.find(x=>x.key===k && x.state==='ready'));
+            const items=jfCatalogFindBatch(keys,x=>x.state==='ready');
             if(items.some(x=>!x)){sendJson(res,{ok:false,error:'存在无效素材，刷新后重试'},409);return;}
             // A single binary video misnamed .m3u8 has no companion files:
             // move it normally. A genuine HLS playlist moves together with

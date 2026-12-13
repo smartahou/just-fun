@@ -82,7 +82,8 @@ function jfReadingSave(d){
     throw error;
   }
 }
-function jfReadingPublic(){const d=jfReadingLoad();return {ok:true,revision:d.revision,progress:d.progress,notes:d.notes,marks:d.marks||[],lastExcerptNoteId:d.lastExcerptNoteId||null,preferences:d.preferences||{font:18,theme:'dark',side:22,family:'serif'}};}
+function jfReadingPublic(){return jfReadingPublicSnapshot(jfReadingLoad());}
+function jfReadingPublicSnapshot(d){return {ok:true,revision:d.revision,progress:d.progress,notes:d.notes,marks:d.marks||[],lastExcerptNoteId:d.lastExcerptNoteId||null,preferences:d.preferences||{font:18,theme:'dark',side:22,family:'serif'}};}
 // v7.08: explicitly requested, read-only health summary of the active workspace.
 // Checks the authenticated backup via its own AAD path. Never auto-restores,
 // rekeys, scans the media library, deletes or rewrites a user object.
@@ -398,7 +399,9 @@ function jfReadingUpdate(body){
   } else throw jfReaderError(400,'不支持的阅读操作');
   d.revision++;
   jfReadingSave(d);
-  return jfReadingPublic();
+  // The durable save already authenticated and byte-compared the new main file.
+  // Project that committed snapshot instead of decrypting and parsing it again.
+  return jfReadingPublicSnapshot(d);
 }
 function jfReadingTextDecode(bytes){
   if(bytes.length>=2&&bytes[0]===0xff&&bytes[1]===0xfe)return new TextDecoder('utf-16le').decode(bytes.subarray(2));
