@@ -422,7 +422,15 @@ async function unifiedContextAction(action,key) {
   if(action==='delete'){await deleteUnifiedMedia([key]);return;}
 }
 
-// Tag chips are one-click search: clicking a label fills the search box and filters.
+// Direct tag editing and exact tag filtering (not keyword search).
+document.querySelector('#grid').addEventListener('click',event=>{
+  const edit=event.target.closest('[data-jf-edit-tags]');if(!edit)return;
+  event.preventDefault();event.stopImmediatePropagation();
+  const item=allItems.find(x=>x.key===edit.dataset.jfEditTags);if(item)jfEditMediaTags(item);
+},true);
+document.querySelector('#grid').addEventListener('keydown',event=>{
+  const edit=event.target.closest('.jfPhotoTagEdit');if(edit&&['Enter',' '].includes(event.key)){event.preventDefault();event.stopImmediatePropagation();edit.click();}
+},true);
 document.querySelector('#grid').addEventListener('click',event=>{
   const chip=event.target.closest('.jfTagChip');
   if(!chip)return;
@@ -527,6 +535,7 @@ document.addEventListener('pointerdown',event=>{
   if(!event.target.closest('#unifiedContext,[data-media-more]'))hideUnifiedContext();
 });
 document.addEventListener('keydown',event=>{
+  if(document.querySelector('.jfPrefDialog[open]')||event.target?.closest?.('[data-jf-edit-tags]'))return;
   const tag=event.target?.tagName;
   const editable=event.target?.isContentEditable||['INPUT','TEXTAREA','SELECT'].includes(tag);
   if(event.key==='Escape'){
@@ -612,6 +621,7 @@ for(let i=0;i<jfMediaKeyboardKinds.length;i++){
   }
 }
 document.addEventListener('keydown',event=>{
+  if(document.querySelector('.jfPrefDialog[open]'))return;
   if(event.defaultPrevented || event.repeat || event.isComposing || event.keyCode===229 ||
      !event.altKey || event.ctrlKey || event.metaKey || event.shiftKey ||
      event.getModifierState?.('AltGraph'))return;

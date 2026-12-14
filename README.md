@@ -4,7 +4,9 @@
 >
 > Immersion first, tools second. A local-first media, reading and note-taking workspace.
 
-**当前版本：v7.166 / Current version: v7.166** · 持续迭代 / Actively evolving
+**当前版本：v7.167 / Current version: v7.167** · 持续迭代 / Actively evolving
+
+**v7.167 · 标签直达与对决交互保护候选**：视频与图片卡片增加标签直达；保护对话框快捷键、连击和大量筛选标签的全局改名状态。
 
 **v7.166 · 偏好对决与标签候选**：视频、图片、书籍各自独立动态偏好排序；多标签交集/并集筛选及统一编辑、改名、合并和移除。
 

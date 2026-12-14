@@ -4,6 +4,7 @@ const jfPrefFilters={video:[],image:[],books:[]};
 const jfPrefAny={video:false,image:false,books:false};
 const jfPrefSort={video:false,image:false,books:false};
 const jfPrefRecent={video:[],image:[],books:[]};
+function jfPrefTagIcon(){return '<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 13.5 13.5 20a2 2 0 0 1-2.8 0L3 12.3V4h8.3L20 12a1 1 0 0 1 0 1.5Z"/><circle cx="7.5" cy="8" r="1"/></svg>';}
 function jfPrefId(item){return item.key||item.id;}
 function jfPrefItems(kind){return kind==='books'?jfBooks:allItems.filter(x=>x.kind===kind);}
 function jfPrefMatches(item,kind){return jfTagMatches(item.tags,jfPrefFilters[kind]||[],jfPrefAny[kind]);}
@@ -87,7 +88,7 @@ function jfPrefManage(kind){
   let busy=false;
   const paint=()=>{
     body.replaceChildren();const tags=new Map();for(const k of ['video','image','books'])for(const {tag,count} of jfPrefTags(k)){const norm=tag.toLowerCase(),v=tags.get(norm)||{tag,count:0};v.count+=count;tags.set(norm,v);}
-    const run=async(action,from,to)=>{if(busy)return;busy=true;try{await jfPrefPost({action,from,to});for(const list of Object.values(jfPrefFilters)){const next=jfTagTransform(list,from,to||'');list.splice(0,list.length,...next);}await jfPrefReload(kind);if(d.open)paint();}catch(e){alert(e.message);}finally{busy=false;}};
+    const run=async(action,from,to)=>{if(busy)return;busy=true;try{await jfPrefPost({action,from,to});for(const list of Object.values(jfPrefFilters)){const next=[...new Map(list.flatMap(t=>t.toLowerCase()===from.toLowerCase()?(to?[to]:[]):[t]).map(t=>[t.toLowerCase(),t])).values()];list.splice(0,list.length,...next);}await jfPrefReload(kind);if(d.open)paint();}catch(e){alert(e.message);}finally{busy=false;}};
     for(const {tag,count} of tags.values()){
       const row=document.createElement('div');row.className='jfPrefControls';
       const input=document.createElement('input');input.value=tag;input.maxLength=32;input.setAttribute('aria-label','重命名 '+tag);
@@ -109,11 +110,12 @@ function jfPrefDuel(kind){
   const apply=async(result)=>{
     if(busy||!pair)return;busy=true;
     const selected=pair.slice(),id=token();
+    for(const b of body.querySelectorAll('button'))b.disabled=true;
     try{
       const response=await jfPrefPost({action:'vote',kind,a:jfPrefId(selected[0]),b:jfPrefId(selected[1]),result,token:id});
       for(const x of jfPrefItems(kind))x.preference=response.entries[jfPrefId(x)]||null;
       last={id,pair:selected};remember();if(d.open)next();jfPrefRefresh(kind);
-    }catch(e){alert(e.message);}finally{busy=false;}
+    }catch(e){alert(e.message);if(d.open)paint();}finally{busy=false;}
   };
   const remember=()=>{if(pair){const recent=jfPrefRecent[kind];recent.push(pair.map(jfPrefId).sort().join(':'));if(recent.length>20)recent.shift();}};
   const undo=async()=>{if(busy||!last)return;busy=true;try{const response=await jfPrefPost({action:'undo',kind,token:last.id});for(const x of jfPrefItems(kind))x.preference=response.entries[jfPrefId(x)]||null;pair=last.pair;last=null;if(d.open)paint();jfPrefRefresh(kind);}catch(e){alert(e.message);}finally{busy=false;}};

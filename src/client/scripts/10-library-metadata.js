@@ -14,6 +14,7 @@ function videoTextCard(item,stars){
       (author?'<div class="videoTextAuthor"><span class="creatorText" data-key="'+key+'" title="双击编辑作者：'+esc(author)+'">'+esc(author)+'</span>'+(item.creatorLink?'<a class="creatorLinkBtn" target="_blank" rel="noopener noreferrer" href="'+esc(item.creatorLink)+'" aria-label="作者链接">↗</a>':'')+'</div>':'')+
       '<div class="videoTextMeta">'+meta+'</div>'+
       '<div class="videoTextFoot"><div class="stars" data-key="'+key+'" data-rating="'+Number(item.rating||0)+'">'+stars+'<span class="ratingValue">'+Number(item.rating||0).toFixed(1)+'</span></div>'+
+      '<button type="button" class="iconBtn jfCardTagEdit" data-jf-edit-tags="'+key+'" title="编辑标签" aria-label="编辑标签">'+jfPrefTagIcon()+'</button>'+
       '<button type="button" class="iconBtn multiBtn videoTextMulti" data-key="'+key+'" title="多开视频" aria-label="多开视频">'+studioIcon('multi')+'</button></div>'+
     '</div></article>';
 }
@@ -69,6 +70,7 @@ function card(item) {
         <div class="actions">
           <div class="stars" data-key="${esc(item.key)}" data-rating="${Number(item.rating || 0)}">${stars}<span class="ratingValue">${Number(item.rating || 0).toFixed(1)}</span></div>
           <div class="iconActions">
+            <button type="button" class="iconBtn jfCardTagEdit" data-jf-edit-tags="${esc(item.key)}" title="编辑标签" aria-label="编辑标签">${jfPrefTagIcon()}</button>
             <button type="button" class="unifiedMore" data-media-more="${esc(item.key)}" title="更多文件操作" aria-label="更多文件操作">⋯</button>
             <button class="iconBtn multiBtn" type="button" data-key="${esc(item.key)}" title="多开" aria-label="多开">${studioIcon('multi')}</button>
             <button class="iconBtn deleteBtn" type="button" data-key="${esc(item.key)}" title="删除媒体" aria-label="删除媒体">${studioIcon('delete')}</button>
