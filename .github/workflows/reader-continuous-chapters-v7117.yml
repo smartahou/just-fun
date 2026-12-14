@@ -21,6 +21,7 @@ jobs:
       - name: Continuous chapter semantics and reading regressions
         run: |
           npm run test:runtime-cleanup
+          npm run test:request-body
           node tests/reading-save-budget-v709.js
           node tests/reading-durable-save-v714.js
           node --check src/client/scripts/99-reading.js

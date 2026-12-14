@@ -3323,7 +3323,6 @@ window.jfDeskPaintDiagnostics=()=>({
   prepared:jfDeskFacePool?.slots.map(x=>x.index)||[]
 });
 function jfDeskPagedRender(direction){
-  window.JFEpubPaperToc?.sync();
   const geo=jfDeskCachedGeometry||jfDeskPagedGeometry();
   const twoPages=geo.two&&jfDeskPages.length>1;
   const renderStart=performance.now();
@@ -3410,10 +3409,9 @@ function jfDeskPagedRender(direction){
   // A source-text anchor is stable under census updates and reopened chapter
   // windows. Exact folio counts are independent metadata, not a new percent.
   const progress=jfDeskStableReadingProgress(chapterOfPage,pageA0[0]?.offset);
-  const exactProgress=false; // retained only for earlier stack visibility guards
   const stacks=jfDeskStackForProgress(progress);
-  const readVisible=exactProgress?readPages>0:progress>0;
-  const unreadVisible=exactProgress?unreadPages>0:progress<1;
+  const readVisible=progress>0;
+  const unreadVisible=progress<1;
   const readWidth=readVisible?stacks.read.toFixed(1)+'px':'0px';
   const unreadWidth=unreadVisible?stacks.unread.toFixed(1)+'px':'0px';
   jfDeskStackState={total:totalSheets,exact:book.exact,left:leftPageNumber,right:rightPageNumber,

@@ -122,59 +122,37 @@ function sendJson(
 }
 
 function parseBody(req) {
-  return new Promise(
-    (
-      resolve,
-      reject
-    ) => {
-      let body = '';
-
-      req.on(
-        'data',
-        chunk => {
-          body +=
-            chunk;
-
-          if (
-            body.length >
-            1024 * 1024
-          ) {
-            reject(
-              new Error(
-                '请求过大'
-              )
-            );
-          }
-        }
-      );
-
-      req.on(
-        'end',
-        () => {
-          try {
-            resolve(
-              body
-                ? JSON.parse(
-                    body
-                  )
-                : {}
-            );
-          } catch (error) {
-            reject(
-              error
-            );
-          }
-        }
-      );
-
-      req.on(
-        'error',
-        reject
-      );
-    }
-  );
+  return new Promise((resolve,reject)=>{
+    // Preserve the existing one-Mi UTF-16 code-unit limit, but decode UTF-8
+    // across transport chunks and release buffered text immediately on failure.
+    const decoder=new (require('node:string_decoder').StringDecoder)('utf8');
+    const limit=1024*1024;
+    let body='',settled=false;
+    const fail=error=>{
+      if(settled)return;
+      settled=true;body='';reject(error);
+    };
+    const append=text=>{
+      if(body.length+text.length>limit){fail(Error('请求过大'));return false;}
+      body+=text;return true;
+    };
+    req.on('data',chunk=>{
+      if(settled)return; // Drain the remaining request without retaining it.
+      try{append(typeof chunk==='string'?chunk:decoder.write(chunk));}
+      catch(error){fail(error);}
+    });
+    req.on('end',()=>{
+      if(settled)return;
+      try{
+        if(!append(decoder.end()))return;
+        const value=body?JSON.parse(body):{};
+        settled=true;body='';resolve(value);
+      }catch(error){fail(error);}
+    });
+    req.on('error',fail);
+    req.on('aborted',()=>fail(Error('请求已中断')));
+  });
 }
-
 
 // Read audio duration once from real media metadata; no playback history is recorded.
 let audioDurationSweepRunning=false;
