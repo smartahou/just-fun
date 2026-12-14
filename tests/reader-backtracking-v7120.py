@@ -103,6 +103,8 @@ def main():
                     path.push(next);
                   }
                   const atEnd=snapshot();
+                  const trace=s=>({anchor:s.anchor,index:s.index,rendered:s.rendered,max:s.max,step:s.step});
+                  const forwardTrace=path.map(trace),reverseTrace=[];
                   if(atEnd.max<51)errors.push('never loaded final chapter '+atEnd.max);
                   let reversed=0;
                   for(let i=path.length-2;i>=0;i--){
@@ -113,6 +115,7 @@ def main():
                     if(next.anchor!==path[i].anchor)
                       errors.push('reverse anchor mismatch '+i+' expected '+
                         path[i].anchor+' got '+next.anchor);
+                    reverseTrace.push(trace(next));
                     reversed++;
                   }
                   const final=snapshot();
@@ -132,9 +135,11 @@ def main():
                     reversed,loadedChapters:jfDeskFlow.length,
                     seenTitles:sorted.length,backP95ms:p95(delays.back),
                     forwardP95ms:p95(delays.forward),
-                    errors};
+                    errors,trace:errors.length?{forward:forwardTrace,reverse:reverseTrace,atEnd:trace(atEnd),final:trace(final)}:null};
                 }""")
                 assert not errors,'Uncaught browser exceptions: '+str(errors)
+                if result['errors']:
+                    print('ROUNDTRIP TRACE '+json.dumps(result['trace'],ensure_ascii=False),flush=True)
                 assert not result['errors'],'Real backward navigation failure: '+json.dumps(
                     result['errors'][:8],ensure_ascii=False)
                 assert result['backfills']>=6,'Middle-of-book reverse not exercised'

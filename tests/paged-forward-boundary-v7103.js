@@ -127,6 +127,22 @@ function testReader(chapters=4,omitted=[]){
     commitLayout();await p;
     assert(settled,'caller sees fully built chapter');
   }
+  for(const rejectOld of [false,true]){
+    const r=testReader(3),tasks=[],busy=[];
+    r.ctx.document={getElementById:()=>({classList:{toggle(){}},setAttribute:(k,v)=>busy.push(v)})};
+    r.ctx.jfDeskFlowAppend=()=>new Promise((resolve,reject)=>tasks.push({resolve,reject}));
+    assert.equal(r.reader.turn(1),true);
+    r.ctx.jfDeskSession=2;r.ctx.jfDeskBook={id:'replacement'};r.reader.reset();
+    assert.equal(r.reader.turn(1),true);
+    assert.equal(tasks.length,2);assert.equal(r.reader.forward(),1);
+    if(rejectOld)tasks[0].reject(Error('old transport'));else tasks[0].resolve(false);
+    await tick();await tick();
+    assert.equal(r.reader.forward(),1,'old forward completion must not erase new intent');
+    assert.equal(busy.at(-1),'true','old completion cannot clear the new busy indicator');
+    r.ctx.jfDeskFlow.push({n:1});r.ctx.jfDeskPages.push([{chapter:1}],[{chapter:1}]);
+    tasks[1].resolve(true);await tick();await tick();
+    assert.equal(r.ctx.jfDeskPageIndex,2);assert.equal(r.reader.forward(),0);
+  }
   assert(src.includes('if(delta<0){jfDeskForwardPending=0;jfDeskForwardBusy(false);}'),'reverse turn must cancel pending next');
   assert(src.includes("await jfDeskPagedLayout(true,'append')"),'append layout must be awaited');
   console.log('PASS v7.103: delayed next, rapid double-next, previous cancellation, stale book guard, omitted chapters, last page and shared append');

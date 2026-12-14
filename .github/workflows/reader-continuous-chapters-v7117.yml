@@ -64,6 +64,7 @@ jobs:
       - name: Verify offline regression batch plan
         run: python tests/run-all.py --check-plan
       - name: Install Chromium for real reader acceptance
+        id: chromium_setup
         run: |
           python -m pip install -q playwright pillow
           # GitHub-hosted Ubuntu includes a current stable Google Chrome.
@@ -77,23 +78,33 @@ jobs:
           sudo ln -sf "$CHROME" /usr/bin/chromium
           /usr/bin/chromium --version
       - name: LAN iPad mini - real HTTP access on private IPv4
+        if: ${{ !cancelled() && steps.chromium_setup.outcome == 'success' }}
         run: python tests/lan-ipad-v7128.py
       - name: Large EPUB - disk-backed archive, chapters, cover and inline assets
+        if: ${{ !cancelled() && steps.chromium_setup.outcome == 'success' }}
         run: python tests/epub-large-file-v7125.py
       - name: Real Chromium - image-only manga leaves, original pixels and quick turns
+        if: ${{ !cancelled() && steps.chromium_setup.outcome == 'success' }}
         run: python tests/reader-comic-pages-v7126.py
       - name: EPUB selection - real Chromium mark and note acceptance
+        if: ${{ !cancelled() && steps.chromium_setup.outcome == 'success' }}
         run: python tests/epub-selection-v7129.py
       - name: Real Chromium - no blank leaves, no skipped poetry, bounded window
+        if: ${{ !cancelled() && steps.chromium_setup.outcome == 'success' }}
         run: python tests/reader-page-performance-v7119.py
       - name: Real Chromium - middle-book reverse and full roundtrip
+        if: ${{ !cancelled() && steps.chromium_setup.outcome == 'success' }}
         run: python tests/reader-backtracking-v7120.py
       - name: Real Chromium - 110-chapter rapid reverse stress and same-frame burst
+        if: ${{ !cancelled() && steps.chromium_setup.outcome == 'success' }}
         run: python tests/reader-rapid-turn-v7121.py
       - name: Real Chromium - pre-rendered physical-page faces and resize
+        if: ${{ !cancelled() && steps.chromium_setup.outcome == 'success' }}
         run: python tests/reader-prepared-faces-v7122.py
       - name: Real Chromium - paginator exact baseline parity and measured DOM reuse
+        if: ${{ !cancelled() && steps.chromium_setup.outcome == 'success' }}
         run: python tests/reader-paginator-measure-v7123.py
       - name: Real Chromium - previous commentary and source character integrity
+        if: ${{ !cancelled() && steps.chromium_setup.outcome == 'success' }}
         run: python tests/reader-flowing-commentary-visual-v7116.py
 

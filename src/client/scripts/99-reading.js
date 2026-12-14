@@ -570,7 +570,7 @@ function jfDeskFlowReset(){
   jfDeskCachedGeometry=null;
   jfDeskDropFaces();
   clearTimeout(jfDeskCensusStartTimer);
-  jfDeskFlow=[];jfDeskFlowBusy=false;
+  jfDeskFlow=[];jfDeskFlowBusy=false;jfDeskBackfillBusy=false;
   jfDeskPublishedSections=[];
   jfDeskPrefetchTask=null;
   jfDeskForwardBusy(false);
@@ -3711,6 +3711,7 @@ function jfDeskQueueForwardTurn(){
         // checking the boundary again. Empty chapters may yield zero pages.
         if(jfDeskPages.length<=last&&(inflight||jfDeskFlow.some(x=>x.n===n)))
           await jfDeskPagedLayout(true,'append');
+        if(!alive()||jfDeskForwardPending===0)break;
         // The newly appended text can fill the currently visible RIGHT leaf.
         // That newly appearing content is the requested turn. Never skip it
         // just because the next *spread* is still beyond the mount boundary.
@@ -3720,17 +3721,23 @@ function jfDeskQueueForwardTurn(){
           continue;
         }
       }catch(error){
-        if(alive())jfDeskMessage('下一章节加载失败：'+(error.message||error),true);
-        jfDeskForwardPending=0;break;
+        if(alive()){
+          jfDeskMessage('下一章节加载失败：'+(error.message||error),true);
+          jfDeskForwardPending=0;
+        }
+        break;
       }
     }
   })();
   jfDeskForwardTask=task;
   task.catch(error=>{
-    if(alive())jfDeskMessage('翻页失败：'+(error.message||error),true);
-    jfDeskForwardPending=0;
+    if(alive()&&jfDeskForwardTask===task){
+      jfDeskMessage('翻页失败：'+(error.message||error),true);
+      jfDeskForwardPending=0;
+    }
   }).finally(()=>{
-    if(jfDeskForwardTask===task)jfDeskForwardTask=null;
+    if(jfDeskForwardTask!==task)return;
+    jfDeskForwardTask=null;
     if(!alive())jfDeskForwardPending=0;
     jfDeskForwardBusy(false);
   });
@@ -3800,17 +3807,26 @@ function jfDeskQueueBackwardTurn(){
         }
         // Empty prior XHTML contributes zero leaves: keep searching, not stuck.
       }catch(error){
-        if(alive())jfDeskMessage('上一章节加载失败：'+(error.message||error),true);
-        jfDeskBackwardPending=0;break;
-      }finally{jfDeskBackfillBusy=false;}
+        if(alive()){
+          jfDeskMessage('上一章节加载失败：'+(error.message||error),true);
+          jfDeskBackwardPending=0;
+        }
+        break;
+      }finally{
+        if(alive())jfDeskBackfillBusy=false;
+      }
     }
   })();
   jfDeskBackwardTask=task;
   task.catch(error=>{
-    if(alive())jfDeskMessage('上一页恢复失败：'+(error.message||error),true);
-    jfDeskBackwardPending=0;
+    if(alive()&&jfDeskBackwardTask===task){
+      jfDeskMessage('上一页恢复失败：'+(error.message||error),true);
+      jfDeskBackwardPending=0;
+    }
   }).finally(()=>{
-    if(jfDeskBackwardTask===task)jfDeskBackwardTask=null;
+    if(jfDeskBackwardTask!==task)return;
+    jfDeskBackwardTask=null;
+    jfDeskBackfillBusy=false;
     if(!alive())jfDeskBackwardPending=0;
     jfDeskBackwardBusy(false);
   });

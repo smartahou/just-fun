@@ -62,7 +62,7 @@ function fixture(){
   };
   const api=vm.runInNewContext(queueSource+
     '\n({turn:jfDeskQueueBackwardTurn,pending:()=>jfDeskBackwardPending,'+
-    'task:()=>jfDeskBackwardTask})',ctx);
+    'task:()=>jfDeskBackwardTask,reset:()=>{jfDeskBackwardGeneration++;jfDeskBackwardPending=0;jfDeskBackwardTask=null;jfDeskBackfillBusy=false;}})',ctx);
   return {api,ctx,fetches,paints,controls};
 }
 (async()=>{
@@ -91,5 +91,23 @@ function fixture(){
   stale.fetches[0].complete();
   await tick();await tick();
   assert.equal(stale.paints.length,0,'stale EPUB may not turn a new book');
-  console.log('PASS v7.120: queued reverse at mid-book, retained source history, same-spread paint gate, stale-book guard');
+  for(const rejectOld of [false,true]){
+    const r=fixture(),tasks=[];
+    r.ctx.jfDeskFlowPrepend=()=>new Promise((resolve,reject)=>tasks.push({resolve,reject}));
+    assert.equal(r.api.turn(),true);
+    r.ctx.jfDeskSession=2;r.ctx.jfDeskBook={id:'replacement'};r.api.reset();
+    assert.equal(r.api.turn(),true);assert.equal(tasks.length,2);
+    if(rejectOld)tasks[0].reject(Error('old transport'));else tasks[0].resolve(false);
+    await tick();await tick();
+    assert.equal(r.api.pending(),1,'old reverse completion must not erase new intent');
+    assert.equal(r.ctx.jfDeskBackfillBusy,true,'new backfill retains ownership');
+    assert.equal(r.controls['aria-busy'],'true');
+    r.ctx.jfDeskFlow.unshift({n:19});r.ctx.jfDeskPublishedSections.unshift(19);
+    r.ctx.jfDeskPages.unshift([{chapter:19,offset:0}],[{chapter:19,offset:20}]);
+    r.ctx.jfDeskPageIndex=2;
+    tasks[1].resolve(true);await tick();await tick();
+    assert.equal(r.api.pending(),0);assert.equal(r.ctx.jfDeskPageIndex,0);
+    assert.equal(r.ctx.jfDeskBackfillBusy,false);assert.equal(r.controls['aria-busy'],'false');
+  }
+  console.log('PASS v7.120: queued reverse at mid-book, retained source history, same-spread paint gate, stale-book guard and task ownership');
 })().catch(e=>{console.error(e);process.exitCode=1;});
