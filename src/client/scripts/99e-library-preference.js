@@ -104,7 +104,23 @@ function jfPrefDuel(kind){
   const scope=kind==='books'?jfBooksFiltered():unifiedVisibleItems();
   const ids=new Set(scope.map(jfPrefId));if(ids.size<2){unifiedToast('当前列表至少需要两个资源');return;}
   const {d,body}=jfPrefDialog('偏好对决');d.classList.add('jfDuelDialog');
-  let pair=null,busy=false,last=null;
+  let pair=null,busy=false,last=null,completed=0;
+  const progress=document.createElement('div');progress.className='jfDuelProgress';
+  const rounds=document.createElement('span');rounds.className='jfDuelRounds';rounds.setAttribute('aria-live','polite');
+  const coverage=document.createElement('div');coverage.className='jfDuelCoverage';
+  const coverageText=document.createElement('span');coverageText.className='jfDuelCoverageText';
+  const meter=document.createElement('progress');meter.setAttribute('aria-label','当前资源范围累计对决覆盖率');
+  coverage.append(coverageText,meter);progress.append(rounds,coverage);
+  d.querySelector('header').insertBefore(progress,d.querySelector('header').lastElementChild);
+  const updateProgress=()=>{
+    const available=candidates();
+    const covered=available.filter(x=>Number(x.preference?.count)>0).length;
+    const total=available.length;
+    rounds.textContent='本次 '+completed+' 场';
+    coverageText.textContent='已参与 '+covered+' / '+total;
+    meter.max=Math.max(1,total);meter.value=covered;
+    meter.title='累计已有对决记录的资源数；100% 仅表示全部参与过，不代表排名完成';
+  };
   const token=()=>Array.from(crypto.getRandomValues(new Uint8Array(16)),x=>x.toString(16).padStart(2,'0')).join('');
   const candidates=()=>jfPrefItems(kind).filter(x=>ids.has(jfPrefId(x)));
   const next=()=>{pair=jfChoosePair(candidates(),jfPrefRecent[kind]);paint();};
@@ -115,12 +131,13 @@ function jfPrefDuel(kind){
     try{
       const response=await jfPrefPost({action:'vote',kind,a:jfPrefId(selected[0]),b:jfPrefId(selected[1]),result,token:id});
       for(const x of jfPrefItems(kind))x.preference=response.entries[jfPrefId(x)]||null;
-      last={id,pair:selected};remember();if(d.open)next();jfPrefRefresh(kind);
+      last={id,pair:selected};completed++;remember();if(d.open)next();jfPrefRefresh(kind);
     }catch(e){alert(e.message);if(d.open)paint();}finally{busy=false;}
   };
   const remember=()=>{if(pair){const recent=jfPrefRecent[kind];recent.push(pair.map(jfPrefId).sort().join(':'));if(recent.length>20)recent.shift();}};
-  const undo=async()=>{if(busy||!last)return;busy=true;try{const response=await jfPrefPost({action:'undo',kind,token:last.id});for(const x of jfPrefItems(kind))x.preference=response.entries[jfPrefId(x)]||null;pair=last.pair;last=null;if(d.open)paint();jfPrefRefresh(kind);}catch(e){alert(e.message);}finally{busy=false;}};
+  const undo=async()=>{if(busy||!last)return;busy=true;try{const response=await jfPrefPost({action:'undo',kind,token:last.id});for(const x of jfPrefItems(kind))x.preference=response.entries[jfPrefId(x)]||null;pair=last.pair;last=null;completed=Math.max(0,completed-1);if(d.open)paint();jfPrefRefresh(kind);}catch(e){alert(e.message);}finally{busy=false;}};
   function paint(){
+    updateProgress();
     for(const v of body.querySelectorAll('video'))jfDisposeVideoSource(v);
     body.replaceChildren();if(!pair){body.textContent='当前没有可比较的资源';return;}
     const stage=document.createElement('div');stage.className='jfDuelStage';
