@@ -4,7 +4,9 @@
 >
 > Immersion first, tools second. A local-first media, reading and note-taking workspace.
 
-**当前版本：v7.165 / Current version: v7.165** · 持续迭代 / Actively evolving
+**当前版本：v7.166 / Current version: v7.166** · 持续迭代 / Actively evolving
+
+**v7.166 · 偏好对决与标签候选**：视频、图片、书籍各自独立动态偏好排序；多标签交集/并集筛选及统一编辑、改名、合并和移除。
 
 **v7.165 · 分页提交状态精简候选**：异步图片准备结束后再读取当前页索引，避免预载用旧索引覆盖用户翻页；清除重复的页数初始化分支，TXT 段落偏移计算由逐段重复求和改为一次累加。
 

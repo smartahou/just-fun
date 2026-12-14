@@ -113,8 +113,13 @@ function startServer() {
             return;
           }
           // P1: books share targetDir; listing is read-only and never mutates the media catalog.
+          if(url.pathname==='/api/library-preference' && req.method==='POST'){
+            try{sendJson(res,await jfPrefMutate(await parseBody(req)));}
+            catch(error){sendJson(res,{ok:false,error:error.message},400);}
+            return;
+          }
           if(url.pathname==='/api/books' && req.method==='GET'){
-            try{sendJson(res,await jfListBooks(url.searchParams.get('refresh')==='1'));}
+            try{const result=await jfListBooks(url.searchParams.get('refresh')==='1');sendJson(res,{...result,books:result.books.map(b=>({...b,tags:jfPrefBookTags(b.id),preference:jfPrefEntry('books',b.id)}))});}
             catch(error){sendJson(res,{ok:false,error:'扫描书籍失败：'+error.message},503);}
             return;
           }

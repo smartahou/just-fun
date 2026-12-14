@@ -1,0 +1,15 @@
+const assert=require('node:assert/strict');
+const fs=require('node:fs');
+const vm=require('node:vm');
+const c=vm.createContext({});
+vm.runInContext(fs.readFileSync('src/shared/library-preference.js','utf8'),c);
+assert.equal(vm.runInContext("(()=>{const [a,b]=jfPreferenceVote(null,null,1,100);return a.score===24&&b.score===-24})()",c),true,'case 1');
+assert.equal(vm.runInContext("(()=>{const [a,b]=jfPreferenceVote(null,null,.5,100);return a.score===0&&b.score===0})()",c),true,'case 2');
+assert.equal(vm.runInContext("(()=>jfPreferenceScore({score:80,at:0},90*86400000)===40)()",c),true,'case 3');
+assert.equal(vm.runInContext("(()=>JSON.stringify(jfTagNormalize([\" A \",\"a\",\"两 个\"]))===JSON.stringify([\"A\",\"两 个\"]))()",c),true,'case 4');
+assert.equal(vm.runInContext("(()=>jfTagMatches([\"A\",\"B\"],[\"a\",\"b\"])&&!jfTagMatches([\"A\"],[\"a\",\"b\"])&&jfTagMatches([\"A\"],[\"a\",\"b\"],true))()",c),true,'case 5');
+assert.equal(vm.runInContext("(()=>JSON.stringify(jfTagTransform([\"A\",\"B\"],\"a\",\"B\"))==='[\"B\"]')()",c),true,'case 6');
+assert.equal(vm.runInContext("(()=>JSON.stringify(jfTagTransform([\"A\",\"B\"],\"a\",\"\"))==='[\"B\"]')()",c),true,'case 7');
+assert.equal(vm.runInContext("(()=>{const p=jfChoosePair([{key:\"a\"},{key:\"b\"},{key:\"c\"}],[\"a:b\"],100,()=>0);return p.length===2&&p[0].key!==p[1].key&&p.map(x=>x.key).sort().join(\":\")!==\"a:b\"})()",c),true,'case 8');
+assert.equal(vm.runInContext("(()=>jfChoosePair([{key:\"a\"}])===null)()",c),true,'case 9');
+console.log('PASS 9 preference/tag cases');

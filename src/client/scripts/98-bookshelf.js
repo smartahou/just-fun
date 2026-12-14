@@ -12,9 +12,10 @@ function jfBooksFormat(bytes){
 function jfBooksFolderLabel(dir){return dir==='root'?'根目录':dir.split('/').slice(-1)[0];}
 function jfBooksFiltered(){
   const q=document.getElementById('jfBooksSearch').value.trim().toLocaleLowerCase();
-  return jfBooks.filter(b=>(jfBooksFolder==='all'||b.relativeDir===jfBooksFolder||
+  const items=jfBooks.filter(b=>jfPrefMatches(b,'books')&&(jfBooksFolder==='all'||b.relativeDir===jfBooksFolder||
     (jfBooksFolder!=='root'&&b.relativeDir.startsWith(jfBooksFolder+'/'))) &&
     (!q||(b.title+' '+b.name+' '+b.ext+' '+b.relativeDir).toLocaleLowerCase().includes(q)));
+  return jfPrefSort.books?items.sort(jfPrefCompare):items;
 }
 function jfBooksReadingState(book){
   const p=jfDeskWorkspace?.progress?.[book.id];
@@ -24,6 +25,7 @@ function jfBooksReadingState(book){
   return {fraction,label:fraction===null?'继续 · 第 '+(p.chapter+1)+' 节':fraction+'% · 继续阅读'};
 }
 function jfBooksRender(){
+  jfPrefRenderBar('books');
   const visible=jfBooksFiltered();
   const folders=document.getElementById('jfBooksFolders');folders.replaceChildren();
   const folderNames=['all',...new Set(jfBooks.map(b=>b.relativeDir))];
@@ -71,7 +73,8 @@ function jfBooksRender(){
     const remove=document.createElement('button');remove.type='button';remove.className='jfBookTileRemove';
     remove.title='删除书籍';remove.setAttribute('aria-label','删除书籍：'+book.title);remove.textContent='×';
     remove.addEventListener('click',async event=>{event.preventDefault();event.stopPropagation();await jfBooksConfirmDelete(book,remove);});
-    tileWrap.append(remove);frag.append(tileWrap);
+    const tags=jfPrefButton('标签',()=>jfPrefOpenTags('books',[book.id]));tags.className='jfBookTagButton';
+    tileWrap.append(remove,tags);frag.append(tileWrap);
   }
   grid.append(frag);
   document.getElementById('jfBooksMore').hidden=visible.length<=jfBooksLimit;
@@ -107,7 +110,7 @@ async function jfBooksLoad(force=false){
     const result=await response.json();if(!result.ok)throw Error(result.error||'未知错误');
     if(epoch!==jfBooksEpoch||!document.body.classList.contains('jfBooksMode'))return;
     // Polling must not tear down all covers every 20s when nothing changed.
-    const signature=JSON.stringify(result.books.map(b=>[b.id,b.modified,b.size,b.coverName,b.ext]));
+    const signature=JSON.stringify(result.books.map(b=>[b.id,b.modified,b.size,b.coverName,b.ext,b.tags,b.preference]));
     const changed=signature!==jfBooksSignature;
     jfBooks=result.books;jfBooksSignature=signature;
     status.textContent=result.total+' 本书'+(result.truncated?' · 扫描达到安全上限':'')+(result.skipped?' · 部分目录不可读取':'');
@@ -146,7 +149,7 @@ async function jfCloseBooks(){
   return true;
 }
 function jfBooksSetMode(mode){
-  const notes=mode==='notes';document.body.classList.toggle('jfNotesMode',notes);
+  const notes=mode==='notes';document.getElementById('jfBooksPreference').hidden=notes;document.body.classList.toggle('jfNotesMode',notes);
   document.querySelector('#studioModeTitle').textContent=notes?'笔记':'书房';
   document.querySelectorAll('[data-media-kind]').forEach(el=>{const on=el.dataset.mediaKind===mode;el.classList.toggle('on',on);el.setAttribute('aria-selected',String(on));});
   const q=document.getElementById('jfBooksSearch');q.placeholder=notes?'搜索笔记':'搜索书名、格式、目录';q.value='';

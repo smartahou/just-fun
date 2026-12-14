@@ -1,0 +1,139 @@
+
+/* Independent tag filter and preference ranking for each library. */
+const jfPrefFilters={video:[],image:[],books:[]};
+const jfPrefAny={video:false,image:false,books:false};
+const jfPrefSort={video:false,image:false,books:false};
+const jfPrefRecent={video:[],image:[],books:[]};
+function jfPrefId(item){return item.key||item.id;}
+function jfPrefItems(kind){return kind==='books'?jfBooks:allItems.filter(x=>x.kind===kind);}
+function jfPrefMatches(item,kind){return jfTagMatches(item.tags,jfPrefFilters[kind]||[],jfPrefAny[kind]);}
+function jfPrefCompare(a,b){
+  return Number(!!b.preference)-Number(!!a.preference)||jfPreferenceScore(b.preference)-jfPreferenceScore(a.preference)||String(a.title||a.displayName||a.name||a.key).localeCompare(String(b.title||b.displayName||b.name||b.key),'zh-CN')||jfPrefId(a).localeCompare(jfPrefId(b));
+}
+function jfPrefRefresh(kind){if(kind==='books'){if(document.body.classList.contains('jfBooksMode'))jfBooksRender();}else if(!document.body.classList.contains('jfBooksMode'))jfRenderKeepScroll();}
+function jfPrefButton(label,fn){const b=document.createElement('button');b.type='button';b.textContent=label;b.onclick=fn;return b;}
+function jfPrefToggleTag(kind,tag){
+  const list=jfPrefFilters[kind];if(!list)return;
+  const index=list.findIndex(t=>t.toLowerCase()===tag.toLowerCase());if(index<0)list.push(tag);else list.splice(index,1);
+  jfPrefRefresh(kind);
+}
+function jfPrefTags(kind){
+  const counts=new Map();
+  for(const item of jfPrefItems(kind))for(const tag of item.tags||[]){
+    const key=tag.toLowerCase(),value=counts.get(key)||{tag,count:0};value.count++;counts.set(key,value);
+  }
+  return [...counts.values()].sort((a,b)=>b.count-a.count||a.tag.localeCompare(b.tag,'zh-CN'));
+}
+function jfPrefRenderBar(kind){
+  const bar=document.getElementById(kind==='books'?'jfBooksPreference':'jfMediaPreference');
+  if(!bar)return;
+  bar.hidden=!jfPrefFilters[kind]||(kind==='books'&&document.body.classList.contains('jfNotesMode'));
+  if(bar.hidden)return;
+  const tags=jfPrefTags(kind),list=jfPrefFilters[kind];
+  bar.replaceChildren();
+  const controls=document.createElement('div');controls.className='jfPrefControls';
+  const sort=jfPrefButton('对决排序',()=>{jfPrefSort[kind]=!jfPrefSort[kind];jfPrefRefresh(kind);});
+  sort.setAttribute('aria-pressed',String(jfPrefSort[kind]));
+  controls.append(jfPrefButton('开始对决',()=>jfPrefDuel(kind)),sort,jfPrefButton('管理标签',()=>jfPrefManage(kind)));
+  if(list.length)controls.append(jfPrefButton(jfPrefAny[kind]?'任意满足':'同时满足',()=>{jfPrefAny[kind]=!jfPrefAny[kind];jfPrefRefresh(kind);}),jfPrefButton('清除筛选',()=>{list.length=0;jfPrefRefresh(kind);}));
+  bar.append(controls);
+  const chips=document.createElement('div');chips.className='jfPrefChips';
+  for(const {tag,count} of tags){const b=jfPrefButton(tag+' '+count,()=>jfPrefToggleTag(kind,tag));b.setAttribute('aria-pressed',String(list.some(t=>t.toLowerCase()===tag.toLowerCase())));chips.append(b);}
+  if(tags.length)bar.append(chips);
+}
+async function jfPrefPost(body){return mediaPost('/api/library-preference',body);}
+async function jfPrefReload(kind){
+  if(kind==='books'){await jfBooksLoad(true);}else{lastStamp='';await load();}
+  // A poll may already be active. Fetch an authoritative snapshot for both
+  // workspaces after writes instead of depending on a skipped polling call.
+  const [media,books]=await Promise.all([fetch('/api/data',{cache:'no-store'}).then(r=>r.json()),fetch('/api/books',{cache:'no-store'}).then(r=>r.json())]);
+  if(Array.isArray(media.items))allItems=media.items;
+  if(Array.isArray(books.books))jfBooks=books.books;
+  jfPrefRefresh(kind);
+}
+function jfPrefDialog(title){
+  const d=document.createElement('dialog');d.className='jfPrefDialog';
+  const head=document.createElement('header');const h=document.createElement('strong');h.textContent=title;
+  head.append(h,jfPrefButton('关闭',()=>d.close()));
+  const body=document.createElement('div');body.className='jfPrefDialogBody';
+  d.append(head,body);document.body.append(d);d.addEventListener('close',()=>{for(const v of d.querySelectorAll('video'))jfDisposeVideoSource(v);d.remove();});
+  d.showModal();return {d,body};
+}
+function jfPrefOpenTags(kind,ids){
+  const {d,body}=jfPrefDialog('编辑标签 · '+ids.length+' 项');
+  let busy=false;
+  const current=()=>jfPrefItems(kind).filter(x=>ids.includes(jfPrefId(x)));
+  const paint=()=>{
+    body.replaceChildren();const chips=document.createElement('div');chips.className='jfPrefChips';
+    const tags=new Map();for(const {tag} of jfPrefTags(kind))tags.set(tag.toLowerCase(),tag);
+    for(const item of current())for(const tag of item.tags||[])tags.set(tag.toLowerCase(),tag);
+    const apply=async(tag,add)=>{
+      if(busy)return;busy=true;try{await jfPrefPost({action:'tags',kind,ids,tag,add});await jfPrefReload(kind);if(d.open)paint();}
+      catch(e){alert(e.message);}finally{busy=false;}
+    };
+    for(const tag of tags.values()){
+      const found=current().filter(x=>(x.tags||[]).some(t=>t.toLowerCase()===tag.toLowerCase())).length;
+      const all=found===ids.length;
+      const b=jfPrefButton(tag+(found&&!all?' · 部分':''),()=>apply(tag,!all));b.setAttribute('aria-pressed',String(all));chips.append(b);
+    }
+    const form=document.createElement('form');form.className='jfPrefControls';
+    const input=document.createElement('input');input.placeholder='新标签（支持空格）';input.maxLength=32;input.required=true;
+    const add=document.createElement('button');add.type='submit';add.textContent='添加';
+    form.append(input,add);form.onsubmit=e=>{e.preventDefault();if(input.value.trim())apply(input.value.trim(),true);};body.append(chips,form);
+  };paint();
+}
+function jfPrefManage(kind){
+  const {d,body}=jfPrefDialog('管理标签 · 全部资源');
+  let busy=false;
+  const paint=()=>{
+    body.replaceChildren();const tags=new Map();for(const k of ['video','image','books'])for(const {tag,count} of jfPrefTags(k)){const norm=tag.toLowerCase(),v=tags.get(norm)||{tag,count:0};v.count+=count;tags.set(norm,v);}
+    const run=async(action,from,to)=>{if(busy)return;busy=true;try{await jfPrefPost({action,from,to});for(const list of Object.values(jfPrefFilters)){const next=jfTagTransform(list,from,to||'');list.splice(0,list.length,...next);}await jfPrefReload(kind);if(d.open)paint();}catch(e){alert(e.message);}finally{busy=false;}};
+    for(const {tag,count} of tags.values()){
+      const row=document.createElement('div');row.className='jfPrefControls';
+      const input=document.createElement('input');input.value=tag;input.maxLength=32;input.setAttribute('aria-label','重命名 '+tag);
+      const n=document.createElement('span');n.textContent=count+' 项';
+      row.append(input,n,jfPrefButton('改名 / 合并',()=>{if(input.value.trim()&&input.value.trim()!==tag)run('tag-rename',tag,input.value.trim());}),jfPrefButton('删除',()=>{if(confirm('从所有资源移除「'+tag+'」？不会删除文件。'))run('tag-delete',tag,'');}));body.append(row);
+    }
+  };
+  paint();
+  fetch('/api/books',{cache:'no-store'}).then(r=>r.json()).then(r=>{if(Array.isArray(r.books)){jfBooks=r.books;if(d.open&&!busy)paint();}}).catch(()=>{});
+}
+function jfPrefDuel(kind){
+  const scope=kind==='books'?jfBooksFiltered():unifiedVisibleItems();
+  const ids=new Set(scope.map(jfPrefId));if(ids.size<2){unifiedToast('当前列表至少需要两个资源');return;}
+  const {d,body}=jfPrefDialog('偏好对决');d.classList.add('jfDuelDialog');
+  let pair=null,busy=false,last=null;
+  const token=()=>Array.from(crypto.getRandomValues(new Uint8Array(16)),x=>x.toString(16).padStart(2,'0')).join('');
+  const candidates=()=>jfPrefItems(kind).filter(x=>ids.has(jfPrefId(x)));
+  const next=()=>{pair=jfChoosePair(candidates(),jfPrefRecent[kind]);paint();};
+  const apply=async(result)=>{
+    if(busy||!pair)return;busy=true;
+    const selected=pair.slice(),id=token();
+    try{
+      const response=await jfPrefPost({action:'vote',kind,a:jfPrefId(selected[0]),b:jfPrefId(selected[1]),result,token:id});
+      for(const x of jfPrefItems(kind))x.preference=response.entries[jfPrefId(x)]||null;
+      last={id,pair:selected};remember();if(d.open)next();jfPrefRefresh(kind);
+    }catch(e){alert(e.message);}finally{busy=false;}
+  };
+  const remember=()=>{if(pair){const recent=jfPrefRecent[kind];recent.push(pair.map(jfPrefId).sort().join(':'));if(recent.length>20)recent.shift();}};
+  const undo=async()=>{if(busy||!last)return;busy=true;try{const response=await jfPrefPost({action:'undo',kind,token:last.id});for(const x of jfPrefItems(kind))x.preference=response.entries[jfPrefId(x)]||null;pair=last.pair;last=null;if(d.open)paint();jfPrefRefresh(kind);}catch(e){alert(e.message);}finally{busy=false;}};
+  function paint(){
+    for(const v of body.querySelectorAll('video'))jfDisposeVideoSource(v);
+    body.replaceChildren();if(!pair){body.textContent='当前没有可比较的资源';return;}
+    const stage=document.createElement('div');stage.className='jfDuelStage';
+    pair.forEach((item,i)=>{
+      const panel=document.createElement('section');panel.className='jfDuelItem';
+      const title=document.createElement('span');title.textContent=item.title||item.displayName||item.name||'未命名';
+      if(kind==='video'){const v=document.createElement('video');v.controls=true;v.muted=true;v.playsInline=true;v.preload='metadata';v.dataset.independentVolume='1';if(item.cover)v.poster=item.cover;panel.append(v);jfSetVideoSource(v,item.mediaUrl,item);}
+      else{const img=document.createElement('img');img.alt=title.textContent;img.src=kind==='books'?'/api/books/cover?id='+encodeURIComponent(item.id):item.mediaUrl||'/api/image-thumb/'+item.key;img.onerror=()=>img.remove();panel.append(img);}
+      panel.append(title,jfPrefButton(i===0?'选 A':'选 B',()=>apply(i===0?1:0)));stage.append(panel);
+    });
+    const controls=document.createElement('div');controls.className='jfPrefControls';
+    const undoBtn=jfPrefButton('撤销',undo);undoBtn.disabled=!last;
+    controls.append(jfPrefButton('差不多',()=>apply(.5)),jfPrefButton('跳过',()=>{if(!busy){remember();next();}}),undoBtn);body.append(stage,controls);
+  }
+  d.addEventListener('keydown',e=>{if(e.repeat||e.target.closest('video,input,textarea,select'))return;const key=e.key.toLowerCase();if(key==='a'||key==='b'){e.preventDefault();e.stopPropagation();apply(key==='a'?1:0);}});
+  next();
+}
+document.getElementById('jfBatchTags').onclick=()=>jfPrefOpenTags(libraryMode,[...mediaSelectedKeys]);
+document.querySelectorAll('#sortRatingBtn,#sortMtimeBtn,#assetFolders').forEach(el=>el.addEventListener('click',e=>{if(el.id==='assetFolders'&&!e.target.closest('#fileSort'))return;if(jfPrefSort[libraryMode]){jfPrefSort[libraryMode]=false;jfPrefRefresh(libraryMode);}}));

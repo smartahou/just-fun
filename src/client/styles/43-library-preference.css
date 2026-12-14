@@ -1,0 +1,9 @@
+
+.jfPreferenceBar{padding:8px 16px;display:grid;gap:8px}.jfPreferenceBar[hidden],.jfBooksMode #jfMediaPreference,.jfNotesMode #jfBooksPreference{display:none!important}
+.jfPrefControls,.jfPrefChips{display:flex;align-items:center;flex-wrap:wrap;gap:7px}.jfPrefChips{max-height:132px;overflow:auto}
+.jfPreferenceBar button,.jfPrefDialog button,.jfBookTagButton,#jfBatchTags{border:1px solid currentColor;border-radius:16px;padding:5px 12px;background:transparent;color:inherit;font:inherit;cursor:pointer}
+.jfPreferenceBar button[aria-pressed=true],.jfPrefDialog button[aria-pressed=true]{background:#547ba7;color:#fff;border-color:#547ba7}.jfPreferenceBar button:disabled,.jfPrefDialog button:disabled{opacity:.4;cursor:default}
+.jfPrefDialog{color:#e7eaf0;background:#22252b;border:1px solid #4a4f59;border-radius:16px;padding:18px;width:min(680px,94vw);max-height:88dvh;overflow:auto}.jfPrefDialog::backdrop{background:#000a}
+.jfPrefDialog header{display:flex;justify-content:space-between;align-items:center;margin-bottom:16px}.jfPrefDialogBody{display:grid;gap:14px}.jfPrefDialog input{color:inherit;background:#14171c;border:1px solid #555;border-radius:8px;padding:8px;min-width:0;max-width:100%}
+.jfDuelDialog{width:min(1150px,96vw)}.jfDuelStage{display:grid;grid-template-columns:1fr 1fr;gap:12px}.jfDuelItem{min-width:0;display:flex;flex-direction:column;gap:8px;align-items:stretch;text-align:center}.jfDuelItem video,.jfDuelItem img{width:100%;height:min(54dvh,520px);object-fit:contain;background:#111;border-radius:10px}.jfDuelItem span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.jfDuelItem button{min-height:40px}.jfBookTagButton{margin-top:4px;font-size:12px}
+@media(max-width:600px){.jfDuelStage{grid-template-columns:1fr}.jfDuelItem video,.jfDuelItem img{height:24dvh}.jfPrefDialog{padding:12px}.jfPreferenceBar{padding:6px 10px}}

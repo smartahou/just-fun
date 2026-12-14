@@ -119,7 +119,7 @@ function showUnifiedContext(key,x,y) {
   const buttons=[
     ...(item.kind==='image'?[['open','查看图片','image']]:item.kind==='audio'?[['open','播放音频','volume']]:[]),
     ...(['.mp4','.mov','.m4v'].includes(String(item.originalExt||'').toLowerCase())?[[ 'livephoto',item.livePhoto?'恢复普通视频':'设为实况照片','image' ]]:[]),
-    ...(item.kind==='video'?[['tags','编辑标签','rename']]:[]),
+    ...(['video','image'].includes(item.kind)?[['tags','编辑标签','rename']]:[]),
     ...(item.kind==='video'?[['cover','上传封面图片','image']]:[]),
     ...(item.kind==='video'?[['transcode','兼容性检测 / 转码','rotate']]:[]),
     ...(item.readOnly?[['move','移到管理目录','move']]:[['rename','重命名','rename'],['move','移动到目录','move']]),
@@ -388,21 +388,7 @@ function jfRenderKeepScroll(){
   window.scrollTo(x,y);
   if(typeof jfScheduleVideoWindow==='function')jfScheduleVideoWindow();
 }
-async function jfEditMediaTags(item){
-  if(!item)return;
-  const current=Array.isArray(item.tags)?item.tags.join(' '):'';
-  const entered=prompt('给该视频设置标签（用逗号或空格分隔，留空清除）：',current);
-  if(entered===null)return;
-  const tags=[...new Set(String(entered).split(/[,，、;；\s]+/).map(t=>t.trim()).filter(Boolean))].slice(0,24);
-  try{
-    const response=await fetch('/api/media-tags',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({key:item.key,tags})});
-    const result=await response.json().catch(()=>({}));
-    if(!response.ok||!result.ok)throw Error(result.error||'保存标签失败');
-    item.tags=Array.isArray(result.tags)?result.tags:tags;
-    jfRenderKeepScroll();
-    unifiedToast(tags.length?'标签已保存':'已清除标签');
-  }catch(error){alert('保存标签失败：'+error.message);}
-}
+function jfEditMediaTags(item){if(item)jfPrefOpenTags(item.kind,[item.key]);}
 async function unifiedContextAction(action,key) {
   hideUnifiedContext();
   const item=allItems.find(x=>x.key===key);if(!item)return;
@@ -442,8 +428,7 @@ document.querySelector('#grid').addEventListener('click',event=>{
   if(!chip)return;
   event.preventDefault();event.stopImmediatePropagation();
   const tag=(chip.dataset.jfTag||chip.textContent||'').trim();
-  const search=document.querySelector('#search');
-  if(search){search.value=tag;search.dispatchEvent(new Event('input',{bubbles:true}));}
+  jfPrefToggleTag(libraryMode,tag);
 },true);
 
 // Capture-level delegation: prevent the video feed, photo viewer or audio playback from opening

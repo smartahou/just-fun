@@ -67,8 +67,10 @@ function renderAssets() {
   const items = allItems.filter(x=>x.kind===libraryMode)
     .filter(x=>activeFolder==='all' || ((x.relativeDir||'root')===activeFolder))
     .filter(x=>!unifiedFavoriteOnly || x.favorite)
+    .filter(x=>libraryMode!=='image'||jfPrefMatches(x,'image'))
     .filter(x=>!query || ((x.originalName||'')+' '+(x.displayName||'')+' '+(x.title||'')).toLowerCase().includes(query))
     .sort((a,b)=>{
+      if(libraryMode==='image'&&jfPrefSort.image)return jfPrefCompare(a,b);
       const av = sortMode==='rating' ? Number(a.rating||0) : Number(a.modifiedTimeMs||0);
       const bv = sortMode==='rating' ? Number(b.rating||0) : Number(b.modifiedTimeMs||0);
       const diff=av-bv;

@@ -38,6 +38,7 @@ studioNameToggle.addEventListener('click',()=>{
   studioHideVideoNames=!studioHideVideoNames;
   try { localStorage.setItem('yingge-hide-video-names',String(studioHideVideoNames)); } catch {}
   syncStudioNamePreference();
+  jfPrefRenderBar(libraryMode);
 });
 /* v7.18: bounded viewport window for large video catalogs.
  * The full filtered/sorted list remains in currentRenderedItems for feed playback,
@@ -237,6 +238,7 @@ function render() {
     allItems.filter(
       item => {
         if (item.kind !== 'video') return false;
+        if(!jfPrefMatches(item,'video'))return false;
         if(activeFolder!=='all'&&(item.relativeDir||'root')!==activeFolder)return false;
         if (unifiedFavoriteOnly && !item.favorite) return false;
         const text =
@@ -262,6 +264,7 @@ function render() {
 
   items.sort(
     (a,b) => {
+      if(jfPrefSort.video)return jfPrefCompare(a,b);
       const aValue =
         sortMode === 'mtime'
           ? Number(a.modifiedTimeMs || 0)

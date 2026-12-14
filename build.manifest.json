@@ -28,6 +28,8 @@
     "src/media/30-ai-preparation.js",
     "src/media/40-ai-learning.js",
     "src/media/50-ai-transcription.js",
+    "src/shared/library-preference.js",
+    "src/server/59-library-preference.js",
     "src/server/60-http-router.js",
     "src/server/70-watch-and-lifecycle.js"
   ],
@@ -41,13 +43,15 @@
     "src/client/styles/35-refresh.css",
     "src/client/styles/40-bookshelf.css",
     "src/client/styles/41-reading.css",
-    "src/client/styles/42-paper-aging.css"
+    "src/client/styles/42-paper-aging.css",
+    "src/client/styles/43-library-preference.css"
   ],
   "scripts": [
     "src/client/scripts/00-state-and-api.js",
     "src/client/scripts/10-library-metadata.js",
     "src/client/scripts/20-audio-controls.js",
     "src/client/scripts/30-photo-library.js",
+    "src/shared/library-preference.js",
     "src/client/scripts/40-library-cards.js",
     "src/client/scripts/50-video-playback.js",
     "src/client/scripts/60-video-tools.js",
@@ -71,7 +75,8 @@
     "src/client/scripts/99-reading.js",
     "src/client/scripts/99c-note-editor.js",
     "src/client/scripts/99a-pdfjs.js",
-    "src/client/scripts/99d-epub-selection.js"
+    "src/client/scripts/99d-epub-selection.js",
+    "src/client/scripts/99e-library-preference.js"
   ],
   "assets": [
     "assets/favicon.ico"

@@ -1109,6 +1109,7 @@ function syncUnifiedControls() {
   btn.title=mediaSelectMode?'完成选择':'选择媒体';
   const bar=document.querySelector('#unifiedBatchBar');bar.hidden=!mediaSelectMode;
   const count=mediaSelectedKeys.size;
+  const tags=document.getElementById('jfBatchTags');if(tags){tags.disabled=!count;tags.hidden=libraryMode==='audio';}
   document.querySelector('#unifiedCount').textContent='已选 '+count+' 项';
   document.querySelector('#unifiedExport').disabled=count!==1;
   document.querySelector('#unifiedDelete').disabled=count===0;
