@@ -4,7 +4,9 @@
 >
 > Immersion first, tools second. A local-first media, reading and note-taking workspace.
 
-**当前版本：v7.168 / Current version: v7.168** · 持续迭代 / Actively evolving
+**当前版本：v7.169 / Current version: v7.169** · 持续迭代 / Actively evolving
+
+**v7.169 · 双路有声对决候选**：进入与切换每轮均尝试双路同时有声播放；浏览器限制时显示一次性双路播放入口；修正图片标签与更多按钮重叠。
 
 **v7.168 · 偏好入口可见性与实机门禁候选**：入口移到目录之前，启动阶段立即初始化，无标签时也展示；新增真实 HTTP / Chromium 验收。
 

@@ -127,13 +127,35 @@ function jfPrefDuel(kind){
     pair.forEach((item,i)=>{
       const panel=document.createElement('section');panel.className='jfDuelItem';
       const title=document.createElement('span');title.textContent=item.title||item.displayName||item.name||'未命名';
-      if(kind==='video'){const v=document.createElement('video');v.controls=true;v.muted=true;v.playsInline=true;v.preload='metadata';v.dataset.independentVolume='1';if(item.cover)v.poster=item.cover;panel.append(v);jfSetVideoSource(v,item.mediaUrl,item);}
+      if(kind==='video'){const v=document.createElement('video');v.controls=true;v.autoplay=true;v.defaultMuted=false;v.muted=false;v.volume=1;v.playsInline=true;v.preload='auto';v.dataset.independentVolume='1';if(item.cover)v.poster=item.cover;panel.append(v);jfSetVideoSource(v,item.mediaUrl,item);}
       else{const img=document.createElement('img');img.alt=title.textContent;img.src=kind==='books'?'/api/books/cover?id='+encodeURIComponent(item.id):item.mediaUrl||'/api/image-thumb/'+item.key;img.onerror=()=>img.remove();panel.append(img);}
       panel.append(title,jfPrefButton(i===0?'选 A':'选 B',()=>apply(i===0?1:0)));stage.append(panel);
     });
     const controls=document.createElement('div');controls.className='jfPrefControls';
+    if(kind==='video'){
+      const videos=[...stage.querySelectorAll('video')];
+      const startBoth=jfPrefButton('同时播放',()=>playBoth());
+      startBoth.hidden=true;
+      let attempt=0;
+      function playBoth(){
+        if(!d.open||!stage.isConnected)return;
+        const current=++attempt;
+        // Invoke both play() calls in the same user activation; never await A before B.
+        const promises=videos.map(v=>{v.muted=false;if(v.volume===0)v.volume=1;return v.play();});
+        Promise.allSettled(promises).then(results=>{
+          if(current!==attempt||!d.open||!stage.isConnected)return;
+          // A browser may reject audible autoplay after the async vote response.
+          // Offer a single user gesture, rather than silently muting either video.
+          startBoth.hidden=!results.some(r=>r.status==='rejected');
+        });
+      }
+      for(const v of videos)v.addEventListener('playing',()=>{if(videos.every(x=>!x.paused))startBoth.hidden=true;});
+      controls.append(startBoth);
+      body.append(stage,controls);
+      playBoth();
+    }
     const undoBtn=jfPrefButton('撤销',undo);undoBtn.disabled=!last;
-    controls.append(jfPrefButton('差不多',()=>apply(.5)),jfPrefButton('跳过',()=>{if(!busy){remember();next();}}),undoBtn);body.append(stage,controls);
+    controls.append(jfPrefButton('差不多',()=>apply(.5)),jfPrefButton('跳过',()=>{if(!busy){remember();next();}}),undoBtn);if(!stage.isConnected)body.append(stage,controls);
   }
   d.addEventListener('keydown',e=>{if(e.repeat||e.target.closest('video,input,textarea,select'))return;const key=e.key.toLowerCase();if(key==='a'||key==='b'){e.preventDefault();e.stopPropagation();apply(key==='a'?1:0);}});
   next();

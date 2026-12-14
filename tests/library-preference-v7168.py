@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """Real HTTP + Chromium acceptance for preference controls; isolated synthetic resources."""
-import pathlib, tempfile
+import pathlib, tempfile, subprocess
 from PIL import Image
 from playwright.sync_api import sync_playwright, expect
 from isolated import ROOT, launch, stop
@@ -12,6 +12,8 @@ def main():
             Image.new('RGB',(80,80),color).save(lib/name)
         for name in ['甲书.txt','乙书.txt']:
             (lib/name).write_text(name+'\n\n测试内容',encoding='utf-8')
+        for name,freq in [('A.mp4',440),('B.mp4',660)]:
+            subprocess.run(['ffmpeg','-loglevel','error','-nostdin','-y','-f','lavfi','-i','testsrc2=size=160x120:rate=10:duration=12','-f','lavfi','-i',f'sine=frequency={freq}:duration=12','-c:v','libx264','-pix_fmt','yuv420p','-c:a','aac','-shortest',str(lib/name)],check=True,timeout=35)
         proc=log=None
         try:
             proc,port,log=launch(ROOT/'dist/douyin.js',lib,root/'home')
@@ -25,10 +27,20 @@ def main():
                 expect(page.locator('#jfMediaPreference').get_by_role('button',name='开始对决')).to_be_visible()
                 expect(page.locator('#jfMediaPreference').get_by_role('button',name='管理标签')).to_be_visible()
                 assert page.locator('#jfMediaPreference').bounding_box()['y']<page.locator('#assetFolders').bounding_box()['y']
+                page.wait_for_function("allItems.filter(x=>x.kind==='video').length===2",timeout=40000)
+                page.evaluate("rememberMediaFolder('all');render()")
+                page.locator('#jfMediaPreference').get_by_role('button',name='开始对决').click()
+                duel=page.locator('dialog.jfDuelDialog[open]')
+                expect(duel.locator('video')).to_have_count(2)
+                page.wait_for_function("Array.from(document.querySelectorAll('dialog.jfDuelDialog video')).length===2 && Array.from(document.querySelectorAll('dialog.jfDuelDialog video')).every(v=>!v.paused && !v.muted && v.volume>0 && v.currentTime>0)",timeout=20000)
+                duel.get_by_role('button',name='跳过').click()
+                page.wait_for_function("Array.from(document.querySelectorAll('dialog.jfDuelDialog video')).length===2 && Array.from(document.querySelectorAll('dialog.jfDuelDialog video')).every(v=>!v.paused && !v.muted && v.volume>0 && v.currentTime>0)",timeout=20000)
+                duel.get_by_role('button',name='关闭').click()
+                print('PASS both audible videos play on entry and next round',flush=True)
                 page.evaluate("document.querySelector('[data-media-kind=image]').click()")
                 page.evaluate("rememberMediaFolder('all');render()")
                 expect(page.locator('#grid .pictureTile')).to_have_count(2)
-                page.locator('#grid [data-jf-edit-tags]').first.click(force=True)
+                page.locator('#grid [data-jf-edit-tags]').first.click()
                 dialog=page.locator('dialog.jfPrefDialog[open]')
                 expect(dialog).to_be_visible()
                 dialog.get_by_placeholder('新标签（支持空格）').fill('共同 标签')
