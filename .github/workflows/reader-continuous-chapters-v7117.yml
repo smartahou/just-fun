@@ -20,6 +20,7 @@ jobs:
           cache: npm
       - name: Continuous chapter semantics and reading regressions
         run: |
+          npm run test:library-preference
           npm run test:runtime-cleanup
           npm run test:request-body
           node tests/reading-save-budget-v709.js
@@ -76,6 +77,8 @@ jobs:
           test -n "$CHROME"
           sudo ln -sf "$CHROME" /usr/bin/chromium
           /usr/bin/chromium --version
+      - name: Real Chromium - library preference entry, tags and duel
+        run: python tests/library-preference-v7168.py
       - name: LAN iPad mini - real HTTP access on private IPv4
         run: python tests/lan-ipad-v7128.py
       - name: Large EPUB - disk-backed archive, chapters, cover and inline assets

@@ -9,3 +9,5 @@
 @media(max-width:600px){.jfDuelStage{grid-template-columns:1fr}.jfDuelItem video,.jfDuelItem img{height:24dvh}.jfPrefDialog{padding:12px}.jfPreferenceBar{padding:6px 10px}}
 
 .jfPhotoTagEdit{position:absolute;right:7px;bottom:7px;z-index:2;display:grid;place-items:center;width:30px;height:30px;border-radius:9px;background:#151920b8;color:#fff;cursor:pointer}.jfPhotoTagEdit:hover,.jfPhotoTagEdit:focus-visible{background:#547ba7}.jfCardTagEdit{flex:none}.jfPrefDialog button:disabled{pointer-events:none}
+
+.jfPreferenceBar{position:relative;padding:12px 28px;border-bottom:1px solid #b8d5f012;min-height:48px;box-sizing:border-box}.jfPrefControls{gap:8px}.jfPreferenceBar button{min-height:32px;border-color:#8da4c54d;color:inherit}.jfPrefControls>button:first-child{background:#547ba726;border-color:#7099cd80}.jfPrefEmpty{font-size:12px;color:#8292a7}.jfPrefChips button{font-size:12px}.jfPreferenceBar[hidden]{display:none!important}@media(max-width:700px){.jfPreferenceBar{padding:8px 12px}}

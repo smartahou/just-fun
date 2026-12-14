@@ -41,6 +41,7 @@ function jfPrefRenderBar(kind){
   const chips=document.createElement('div');chips.className='jfPrefChips';
   for(const {tag,count} of tags){const b=jfPrefButton(tag+' '+count,()=>jfPrefToggleTag(kind,tag));b.setAttribute('aria-pressed',String(list.some(t=>t.toLowerCase()===tag.toLowerCase())));chips.append(b);}
   if(tags.length)bar.append(chips);
+  else {const empty=document.createElement('span');empty.className='jfPrefEmpty';empty.textContent='暂无标签 · 在资源卡片上添加';bar.append(empty);}
 }
 async function jfPrefPost(body){return mediaPost('/api/library-preference',body);}
 async function jfPrefReload(kind){
@@ -137,5 +138,6 @@ function jfPrefDuel(kind){
   d.addEventListener('keydown',e=>{if(e.repeat||e.target.closest('video,input,textarea,select'))return;const key=e.key.toLowerCase();if(key==='a'||key==='b'){e.preventDefault();e.stopPropagation();apply(key==='a'?1:0);}});
   next();
 }
+jfPrefRenderBar(libraryMode);
 document.getElementById('jfBatchTags').onclick=()=>jfPrefOpenTags(libraryMode,[...mediaSelectedKeys]);
 document.querySelectorAll('#sortRatingBtn,#sortMtimeBtn,#assetFolders').forEach(el=>el.addEventListener('click',e=>{if(el.id==='assetFolders'&&!e.target.closest('#fileSort'))return;if(jfPrefSort[libraryMode]){jfPrefSort[libraryMode]=false;jfPrefRefresh(libraryMode);}}));

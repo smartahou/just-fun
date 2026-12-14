@@ -57,6 +57,7 @@
     "src/client/scripts/60-video-tools.js",
     "src/client/scripts/70-multi-window.js",
     "src/client/scripts/80-library-actions.js",
+    "src/client/scripts/99e-library-preference.js",
     "src/client/scripts/90-events-and-startup.js",
     "src/client/scripts/95-annotations.js",
     "src/client/scripts/96-ai-preparation.js",
@@ -75,8 +76,7 @@
     "src/client/scripts/99-reading.js",
     "src/client/scripts/99c-note-editor.js",
     "src/client/scripts/99a-pdfjs.js",
-    "src/client/scripts/99d-epub-selection.js",
-    "src/client/scripts/99e-library-preference.js"
+    "src/client/scripts/99d-epub-selection.js"
   ],
   "assets": [
     "assets/favicon.ico"

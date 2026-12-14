@@ -4,7 +4,9 @@
 >
 > Immersion first, tools second. A local-first media, reading and note-taking workspace.
 
-**当前版本：v7.167 / Current version: v7.167** · 持续迭代 / Actively evolving
+**当前版本：v7.168 / Current version: v7.168** · 持续迭代 / Actively evolving
+
+**v7.168 · 偏好入口可见性与实机门禁候选**：入口移到目录之前，启动阶段立即初始化，无标签时也展示；新增真实 HTTP / Chromium 验收。
 
 **v7.167 · 标签直达与对决交互保护候选**：视频与图片卡片增加标签直达；保护对话框快捷键、连击和大量筛选标签的全局改名状态。
 
