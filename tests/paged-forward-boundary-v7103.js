@@ -127,6 +127,26 @@ function testReader(chapters=4,omitted=[]){
     commitLayout();await p;
     assert(settled,'caller sees fully built chapter');
   }
+  {
+    // A complete current spread's right leaf gets extra text while a next
+    // request is waiting. One new chapter may contribute only one leaf.
+    const r=testReader(3),jobs=[];
+    r.ctx.jfDeskFlowAppend=n=>new Promise(resolve=>jobs.push({n,resolve}));
+    assert.equal(r.reader.turn(1),true);
+    assert.equal(jobs[0].n,1);
+    r.ctx.jfDeskFlow.push({n:1});
+    r.ctx.jfDeskPages[1]=[{chapter:0,offset:0,key:'updated-tail',node:{textContent:'more'}}];
+    r.ctx.jfDeskPages.push([{chapter:1}]);
+    jobs[0].resolve(true);await tick();
+    assert.equal(r.reader.forward(),1,'tail refresh cannot consume a physical next turn');
+    assert.equal(r.ctx.jfDeskPageIndex,0,'wait for the complete next spread');
+    assert.equal(jobs[1].n,2);
+    r.ctx.jfDeskFlow.push({n:2});r.ctx.jfDeskPages.push([{chapter:2}]);
+    jobs[1].resolve(true);await tick();await tick();
+    assert.equal(r.ctx.jfDeskPageIndex,2);assert.equal(r.reader.forward(),0);
+    assert.equal(r.reader.turn(-1),true);assert.equal(r.ctx.jfDeskPageIndex,0);
+    assert.deepEqual(r.paints.map(x=>x.index),[2,0],'one next and one previous are reversible');
+  }
   for(const rejectOld of [false,true]){
     const r=testReader(3),tasks=[],busy=[];
     r.ctx.document={getElementById:()=>({classList:{toggle(){}},setAttribute:(k,v)=>busy.push(v)})};

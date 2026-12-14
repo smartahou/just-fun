@@ -3697,7 +3697,6 @@ function jfDeskQueueForwardTurn(){
         if(jfDeskPageIndex>=last-2)jfDeskPagedPrefetch();
         continue;
       }
-      const beforeSpread=jfDeskSpreadStamp(aligned,step);
       const inflight=jfDeskForwardInflightAppend();
       const n=inflight?-1:jfDeskNextReadableAfterMounted();
       if(!inflight&&n<0){jfDeskForwardPending=0;break;} // actual final chapter
@@ -3712,14 +3711,9 @@ function jfDeskQueueForwardTurn(){
         if(jfDeskPages.length<=last&&(inflight||jfDeskFlow.some(x=>x.n===n)))
           await jfDeskPagedLayout(true,'append');
         if(!alive()||jfDeskForwardPending===0)break;
-        // The newly appended text can fill the currently visible RIGHT leaf.
-        // That newly appearing content is the requested turn. Never skip it
-        // just because the next *spread* is still beyond the mount boundary.
-        if(jfDeskPageIndex===aligned&&
-           jfDeskSpreadStamp(aligned,step)!==beforeSpread){
-          jfDeskForwardPending--;
-          continue;
-        }
+        // Tail reflow may change content on the current spread without moving
+        // its index. It is not a physical turn. Keep the request queued until
+        // the next spread is ready (or the actual end of the book is reached).
       }catch(error){
         if(alive()){
           jfDeskMessage('下一章节加载失败：'+(error.message||error),true);

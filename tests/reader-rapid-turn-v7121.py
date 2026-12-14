@@ -69,16 +69,19 @@ def main():
                     document.getElementById(dir>0?'jfReadNext':'jfReadPrev').click();
                     const deadline=performance.now()+14000;
                     let after=snapshot();
-                    while(after.anchor===before.anchor&&after.signature===before.signature&&
-                          performance.now()<deadline){
+                    const advanced=()=>dir>0?after.index>before.index:
+                      (after.anchor!==before.anchor||after.signature!==before.signature);
+                    while(!advanced()&&performance.now()<deadline){
                       await pause(30);after=snapshot();
                     }
                     await frame();after=snapshot();
-                    if(after.anchor===before.anchor&&after.signature===before.signature)
+                    if(!advanced())
                       throw Error(label+': turn did not advance after 14s; '+
                         JSON.stringify({before,after,pendingBack:jfDeskBackwardPending,
                           pendingNext:jfDeskForwardPending,backTask:!!jfDeskBackwardTask,
                           nextTask:!!jfDeskForwardTask}).slice(0,900));
+                    if(dir>0&&after.index!==before.index+before.step)
+                      errors.push(label+': physical next must advance exactly one spread: '+before.index+' -> '+after.index);
                     inspect(after,label);
                     delays[dir>0?'forward':'back'].push(performance.now()-started);
                     return after;

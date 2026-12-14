@@ -4,7 +4,9 @@
 >
 > Immersion first, tools second. A local-first media, reading and note-taking workspace.
 
-**当前版本：v7.166 / Current version: v7.166** · 持续迭代 / Actively evolving
+**当前版本：v7.167 / Current version: v7.167** · 持续迭代 / Actively evolving
+
+**v7.167 · 物理翻页计数候选**：追加章节重排当前书页但未改变页索引时，不消费下一页请求；等待下一完整双页或真实书末。新增末叶刷新、单页追加、前后可逆回归；浏览器专项明确要求前进每次跨一完整 spread。
 
 **v7.166 · 翻页任务所有权候选**：旧会话异步任务不得清除新会话的待处理翻页、忙状态或回填状态；增加两方向旧任务成功/失败回归、整书回放失败轨迹及独立浏览器检查，不放宽现有断言。
 
