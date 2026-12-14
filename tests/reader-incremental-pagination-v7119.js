@@ -74,6 +74,29 @@ async function appendTest(){
   publish.length=0;
   await layout(true,'append');
   assert.equal(publish.length,0,'unaffected foreground spread never remounted by prefetch');
+  // Reproduce a turn while asynchronous image preparation is unresolved.
+  // The prior implementation restored the index captured before that wait.
+  context.jfDeskPages=oldPages.slice();
+  context.jfDeskPublishedSections=[0,1];
+  context.jfDeskPageIndex=0;
+  publish.length=0;
+  let release;
+  context.jfDeskPrepareImages=()=>new Promise(resolve=>{release=resolve;});
+  const pending=layout(true,'append');
+  assert.equal(typeof release,'function');
+  context.jfDeskPageIndex=2;
+  release();await pending;
+  assert.equal(context.jfDeskPageIndex,2,'background append cannot undo a foreground forward turn');
+  // The converse must also hold: no stale forward jump after a reverse tap.
+  context.jfDeskPages=oldPages.slice();
+  context.jfDeskPublishedSections=[0,1];
+  context.jfDeskPageIndex=2;
+  publish.length=0;
+  const reverse=layout(true,'append');
+  context.jfDeskPageIndex=0;
+  release();await reverse;
+  assert.equal(context.jfDeskPageIndex,0,'background append cannot undo a foreground reverse turn');
+  assert.equal(publish.length,0,'preserved foreground leaves must not be remounted');
 }
 
 function retainedHistoryTest(){

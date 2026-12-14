@@ -2762,9 +2762,6 @@ async function jfDeskPagedLayout(keepPage,reason){
   if(!jfDeskPaged)return;
   const gen=++jfDeskPageGen;
   if(reason==='append'||reason==='prepend')jfDeskLastPageTurn=Date.now();
-  const oldPageIndex=jfDeskPageIndex;
-  const previousLeft=jfDeskPages[oldPageIndex];
-  const previousRight=jfDeskPages[oldPageIndex+1];
   const geo=jfDeskPagedGeometry();
   jfDeskCachedGeometry=geo;
   const view=document.getElementById('jfPageView');
@@ -2792,6 +2789,11 @@ async function jfDeskPagedLayout(keepPage,reason){
   // Repeatedly waiting for every old chapter's image caused 2.5s blank turns.
   await jfDeskPrepareImages((incremental||incrementalPrepend)?additions.map(sec=>sec.el):null);
   if(gen!==jfDeskPageGen)return;
+  // The reader can turn while image preparation is pending. Snapshot the
+  // current spread at commit time, not before the asynchronous wait.
+  const oldPageIndex=jfDeskPageIndex;
+  const previousLeft=jfDeskPages[oldPageIndex];
+  const previousRight=jfDeskPages[oldPageIndex+1];
   const host=jfDeskMeasureHost(geo);
   const anchor=keepPage?jfDeskCurrentAnchor():null;
   if(signature!==jfDeskPagesSig){
@@ -2843,8 +2845,7 @@ async function jfDeskPagedLayout(keepPage,reason){
   if(!jfDeskVerifiedFolios.length)jfDeskChapterPageCounts.clear();
   if(prefixComplete&&!jfDeskVerifiedFolios.length){
     for(let n=0;n<=sections[sections.length-1].n;n++){
-      if(jfDeskPaperOmittedChapter(n))jfDeskChapterPageCounts.set(n,0);
-      else jfDeskChapterPageCounts.set(n,0);
+      jfDeskChapterPageCounts.set(n,0);
     }
   }
   for(const page of pages){
@@ -2865,12 +2866,13 @@ async function jfDeskPagedLayout(keepPage,reason){
     if(!cached){
       const NL=String.fromCharCode(10);
       const blocks=[];
+      let offset=0;
       String(jfReadRawText||'').split(NL+NL).map(s=>s.trim()).filter(Boolean)
         .forEach((text,i)=>{
           const p=document.createElement('p');
           p.textContent=text;
-          const offset=blocks.reduce((n,b)=>n+b.node.textContent.length,0);
           blocks.push({chapter:jfDeskChapter,node:p,key:'t'+jfDeskChapter+':'+i,offset});
+          offset+=text.length;
         });
       cached=window.JFPageEngine?window.JFPageEngine.paginate(blocks,budget,host):[];
       jfDeskChapterPages.set(jfDeskChapter,cached);
