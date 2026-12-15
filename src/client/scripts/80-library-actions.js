@@ -382,12 +382,7 @@ async function jfApplyVideoCover(item,file){
   document.head.appendChild(s);
 })();
 // Re-render after a metadata edit without losing the page's scroll position.
-function jfRenderKeepScroll(){
-  const x=window.scrollX, y=window.scrollY;
-  render();
-  window.scrollTo(x,y);
-  if(typeof jfScheduleVideoWindow==='function')jfScheduleVideoWindow();
-}
+function jfRenderKeepScroll(){return render();}
 function jfEditMediaTags(item){if(item)jfPrefOpenTags(item.kind,[item.key]);}
 async function unifiedContextAction(action,key) {
   hideUnifiedContext();

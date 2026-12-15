@@ -60,6 +60,9 @@ function jfReleaseVideoWindow(){
   if(jfCoverVirtualFrame){cancelAnimationFrame(jfCoverVirtualFrame);jfCoverVirtualFrame=0;}
 }
 function jfMountVideoWindow(items){
+  return jfWithLibraryScroll(()=>jfMountVideoWindowAtViewport(items));
+}
+function jfMountVideoWindowAtViewport(items){
   const grid=document.querySelector('#grid');
   if(!grid || libraryMode!=='video')return;
   const narrow=window.innerWidth<700;
@@ -102,8 +105,8 @@ function jfMountVideoWindow(items){
   }
   jfReleaseVideoWindow();
   grid.classList.add('jfVirtualGrid');
-  // Repaint once after calculating all row extents; never allocate every card DOM.
-  grid.replaceChildren();
+  // Keep the old scroll extent until the new window is committed in one DOM write.
+  // Clearing first can clamp scrollY to zero before choosing virtual rows.
   jfCoverVirtualState={grid,rows,total:offset,paddingTop,text,first:-1,last:-1};
   jfPaintVideoWindow(true);
 }
@@ -200,7 +203,29 @@ window.addEventListener('resize',function(){
   if(jfPosterRelayoutFrame)cancelAnimationFrame(jfPosterRelayoutFrame);
   jfPosterRelayoutFrame=requestAnimationFrame(function(){jfPosterRelayoutFrame=0;layoutJustifiedPosters();});
 },{passive:true});
+// Keep the user's absolute viewport, not the old card identity: a dragged
+// card must not pull the page along when its rank changes. Nested renders
+// share the outer snapshot. Read at commit time, never before an async API.
+let jfLibraryScrollDepth=0;
+function jfWithLibraryScroll(work){
+  if(jfLibraryScrollDepth)return work();
+  const x=window.scrollX,y=window.scrollY;
+  jfLibraryScrollDepth++;
+  try{return work();}
+  finally{
+    jfLibraryScrollDepth--;
+    const restore=()=>window.scrollTo({left:x,top:y,behavior:'instant'});
+    restore(); // browser clamps if the remaining list is shorter
+    if(libraryMode==='video'&&jfCoverVirtualState&&!document.body.classList.contains('jfBooksMode')){
+      jfPaintVideoWindow();
+      restore();
+    }
+  }
+}
 function render() {
+  return jfWithLibraryScroll(jfRenderLibraryView);
+}
+function jfRenderLibraryView() {
   if(document.body.classList.contains('jfBooksMode'))return; // books are a separate workspace, not a media kind.
   syncStudioNamePreference();
   document.querySelector('#studioModeTitle').textContent = ({video:'视频工作台',image:'图片图库',audio:'音频工作台'})[libraryMode] || '媒体工作台';
@@ -395,8 +420,7 @@ async function load() {
               (audioClipJobs.size>0 || [...document.querySelectorAll('#audioDock .audioTrack audio')].some(x=>!x.paused));
             // Audio stays mounted in fixed dock: cards can safely refresh while it is playing.
             void audioBusy;
-            renderCreatorTags();
-            render();
+            jfWithLibraryScroll(()=>{renderCreatorTags();render();});
           }
           pendingGridRender = false;
         }

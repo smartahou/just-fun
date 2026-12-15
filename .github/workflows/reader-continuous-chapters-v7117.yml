@@ -81,6 +81,8 @@ jobs:
           test -n "$CHROME"
           sudo ln -sf "$CHROME" /usr/bin/chromium
           /usr/bin/chromium --version
+      - name: Real Chromium - library scroll preservation
+        run: python tests/library-scroll-v7172.py
       - name: Real Chromium - library preference entry, tags and duel
         run: python tests/library-preference-v7168.py
       - name: LAN iPad mini - real HTTP access on private IPv4

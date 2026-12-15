@@ -4,7 +4,9 @@
 >
 > Immersion first, tools second. A local-first media, reading and note-taking workspace.
 
-**当前版本：v7.171 / Current version: v7.171** · 持续迭代 / Actively evolving
+**当前版本：v7.172 / Current version: v7.172** · 持续迭代 / Actively evolving
+
+**v7.172 · 列表滚动位置保护候选**：统一媒体及书架重绘保持当前视口；虚拟视频列表不再先清空，图片保留已加载页数；列表缩短时停在可达末尾。
 
 **v7.171 · 拖拽偏好排名候选**：对决排序时拖动视频、图片、书籍卡片至目标前后，直接写入同一套内部权重；保留其它资源相对次序及原评分、收藏，不伪造对决记录。
 

@@ -36,6 +36,9 @@ function audioRatingHTML(item){
   return '<div class="stars audioStars" data-key="'+esc(item.key)+'" data-rating="'+v+'">'+stars+'<span class="ratingValue">'+v.toFixed(1)+'</span></div>';
 }
 function renderAssets() {
+  return jfWithLibraryScroll(jfRenderAssetsView);
+}
+function jfRenderAssetsView() {
   const query = document.querySelector('#search').value.trim().toLowerCase();
   const folderNames = [{relativeDir:'root',parentDir:'all'},
     {relativeDir:'data',parentDir:'all'},
@@ -129,7 +132,10 @@ function renderPhotoGrid(parent,items,folders) {
   if (photoObserver) {photoObserver.disconnect();photoObserver=null;}
   parent.className = 'pictureWall'+(photoSelectMode?' photoSelecting':'')+(photoOriginalRatio?' photoOriginalRatio':'');
   parent.style.setProperty('--photo-cell',photoTileSize+'px');
-  const count = Math.min(items.length,120);
+  // Keep already materialized photo pages during metadata edits, deletion and
+  // sorting. Reverting to the first 120 temporarily collapses a deep gallery.
+  const previousCount=parent.querySelectorAll('.pictureTile[data-picture-index]').length;
+  const count = Math.min(items.length,Math.max(120,previousCount));
   parent.innerHTML = items.length
     ? items.slice(0,count).map((item,i)=>photoTileHTML(item,i)).join('')
     : (folders.length?'':'<div class="empty">暂无图片，拖入 data 目录后自动加入图库</div>');
