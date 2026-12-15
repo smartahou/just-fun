@@ -20,6 +20,7 @@ jobs:
           cache: npm
       - name: Continuous chapter semantics and reading regressions
         run: |
+          npm run test:pip-queue
           npm run test:library-preference
           npm run test:runtime-cleanup
           npm run test:request-body

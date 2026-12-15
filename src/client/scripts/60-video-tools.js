@@ -1463,6 +1463,7 @@ function jfFeedSectionMarkup(item,index,lightweight) {
 }
 
 function openFeed(key) {
+  if(typeof jfPipClose==='function')jfPipClose();
   const feedSession = ++jfFeedSessionGeneration;
   resetFeedVideoSession(key,true);
   resetFeedWheelGesture();

@@ -1,0 +1,10 @@
+const assert=require('node:assert/strict');const vm=require('node:vm');const fs=require('node:fs');const c=vm.createContext({});vm.runInContext(fs.readFileSync('src/shared/pip-queue.js','utf8'),c);
+assert.equal(vm.runInContext("jfPipNextIndex(3,0,0,'order',()=>0)",c),1);
+assert.equal(vm.runInContext("jfPipNextIndex(3,2,0,'order',()=>0)",c),0);
+assert.equal(vm.runInContext("jfPipNextIndex(3,0,-1,'order',()=>0)",c),2);
+assert.equal(vm.runInContext("jfPipNextIndex(3,1,0,'loop',()=>0)",c),1);
+assert.equal(vm.runInContext("jfPipNextIndex(3,1,1,'loop',()=>0)",c),2);
+assert.equal(vm.runInContext("jfPipNextIndex(3,1,1,'random',()=>0)",c),2);
+assert.equal(vm.runInContext("jfPipNextIndex(1,0,0,'random',()=>0)",c),0);
+assert.equal(vm.runInContext("jfPipNextIndex(0,0,1,'order',()=>0)",c),-1);
+console.log('PASS 8 PiP queue cases');

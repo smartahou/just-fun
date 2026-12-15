@@ -4,7 +4,9 @@
 >
 > Immersion first, tools second. A local-first media, reading and note-taking workspace.
 
-**当前版本：v7.173 / Current version: v7.173** · 持续迭代 / Actively evolving
+**当前版本：v7.174 / Current version: v7.174** · 持续迭代 / Actively evolving
+
+**v7.174 · 画中画连续播放候选**：优先自定义置顶小窗，沿当前视频列表连续播放，支持上/下一条、顺序/随机/单片循环、收藏与评分；不支持自定义置顶时提供原生画中画入口与页内小窗。
 
 **v7.173 · 偏好排序拖拽自动滚屏候选**：上下边缘渐进滚动，虚拟视频保留拖动源行，离开边缘或结束拖拽停止；对决排序更名为偏好排序。
 
