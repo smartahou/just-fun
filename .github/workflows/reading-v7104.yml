@@ -86,6 +86,7 @@ jobs:
       - uses: actions/upload-artifact@v4
         if: always()
         with:
+          retention-days: 3
           name: justfun-v7104-source-authenticity
           path: |
             assets/paper-spreads/paper-source-restore-v7104.json
