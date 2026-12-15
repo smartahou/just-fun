@@ -59,6 +59,7 @@ jobs:
         if: always()
         with:
           name: paper-v754-validation
+          retention-days: 3
           path: |
             dist/build-report.json
             dist/douyin.js
