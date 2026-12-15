@@ -92,6 +92,7 @@ jobs:
       - uses: actions/upload-artifact@v4
         if: always()
         with:
+          retention-days: 3
           name: justfun-v7103-regression
           path: |
             build-v7103.log
