@@ -64,3 +64,13 @@ function jfPortraitTrackPatch(gray,w,h,patch,radius=20){
   // Keep the original appearance as an anchor; update location only.
   return {...patch,x:best.x,y:best.y,error:best.error};
 }
+
+function jfPortraitSmoothManual(points){
+  // Small centered filter, no input lag and no smoothing across unrecorded gaps.
+  return points.map((p,i)=>{
+    const a=points[i-1],b=points[i+1];
+    if(!a||!b||p.anchor||p.t-a.t>.35||b.t-p.t>.35)return {t:p.t,x:p.x};
+    const u=(p.t-a.t)/(b.t-a.t),linear=a.x+(b.x-a.x)*u;
+    return {t:p.t,x:Math.round((p.x*.65+linear*.35)*10000)/10000};
+  });
+}

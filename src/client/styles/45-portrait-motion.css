@@ -1,1 +1,8 @@
 .portraitMotionBar{display:flex;align-items:center;gap:7px;flex-wrap:wrap;margin:4px 0 10px}.portraitMotionBar button{background:#1d2938;color:#dbe6f5;border:1px solid #8095b044;padding:6px 10px;border-radius:8px;cursor:pointer;font:inherit}.portraitMotionBar button[aria-pressed=true]{background:#46658d;border-color:#9ab8de;color:#fff}.portraitMotionBar button[hidden],.portraitTrackingBox[hidden]{display:none!important}.portraitMotionInfo{font-size:11px;color:#a9b9cb}.portraitTrackingBox{position:absolute;border:2px dashed #91e4b9;box-sizing:border-box;z-index:4;pointer-events:none}.portraitFrame{touch-action:none}
+
+/* Compositor-friendly overlay: no enormous repainting shadow on horizontal moves. */
+.portraitFrame .portraitSelection{left:0;box-sizing:border-box;box-shadow:inset 0 0 0 1px #ffffff50;will-change:transform;transition:none!important}
+.portraitMask{position:absolute;inset:0;background:#0009;pointer-events:none;z-index:1;will-change:transform;transform:scaleX(0)}
+.portraitMaskLeft{transform-origin:left center}.portraitMaskRight{transform-origin:right center}
+.portraitVerticalCrop .portraitSelection{box-shadow:0 0 0 200vmax rgba(0,0,0,.57),inset 0 0 0 1px #ffffff50}
+.portraitPicking{cursor:crosshair!important}.portraitMotionBar{gap:5px;margin:0 0 6px}.portraitMotionInfo{margin-left:auto}

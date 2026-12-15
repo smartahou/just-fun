@@ -4,7 +4,9 @@
 >
 > Immersion first, tools second. A local-first media, reading and note-taking workspace.
 
-**当前版本：v7.176 / Current version: v7.176** · 持续迭代 / Actively evolving
+**当前版本：v7.177 / Current version: v7.177** · 持续迭代 / Actively evolving
+
+**v7.177 · 轻量手动跟随候选**：播放时鼠标在画面内直接移动取景框，移出即停止录制，暂停可拖动修正；实时无速度限制，回放/导出轻度平滑；自动跟踪直接框选后开始播放，简化界面，减少每帧重排。
 
 **v7.176 · 动态竖屏运镜候选**：固定、手动运镜和本地目标纹理跟踪共享时间轴裁剪轨迹，平滑插值，FFmpeg 逐帧取景并保留源文件；模板跟踪不是人物识别，丢失后需重新选择。
 
