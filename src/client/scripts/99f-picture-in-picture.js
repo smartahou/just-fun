@@ -12,7 +12,51 @@ html,body{margin:0;background:#0c1119;color:#edf3fb;font:13px system-ui,sans-ser
 .jfPipControls button[aria-pressed=true]{color:#f4ce77;border-color:#f4ce7799}.jfPipControls button:disabled{opacity:.5;cursor:default}
 .jfPipControls button[hidden]{display:none!important}.jfPipStatus{font-size:11px;color:#9bacc0;min-height:0}.jfPipStatus:empty{display:none}
 .jfPipCounter{margin-left:auto;color:#99adc6;font-variant-numeric:tabular-nums}
+.jfPipPanel.jfPipImmersive{padding:0!important;gap:0!important;background:#000!important}
+.jfPipPanel.jfPipImmersive video{width:100%;height:100%;min-height:0;flex:1 1 0%;border-radius:0!important;object-fit:contain}
+.jfPipPanel.jfPipImmersive .jfPipTitle,.jfPipPanel.jfPipImmersive .jfPipControls,.jfPipPanel.jfPipImmersive .jfPipStatus{display:none!important}
+.jfPipPanel.jfPipImmersive{cursor:none}
 `;
+// Only the video remains when the pointer leaves the content area. The
+// browser's own PiP titlebar is outside our document and cannot be styled.
+function jfPipInstallImmersion(s){
+  const {panel,video,rating}=s;
+  let inside=false,selecting=false,timer=0,keyboard=false;
+  const clear=()=>{if(timer){clearTimeout(timer);timer=0;}};
+  const show=()=>{clear();panel.classList.remove('jfPipImmersive');video.controls=true;};
+  const hide=()=>{clear();panel.classList.add('jfPipImmersive');video.controls=false;};
+  const schedule=()=>{
+    clear();
+    if(inside||selecting||keyboard)return;
+    timer=setTimeout(()=>{timer=0;if(!inside&&!selecting&&!keyboard)hide();},180);
+  };
+  const enter=()=>{inside=true;keyboard=false;show();};
+  const leave=()=>{inside=false;keyboard=false;schedule();};
+  panel.addEventListener('mouseenter',enter);
+  panel.addEventListener('mouseleave',leave);
+  panel.addEventListener('mousemove',()=>{if(!inside||panel.classList.contains('jfPipImmersive'))enter();});
+  panel.addEventListener('keydown',event=>{
+    if(event.key==='Tab'){keyboard=true;show();}
+  },true);
+  // Native select popups may temporarily leave the document. Don't remove
+  // the control while its menu is being operated.
+  rating.addEventListener('pointerdown',()=>{selecting=true;show();});
+  const selectDone=()=>{selecting=false;schedule();};
+  rating.addEventListener('change',selectDone);
+  rating.addEventListener('blur',selectDone);
+  rating.addEventListener('keydown',event=>{if(event.key==='Escape'||event.key==='Enter')selectDone();});
+  const blur=()=>{inside=false;keyboard=false;if(!selecting)schedule();};
+  if(s.win)s.win.addEventListener('blur',blur);
+  const keyboardWake=event=>{if(event.key==='Tab'){keyboard=true;show();}};
+  if(s.win)s.win.addEventListener('keydown',keyboardWake,true);
+  s.disposeImmersion=()=>{
+    clear();
+    if(s.win){s.win.removeEventListener('blur',blur);s.win.removeEventListener('keydown',keyboardWake,true);}
+  };
+  // The opening click belongs to the opener, not to the newly created PiP.
+  // Start clean; the first real mouse entry reveals all controls.
+  if(panel.matches(':hover'))enter();else hide();
+}
 function jfPipCurrent(s){return s?.queue[s.index]||null;}
 function jfPipFresh(item){return allItems.find(x=>x.key===item.key)||item;}
 function jfPipMediaSession(s){
@@ -82,6 +126,7 @@ function jfPipStep(s,direction){
 function jfPipClose(s=jfPipSession){
   if(!s||jfPipSession!==s)return;
   jfPipSession=null;++s.generation;
+  s.disposeImmersion?.();
   if(s.metadataListener)s.video.removeEventListener('loadedmetadata',s.metadataListener);
   if(document.pictureInPictureElement===s.video)document.exitPictureInPicture().catch(()=>{});
   jfDisposeVideoSource(s.video);
@@ -140,6 +185,7 @@ function jfPipBuild(queue,index,win){
   if(!win)controls.append(btn('画中画',()=>jfPipNative(s),'开启原生画中画'));
   controls.append(btn('×',()=>jfPipClose(s),'关闭小窗'),counter);
   panel.append(video,title,controls,status);doc.body.append(panel);
+  jfPipInstallImmersion(s);
   video.addEventListener('ended',()=>jfPipStep(s,0));
   video.addEventListener('playing',()=>{if(jfPipSession===s)status.textContent='';});
   video.addEventListener('error',()=>{if(jfPipSession===s&&video.error)status.textContent='视频无法播放，可切换下一条。';});
@@ -148,7 +194,7 @@ function jfPipBuild(queue,index,win){
   if(win){
     win.addEventListener('pagehide',()=>jfPipClose(s),{once:true});
     win.addEventListener('keydown',e=>{
-      if(e.repeat||e.target.closest('button,input,select,textarea,video'))return;
+      if(e.repeat||e.target?.closest?.('button,input,select,textarea,video'))return;
       if(['ArrowLeft','ArrowRight',' '].includes(e.key)){
         e.preventDefault();
         if(e.key===' ')video.paused?jfPipPlay(s):video.pause();

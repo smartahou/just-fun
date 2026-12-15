@@ -4,7 +4,9 @@
 >
 > Immersion first, tools second. A local-first media, reading and note-taking workspace.
 
-**当前版本：v7.174 / Current version: v7.174** · 持续迭代 / Actively evolving
+**当前版本：v7.175 / Current version: v7.175** · 持续迭代 / Actively evolving
+
+**v7.175 · 画中画沉浸模式候选**：鼠标离开小窗自动隐藏标题、工具栏及原生视频控制条，视频扩展至整个内容区域；鼠标返回恢复控制，不改变播放状态与窗口尺寸。
 
 **v7.174 · 画中画连续播放候选**：优先自定义置顶小窗，沿当前视频列表连续播放，支持上/下一条、顺序/随机/单片循环、收藏与评分；不支持自定义置顶时提供原生画中画入口与页内小窗。
 
