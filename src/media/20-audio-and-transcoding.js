@@ -84,7 +84,7 @@ async function extractAudio(key,progressId=null){
 // 9:16 生成任务按源视频去重，避免按钮重复点击同时写入多份文件。
 const portraitJobs = new Set();
 
-async function createPortraitFromItem(item, cropX = 0.5, progressId=null) {
+async function createPortraitFromItem(item, cropX = 0.5, progressId=null,cropTrack=null,trackHash='') {
   if (!HAS_FFMPEG) {
     throw new Error('需要安装 FFmpeg 并将 ffmpeg 加入 PATH');
   }
@@ -107,10 +107,12 @@ async function createPortraitFromItem(item, cropX = 0.5, progressId=null) {
   const filterParts = [];
   const extraRotation = Number(item.rotation || 0);
   if (transforms[extraRotation]) filterParts.push(transforms[extraRotation]);
+  if(cropTrack)filterParts.push('setpts=PTS-STARTPTS');
+  const cropPosition=cropTrack?"'trunc((iw-ow)*("+jfPortraitExpression(cropTrack)+")/2)*2'":'trunc((iw-ow)*'+cropX.toFixed(3)+'/2)*2';
   filterParts.push(
     'crop=trunc(min(iw\\,ih*9/16)/2+0.5)*2:' +
     'trunc(min(ih\\,iw*16/9)/2+0.5)*2:' +
-    'trunc((iw-ow)*' + cropX.toFixed(3) + '/2)*2:(ih-oh)/2'
+    cropPosition+':(ih-oh)/2'
   );
 
   const tempPath = path.join(
@@ -119,13 +121,16 @@ async function createPortraitFromItem(item, cropX = 0.5, progressId=null) {
   );
   let finalPath = '';
   let newItem = null;
+  const filterPath=cropTrack?tempPath+'.filter':null;
   try {
+    // A file avoids the Windows command-line length limit for long tracks.
+    if(filterPath)fs.writeFileSync(filterPath,filterParts.join(','),'utf8');
     // 不采用 stream copy：裁剪必须重新编码。优先 H.264；缺少 libx264 时回退 MPEG-4。
     const baseArgs = [
       '-hide_banner', '-loglevel', 'error', '-nostdin', '-y',
       '-i', source,
       '-map', '0:v:0', '-map', '0:a:0?', '-sn', '-dn',
-      '-vf', filterParts.join(','),
+      ...(filterPath?['-filter_script:v',filterPath]:['-vf',filterParts.join(',')]),
       '-pix_fmt', 'yuv420p',
       '-c:a', 'aac', '-b:a', '160k',
       '-metadata:s:v:0', 'rotate=0',
@@ -161,7 +166,7 @@ async function createPortraitFromItem(item, cropX = 0.5, progressId=null) {
     finalPath = path.join(targetDir, managedName);
     fs.renameSync(tempPath, finalPath);
     const newStat = fs.statSync(finalPath);
-    const title = (item.title || '视频') + ' · 竖屏 9:16 · 横向' + Math.round(cropX * 100) + '%';
+    const title = (item.title || '视频') + ' · 竖屏 9:16 · '+(cropTrack?'动态运镜':'横向'+Math.round(cropX*100)+'%');
     newItem = {
       key: hashKey(HASH_ENABLED ? managedName : 'root/'+managedName),
       managedName,
@@ -176,6 +181,7 @@ async function createPortraitFromItem(item, cropX = 0.5, progressId=null) {
       portraitSourceKey: item.key,
       portraitAspect: '9:16',
       portraitCropX: cropX,
+      ...(cropTrack?{portraitTrackHash:trackHash,portraitCropTrack:cropTrack}:{}),
       cover: '', coverTime: 0,
       duration: 0, durationText: '',
       width: 0, height: 0, resolution: '', codec: '',
@@ -207,6 +213,7 @@ async function createPortraitFromItem(item, cropX = 0.5, progressId=null) {
     }
     throw error;
   } finally {
+    if(filterPath)try{fs.rmSync(filterPath,{force:true});}catch{}
     if (fs.existsSync(tempPath)) {
       try { fs.unlinkSync(tempPath); } catch {}
     }

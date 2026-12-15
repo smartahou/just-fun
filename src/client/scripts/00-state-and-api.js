@@ -432,6 +432,9 @@ function choosePortraitCrop(item, previewTime) {
     let frameHandle = null;
     let frameHandleKind = '';
     let initializedGeometry = false;
+    let motionMode='fixed',motionTrack=[],motionTarget=null,motionLastTime=-1,motionRecording=false,tracking=null,selectTarget=false,targetStart=null;
+    const analysisCanvas=document.createElement('canvas');
+    const analysisCtx=analysisCanvas.getContext('2d',{willReadFrequently:true});
 
     const backdrop = document.createElement('div');
     backdrop.className = 'portraitDialogBack';
@@ -442,11 +445,12 @@ function choosePortraitCrop(item, previewTime) {
       '<div class="portraitDialog">' +
         '<div class="portraitDialogTop"><div>' +
           '<h3>选择 9:16 竖屏画面</h3>' +
-          '<p>视频可播放、暂停或拖动进度；左右移动白框选择保留范围。整段视频使用同一个取景位置，不拉伸原片。</p>' +
+          '<p>视频可播放、暂停或拖动进度；左右移动白框选择保留范围。可使用固定取景、手动运镜或目标跟踪，不拉伸原片。</p>' +
         '</div><button class="portraitClose" type="button" aria-label="关闭">×</button></div>' +
+        '<div class="portraitMotionBar" role="group" aria-label="取景模式"><button type="button" data-motion="fixed" aria-pressed="true">固定取景</button><button type="button" data-motion="manual" aria-pressed="false">手动运镜</button><button type="button" data-motion="track" aria-pressed="false">目标跟踪</button><button type="button" class="portraitPickTarget" hidden>框选目标</button><button type="button" class="portraitResetMotion" hidden>清空轨迹</button><span class="portraitMotionInfo"></span></div>' +
         '<div class="portraitStage"><div class="portraitFrame">' +
           '<canvas aria-label="动态视频裁剪预览"></canvas>' +
-          '<div class="portraitSelection"></div>' +
+          '<div class="portraitSelection"></div><div class="portraitTrackingBox" hidden></div>' +
         '</div></div>' +
         '<div class="portraitPlayerBar">' +
           '<button class="portraitPlayback" type="button" disabled>▶ 播放</button>' +
@@ -475,6 +479,7 @@ function choosePortraitCrop(item, previewTime) {
     const clock = backdrop.querySelector('.portraitClock');
     const soundButton = backdrop.querySelector('.portraitSound');
     const stage = backdrop.querySelector('.portraitStage');
+    const targetBox=backdrop.querySelector('.portraitTrackingBox'),motionInfo=backdrop.querySelector('.portraitMotionInfo'),pick=backdrop.querySelector('.portraitPickTarget'),reset=backdrop.querySelector('.portraitResetMotion');
     const video = document.createElement('video');
     video.preload = 'auto';
     video.muted = true; // 后台原视频也可能带声音，避免自动播放时突发音量。
@@ -500,7 +505,91 @@ function choosePortraitCrop(item, previewTime) {
     }
 
     function setCropX(next) {
-      cropX = Math.max(0, Math.min(1, Math.round(Number(next) * 1000) / 1000));
+      next=Math.max(0,Math.min(1,Number(next)));
+      if(motionMode==='fixed'){cropX=next;updateBox();return;}
+      // Manual input interrupts automatic matching, but keeps recorded points.
+      if(tracking){tracking=null;targetBox.hidden=true;}
+      if(!motionRecording){recordMotion(video.currentTime,cropX,true);motionLastTime=video.currentTime;}
+      motionTarget=next;motionRecording=true;
+      if(video.paused){cropX=next;recordMotion(video.currentTime,cropX,true);motionTarget=null;motionRecording=false;}
+      updateBox();
+    }
+    function recordMotion(time,x,exact=false){
+      if(!Number.isFinite(time))return;
+      const interval=Math.max(.2,(Number(video.duration)||0)/1200);
+      const t=Math.max(0,Math.round((exact?time:Math.floor(time/interval)*interval)*1000)/1000);
+      if(motionTrack.length>=1800&&!motionTrack.some(p=>Math.abs(p.t-t)<.001)){
+        motionRecording=false;tracking=null;motionTarget=null;help.textContent='轨迹点达到上限，请清空后重新录制。';return;
+      }
+      const point={t,x:Math.round(Math.min(1,Math.max(0,x))*10000)/10000};
+      const idx=motionTrack.findIndex(p=>p.t>=t);
+      if(idx<0)motionTrack.push(point);
+      else if(motionTrack[idx].t===t)motionTrack[idx]=point;
+      else motionTrack.splice(idx,0,point);
+      motionInfo.textContent=motionTrack.length+' 个轨迹点 · 未录制区间保持或平滑过渡';
+    }
+    function stopMotion(){
+      if(motionRecording)recordMotion(video.currentTime,cropX,true);
+      motionTarget=null;motionRecording=false;motionLastTime=-1;tracking=null;targetBox.hidden=true;
+    }
+    function setMode(mode){
+      video.pause();stopMotion();selectTarget=false;targetStart=null;
+      motionMode=mode;motionTrack=mode==='fixed'?[]:[{t:0,x:cropX}];
+      for(const b of backdrop.querySelectorAll('[data-motion]'))b.setAttribute('aria-pressed',String(b.dataset.motion===mode));
+      pick.hidden=mode!=='track';reset.hidden=mode==='fixed';targetBox.hidden=true;
+      motionInfo.textContent=mode==='fixed'?'': '从头播放录制，拖进度可回看或修正';
+      if(mode!=='fixed'){video.currentTime=0;help.textContent=mode==='manual'?'播放时拖白框或滑杆录制；暂停时调整当前时间点。':'先框选纹理清晰的目标，再播放录制；跟踪失败可重新框选。';}
+      updateBox();
+    }
+    for(const b of backdrop.querySelectorAll('[data-motion]'))b.onclick=()=>{if(previewReady&&b.dataset.motion!==motionMode)setMode(b.dataset.motion);};
+    reset.onclick=()=>setMode(motionMode);
+    pick.onclick=()=>{video.pause();stopMotion();selectTarget=true;targetStart=null;help.textContent='在视频画面中拖出目标矩形（建议选择脸部或衣服的清晰纹理）。';};
+    function pointInFrame(event){
+      const r=frame.getBoundingClientRect();
+      return {x:Math.max(0,Math.min(1,(event.clientX-r.left)/r.width)),y:Math.max(0,Math.min(1,(event.clientY-r.top)/r.height))};
+    }
+    function showTarget(a,b){
+      targetBox.hidden=false;
+      targetBox.style.left=Math.min(a.x,b.x)*100+'%';targetBox.style.top=Math.min(a.y,b.y)*100+'%';
+      targetBox.style.width=Math.abs(a.x-b.x)*100+'%';targetBox.style.height=Math.abs(a.y-b.y)*100+'%';
+    }
+    function analysisFrame(){
+      const w=Math.min(240,canvas.width),h=Math.max(1,Math.round(canvas.height*w/canvas.width));
+      analysisCanvas.width=w;analysisCanvas.height=h;
+      analysisCtx.drawImage(canvas,0,0,w,h);
+      const data=analysisCtx.getImageData(0,0,w,h).data,gray=new Uint8Array(w*h);
+      for(let i=0;i<gray.length;i++)gray[i]=(data[i*4]*77+data[i*4+1]*150+data[i*4+2]*29)>>8;
+      return {w,h,gray};
+    }
+    function selectPatch(a,b){
+      const {w,h,gray}=analysisFrame();
+      const x=Math.floor(Math.min(a.x,b.x)*w),y=Math.floor(Math.min(a.y,b.y)*h);
+      const pw=Math.min(w-x,Math.round(Math.abs(a.x-b.x)*w)),ph=Math.min(h-y,Math.round(Math.abs(a.y-b.y)*h));
+      if(pw<8||ph<8||pw>w*.65||ph>h*.85){targetBox.hidden=true;help.textContent='框选区域过小或过大，请重新框选目标。';return;}
+      const patch=jfPortraitPatch(gray,w,h,x,y,pw,ph);
+      if(patch.variance<45){targetBox.hidden=true;help.textContent='目标纹理不足，请重新框选。';return;}
+      tracking={patch,w,h,last:video.currentTime};
+      recordMotion(video.currentTime,cropX,true);motionLastTime=video.currentTime;motionRecording=true;
+      help.textContent='已选中目标，点击播放开始跟踪；暂停、跳进度或拖白框可接管。';
+    }
+    function updateMotion(){
+      if(motionMode==='fixed'||video.seeking)return;
+      const t=video.currentTime;
+      if(tracking&&!video.paused&&t-tracking.last>=.16){
+        const {gray,w,h}=analysisFrame();
+        const patch=jfPortraitTrackPatch(gray,w,h,tracking.patch);
+        if(!patch){stopMotion();help.textContent='目标丢失，已保持位置；暂停后重新框选，或手动修正。';video.pause();return;}
+        tracking.patch=patch;tracking.last=t;
+        showTarget({x:patch.x/w,y:patch.y/h},{x:(patch.x+patch.pw)/w,y:(patch.y+patch.ph)/h});
+        const ratio=cropWidth/imageWidth;
+        motionTarget=ratio<1?Math.max(0,Math.min(1,((patch.x+patch.pw/2)/w-ratio/2)/(1-ratio))):.5;
+      }
+      if(motionRecording&&!video.paused){
+        const dt=motionLastTime<0?0:Math.max(0,Math.min(.25,t-motionLastTime));motionLastTime=t;
+        if(motionTarget!==null)cropX=jfPortraitApproach(cropX,motionTarget,dt,tracking?.patch?.pw? .035:.002);
+        recordMotion(t,cropX);
+        if(!tracking&&!dragging&&motionTarget!==null&&Math.abs(cropX-motionTarget)<.004){recordMotion(t,cropX,true);motionRecording=false;motionTarget=null;}
+      }else if(!motionRecording)cropX=jfPortraitXAt(motionTrack,t);
       updateBox();
     }
 
@@ -541,12 +630,18 @@ function choosePortraitCrop(item, previewTime) {
     backdrop.querySelector('.portraitClose').addEventListener('click', () => finish(null));
     backdrop.querySelector('.portraitCancel').addEventListener('click', () => finish(null));
     backdrop.addEventListener('click', e => { if (e.target === backdrop) finish(null); });
-    submit.addEventListener('click', () => { if (previewReady) finish(cropX); });
+    submit.addEventListener('click', () => {
+      if(!previewReady)return;
+      if(motionMode==='fixed'){finish(cropX);return;}
+      stopMotion();
+      finish({cropX:motionTrack[0]?.x??cropX,cropTrack:jfPortraitNormalizeTrack(motionTrack)});
+    });
     slider.addEventListener('input', () => setCropX(Number(slider.value) / 100));
 
     // 拖动白框，预览帧仍持续更新，无需暂停视频。
     frame.addEventListener('pointerdown', event => {
       if (!previewReady || cropWidth >= imageWidth - 0.001) return;
+      if(selectTarget){targetStart=pointInFrame(event);frame.setPointerCapture(event.pointerId);showTarget(targetStart,targetStart);event.preventDefault();return;}
       if (event.button !== 0 && event.pointerType === 'mouse') return;
       const rect = frame.getBoundingClientRect();
       const shownWidth = rect.width * cropWidth / imageWidth;
@@ -562,6 +657,7 @@ function choosePortraitCrop(item, previewTime) {
       if (maxLeft > 0) setCropX((pointerX - grabDelta) / maxLeft);
     });
     frame.addEventListener('pointermove', event => {
+      if(selectTarget&&targetStart){showTarget(targetStart,pointInFrame(event));return;}
       if (!dragging) return;
       const rect = frame.getBoundingClientRect();
       const shownWidth = rect.width * cropWidth / imageWidth;
@@ -569,7 +665,7 @@ function choosePortraitCrop(item, previewTime) {
       if (maxLeft > 0) setCropX((event.clientX - rect.left - grabDelta) / maxLeft);
     });
     function stopDrag() { dragging = false; frame.style.cursor = ''; }
-    frame.addEventListener('pointerup', stopDrag);
+    frame.addEventListener('pointerup',event=>{if(selectTarget&&targetStart){const a=targetStart,b=pointInFrame(event);targetStart=null;selectTarget=false;selectPatch(a,b);}stopDrag();});
     frame.addEventListener('pointercancel', stopDrag);
     frame.addEventListener('lostpointercapture', stopDrag);
 
@@ -604,6 +700,7 @@ function choosePortraitCrop(item, previewTime) {
     timeline.addEventListener('input', () => {
       const duration = Number.isFinite(video.duration) ? video.duration : 0;
       if (duration <= 0) return;
+      stopMotion();
       video.currentTime = Math.min(duration, Math.max(0, Number(timeline.value)));
       updateProgress();
     });
@@ -659,6 +756,7 @@ function choosePortraitCrop(item, previewTime) {
         turned ? canvas.height : canvas.width,
         turned ? canvas.width : canvas.height);
       ctx.restore();
+      updateMotion();
     }
 
     function scheduleFrames() {
@@ -681,9 +779,10 @@ function choosePortraitCrop(item, previewTime) {
     }
 
     video.addEventListener('play', () => { updatePlayButton(); scheduleFrames(); });
-    video.addEventListener('pause', () => { stopFrames(); updatePlayButton(); drawVideoFrame(); });
-    video.addEventListener('ended', () => { stopFrames(); updatePlayButton(); updateProgress(); });
+    video.addEventListener('pause', () => { if(motionRecording&&!tracking){recordMotion(video.currentTime,cropX,true);motionRecording=false;motionTarget=null;}stopFrames(); updatePlayButton(); drawVideoFrame(); });
+    video.addEventListener('ended', () => { stopMotion();stopFrames(); updatePlayButton(); updateProgress(); });
     video.addEventListener('timeupdate', updateProgress);
+    video.addEventListener('seeking',()=>{if(motionMode!=='fixed')stopMotion();});
     video.addEventListener('seeked', () => { drawVideoFrame(); updateProgress(); scheduleFrames(); });
     video.addEventListener('error', () => {
       if (finished) return;
@@ -804,7 +903,7 @@ async function makePortraitVideo(key, button, sourceVideo) {
     try {response = await fetch('/api/create-portrait', {
       method: 'POST',
       headers: {'Content-Type':'application/json'},
-      body: JSON.stringify({key, cropX,jobId:task.id})
+      body: JSON.stringify({key,...(typeof cropX==='object'?cropX:{cropX}),jobId:task.id})
     });
     } finally {task.done(Boolean(response && response.ok));}
     const result = await response.json();
@@ -813,7 +912,7 @@ async function makePortraitVideo(key, button, sourceVideo) {
     }
     await load();
     alert(result.reused
-      ? '这个水平取景位置已生成过竖屏视频，可在列表中找到。'
+      ? '这套取景设置已生成过竖屏视频，可在列表中找到。'
       : '9:16 竖屏视频已生成并加入媒体库，原视频保留。\n关闭播放界面即可找到新视频。');
   } catch (error) {
     alert('竖屏生成失败：' + (error.message || error));

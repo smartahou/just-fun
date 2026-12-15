@@ -24,6 +24,7 @@
     "src/server/48-pdfjs-assets.js",
     "src/server/50-processing-core.js",
     "src/media/10-frames.js",
+    "src/shared/portrait-motion.js",
     "src/media/20-audio-and-transcoding.js",
     "src/media/30-ai-preparation.js",
     "src/media/40-ai-learning.js",
@@ -45,7 +46,8 @@
     "src/client/styles/41-reading.css",
     "src/client/styles/42-paper-aging.css",
     "src/client/styles/43-library-preference.css",
-    "src/client/styles/44-pip.css"
+    "src/client/styles/44-pip.css",
+    "src/client/styles/45-portrait-motion.css"
   ],
   "scripts": [
     "src/client/scripts/00-state-and-api.js",
@@ -79,7 +81,8 @@
     "src/client/scripts/99a-pdfjs.js",
     "src/client/scripts/99d-epub-selection.js",
     "src/shared/pip-queue.js",
-    "src/client/scripts/99f-picture-in-picture.js"
+    "src/client/scripts/99f-picture-in-picture.js",
+    "src/shared/portrait-motion.js"
   ],
   "assets": [
     "assets/favicon.ico"
