@@ -517,13 +517,14 @@ function choosePortraitCrop(item, previewTime) {
       const label=Math.round(cropX*100)+'%';if(value.textContent!==label)value.textContent=label;
     }
     function motionLabel(label){if(label!==lastMotionLabel){motionInfo.textContent=label;lastMotionLabel=label;}}
-    function playbackTrack(){return smoothTrack||(smoothTrack=jfPortraitSmoothManual(motionTrack));}
+    function playbackTrack(){return smoothTrack||(smoothTrack=autoInterpolation==='cinematic'?motionTrack.map(({t,x,v})=>({t,x,v:v||0})):jfPortraitSmoothManual(motionTrack));}
 
     function setCropX(next) {
       next=Math.max(0,Math.min(1,Number(next)));
       if(!Number.isFinite(next))return;
       if(motionMode==='fixed'){cropX=next;paintCrop();return;}
       if(tracking){stopMotion();targetBox.hidden=true;}
+      if(autoInterpolation==='cinematic'){autoInterpolation='monotone';motionTrack=motionTrack.map(({t,x,anchor})=>({t,x,anchor}));smoothTrack=null;}
       const t=video.currentTime;
       if(!manualLive){recordMotion(t,cropX,true,true);lastManualTime=t;lastSample=-Infinity;}
       // Raw mouse coordinates are the live preview. No velocity cap or lag.
@@ -600,7 +601,7 @@ function choosePortraitCrop(item, previewTime) {
       // completed trajectory for review/manual edits.
       const scan=visionScan;
       visionScan=null;
-      if(scan){scan.controller.abort();if(scan.decoder)jfDisposeVideoSource(scan.decoder);}
+      if(scan){if(!scan.complete&&!finished&&scan.samples.length)rebuildVisionTrack(scan);scan.controller.abort();if(scan.decoder)jfDisposeVideoSource(scan.decoder);}
       if(visionPending){const p=visionPending;visionPending=null;clearTimeout(p.timer);p.reject(Error('已取消'));}
       if(previewReady)submit.disabled=false;
     }
@@ -680,27 +681,24 @@ function choosePortraitCrop(item, previewTime) {
       });
     }
     function rebuildVisionTrack(scan){
-      const planned=jfVisionPlanCinematic(scan.samples,cropWidth/imageWidth);
+      const planned=jfVisionPlanJerk(scan.samples,cropWidth/imageWidth,Math.max(3,1795-scan.prefix.length));
       if(!planned.length)return;
-      if(scan.scanned>planned.at(-1).t+.001)planned.push({t:Math.round(scan.scanned*1000)/1000,x:planned.at(-1).x,anchor:true});
-      motionTrack=scan.prefix.concat(planned);
-      smoothTrack=motionTrack.map(({t,x})=>({t,x}));
+      if(scan.scanned>planned.at(-1).t+.001)planned.push({t:Math.round(scan.scanned*1000)/1000,x:planned.at(-1).x,v:0,anchor:true});
+      motionTrack=scan.prefix.map(p=>({...p,v:p.v||0})).concat(planned);
+      smoothTrack=motionTrack.map(({t,x,v})=>({t,x,v:v||0}));
     }
     function syncVisionPlayback(){
       const scan=visionScan;if(!scan||finished||video.seeking)return;
-      const buffer=jfVisionCinematicBuffer(video.currentTime,scan.scanned,scan.duration,Math.max(scan.step,scan.recentGap||0),scan.complete,!video.paused);
-      if(scan.intent&&!buffer.canPlay){
+      if(!scan.complete){
         if(!video.paused)video.pause();
-        scan.buffering=true;
-      }else if(scan.intent&&buffer.canPlay&&video.paused&&!video.ended&&!scan.playPending){
-        scan.buffering=false;scan.playPending=true;
-        video.play().catch(()=>{scan.intent=false;help.textContent='点击播放查看已分析画面。';}).finally(()=>{scan.playPending=false;});
+        motionLabel('正在分析 '+Math.min(99,Math.round((scan.scanned-scan.start)/Math.max(.01,scan.duration-scan.start)*100))+'%');
+        updatePlayButton();return;
       }
-      const pct=Math.min(100,Math.round(scan.scanned/Math.max(.01,scan.duration)*100));
-      updatePlayButton();
-      if(scan.complete)motionLabel('分析完成 · 可回看');
-      else if(scan.buffering)motionLabel('正在提前分析 '+pct+'%');
-      else motionLabel('已分析 '+pct+'% · 提前 '+Math.max(0,scan.scanned-video.currentTime).toFixed(1)+' 秒');
+      if(scan.intent&&video.paused&&!video.ended&&!scan.playPending){
+        scan.playPending=true;
+        video.play().catch(()=>{scan.intent=false;help.textContent='点击播放查看运镜效果。';}).finally(()=>{scan.playPending=false;});
+      }
+      updatePlayButton();motionLabel('分析完成 · 可回看');
     }
     function acceptVision(scan,m){
       const predicted=jfVisionPredictBox(scan.box,scan.prior,m.t);
@@ -713,7 +711,6 @@ function choosePortraitCrop(item, previewTime) {
         scan.prior=scan.box;scan.box={...choice,t:m.t};scan.lastSeen=m.t;
         scan.samples.push({t:m.t,x:choice.x+choice.w/2,box:choice});
       }
-      rebuildVisionTrack(scan);
       syncVisionPlayback();return true;
     }
     async function scanVision(scan){
@@ -734,7 +731,7 @@ function choosePortraitCrop(item, previewTime) {
           if(visionScan!==scan)return;
           if(!acceptVision(scan,result)){
             // Stop at the last reliable section, not at a guessed identity.
-            scan.scanned=scan.lastSeen;rebuildVisionTrack(scan);
+            scan.scanned=scan.lastSeen;
             cancelVisionScan();video.pause();autoIncomplete=true;
             tracking=null;targetBox.hidden=true;
             help.textContent='后续 '+formatTime(scan.lastSeen)+' 附近目标丢失。跳到该位置重新选人，或手动修正。';
@@ -750,6 +747,7 @@ function choosePortraitCrop(item, previewTime) {
         if(visionScan!==scan)return;
         scan.scanned=scan.duration;scan.complete=true;autoIncomplete=false;
         rebuildVisionTrack(scan);submit.disabled=false;
+        cropX=jfPortraitXAt(playbackTrack(),video.currentTime,autoInterpolation);paintCrop();
         help.textContent='已提前分析剩余视频，可拖动进度回看或直接生成。';
         syncVisionPlayback();
       }catch(e){if(visionScan===scan&&!signal.aborted)visionFailure(e.message);}
@@ -772,8 +770,8 @@ function choosePortraitCrop(item, previewTime) {
         const budget=Math.max(30,Math.min(1750,1790-prefix.length));
         if(prefix.length>1750)throw Error('已有轨迹点太多，请重新录制');
         const scan={seed,box:null,prior:null,samples:[],prefix,start,duration,end:Math.max(start,duration-.06),budget,baseStep:Math.max(.065,(duration-start)/budget),step:Math.max(.10,(duration-start)/Math.max(1,budget-1)),scanned:start,lastSeen:start,count:0,intent:true,buffering:true,complete:false,controller:new AbortController(),decoder:null};
-        visionScan=scan;tracking=scan;autoInterpolation='monotone';autoIncomplete=true;motionRecording=false;
-        help.textContent='正在分析人物移动节奏，准备好后自动播放；可暂停或重新选人。';
+        visionScan=scan;tracking=scan;autoInterpolation='cinematic';smoothTrack=null;autoIncomplete=true;motionRecording=false;
+        help.textContent='正在分析整段后续视频，完成后自动播放平滑运镜；可重新选人或取消。';
         motionLabel('正在提前分析');
         scanVision(scan);
       }catch(e){if(!finished&&epoch===visionEpoch&&motionMode==='track')visionFailure(e.message);}
@@ -782,6 +780,7 @@ function choosePortraitCrop(item, previewTime) {
       if(motionMode==='fixed'||video.seeking)return;
       const t=video.currentTime;
       if(visionScan){
+        if(!visionScan.complete){syncVisionPlayback();return;}
         cropX=jfPortraitXAt(playbackTrack(),t,autoInterpolation);
         // Show detections from the displayed timestamp, not the future decoder.
         const samples=visionScan.samples;
@@ -840,7 +839,7 @@ function choosePortraitCrop(item, previewTime) {
       if(visionScan&&!visionScan.complete)return;
       if(autoIncomplete&&motionMode==='track'&&!confirm('后续仍有未分析区间，将保持最后取景位置。仍然生成？'))return;
       stopMotion();
-      const track=jfPortraitNormalizeTrack(playbackTrack());
+      const track=jfPortraitNormalizeTrack(playbackTrack(),autoInterpolation);
       finish({cropX:track[0]?.x??cropX,cropTrack:track,cropInterpolation:autoInterpolation});
     });
     slider.addEventListener('input', () => setCropX(Number(slider.value) / 100));
@@ -888,13 +887,14 @@ function choosePortraitCrop(item, previewTime) {
     }
 
     function updatePlayButton() {
-      playButton.textContent = video.paused ? (video.ended ? '↻ 重播' : visionScan?.intent&&!visionScan.complete?'Ⅱ 暂停预览':'▶ 播放') : 'Ⅱ 暂停';
+      playButton.textContent = video.paused ? (video.ended ? '↻ 重播' : visionScan?.intent&&!visionScan.complete?'取消自动播放':'▶ 播放') : 'Ⅱ 暂停';
     }
 
     function togglePlayback() {
       if (!previewReady) return;
       if(visionScan){
         const scan=visionScan;
+        if(!scan.complete){scan.intent=!scan.intent;updatePlayButton();return;}
         if(scan.intent&&!video.ended){scan.intent=false;video.pause();updatePlayButton();}
         else{if(video.ended)video.currentTime=0;scan.intent=true;syncVisionPlayback();}
         return;

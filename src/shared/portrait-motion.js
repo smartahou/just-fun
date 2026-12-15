@@ -1,15 +1,19 @@
-function jfPortraitNormalizeTrack(points){
+function jfPortraitNormalizeTrack(points,mode='smooth'){
   if(!Array.isArray(points)||points.length<1||points.length>1800)throw Error('动态取景轨迹无效');
   let prev=-1;
   return points.map(p=>{
     if(!p||typeof p.t!=='number'||typeof p.x!=='number'||!Number.isFinite(p.t)||!Number.isFinite(p.x)||p.t<0||p.t>172800||p.x<0||p.x>1)throw Error('动态取景坐标无效');
-    const t=Math.round(p.t*1000)/1000,x=Math.round(p.x*10000)/10000;
-    if(t<=prev)throw Error('取景时间必须严格递增');prev=t;return {t,x};
+    const precision=mode==='cinematic'?1e8:10000;
+    const t=Math.round(p.t*1000)/1000,x=Math.round(p.x*precision)/precision;
+    if(t<=prev)throw Error('取景时间必须严格递增');prev=t;
+    if(mode==='cinematic'){const v=p.v===undefined?0:p.v;if(typeof v!=='number'||!Number.isFinite(v)||Math.abs(v)>20)throw Error('取景速度无效');return {t,x,v:Math.round(v*1e8)/1e8};}
+    return {t,x};
   });
 }
 
 function jfPortraitCoefficients(points,i,mode='smooth'){
   const a=points[i],b=points[i+1],d=b.x-a.x,h=b.t-a.t;
+  if(mode==='cinematic'){const m0=(a.v||0)*h,m1=(b.v||0)*h;return [a.x,m0,3*d-2*m0-m1,-2*d+m0+m1];}
   if(mode!=='monotone')return [a.x,0,3*d,-2*d];
   const slope=j=>(points[j+1].x-points[j].x)/(points[j+1].t-points[j].t);
   const tangent=j=>{

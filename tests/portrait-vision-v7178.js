@@ -35,3 +35,15 @@ assert.equal(vm.runInContext("(()=>{const p=Array.from({length:40},(_,i)=>({t:i*
 assert.equal(vm.runInContext("(()=>{const p=Array.from({length:20},(_,i)=>({t:i*.12,x:.7,box:{x:.61,y:.2,w:.18,h:.2,kind:'face'}}));const q=jfVisionPlanCinematic(p,.22);return q.every(p=>{const left=p.x*.78;return left<=.61&&left+.22>=.79;});})()",c),true,'cinematic 11');
 assert.equal(vm.runInContext("(()=>{const p=[{t:0,x:.25},{t:.13,x:.3},{t:.41,x:.42},{t:1.8,x:.68}];const q=jfVisionPlanCinematic(p,.32);return q.every((p,i)=>Number.isFinite(p.x)&&p.t===[0,.13,.41,1.8][i]);})()",c),true,'cinematic 12');
 console.log('PASS 12 cinematic rhythm cases');
+
+assert.equal(vm.runInContext("(()=>jfVisionJerkSolve(Array(20).fill(.4),Array(20).fill(1),.1).every(v=>Math.abs(v-.4)<1e-8))()",c),true,'jerk 1');
+assert.equal(vm.runInContext("(()=>{const q=jfVisionPlanJerk(Array.from({length:100},(_,i)=>({t:i*.1,x:.5+(i%2?.012:-.012)})),.32);return Math.max(...q.map(p=>p.x))-Math.min(...q.map(p=>p.x))<.01})()",c),true,'jerk 2');
+assert.equal(vm.runInContext("(()=>{const q=jfVisionPlanJerk(Array.from({length:101},(_,i)=>({t:i*.1,x:.3+.35*(1+Math.tanh((i-50)/12))/2})),.32);return q.at(-1).x-q[0].x>.42&&q.every(p=>p.x>=0&&p.x<=1)&&Math.abs(q[0].v)<1e-8&&Math.abs(q.at(-1).v)<1e-8})()",c),true,'jerk 3');
+assert.equal(vm.runInContext("(()=>{const q=jfVisionPlanJerk(Array.from({length:101},(_,i)=>({t:i*.1,x:.5+.17*Math.sin(i*.13)+.008*(i%2?1:-1)})),.32);return jfVisionJerkMetrics(q).jump<.0001&&q.every(p=>Number.isFinite(p.v))})()",c),true,'jerk 4');
+assert.equal(vm.runInContext("(()=>{const p=Array.from({length:101},(_,i)=>({t:i*.1,x:.5+.14*Math.sin(i*.08)+.009*(i%2?1:-1)}));return jfVisionJerkMetrics(jfVisionPlanJerk(p,.32)).jerkEnergy<jfVisionJerkMetrics(p.map(p=>({t:p.t,x:(p.x-.16)/.68,v:0}))).jerkEnergy*.1})()",c),true,'jerk 5');
+assert.equal(vm.runInContext("(()=>jfVisionPlanJerk(Array.from({length:80},(_,i)=>({t:i*.1,x:i===35?.8:.5})),.32).every(p=>Math.abs(p.x-.5)<.02))()",c),true,'jerk 6');
+assert.equal(vm.runInContext("(()=>{const q=jfVisionPlanJerk(Array.from({length:301},(_,i)=>({t:i*2,x:.5+.25*Math.sin(i*.035)})),.32,120);return q.length<=120&&q[0].t===0&&q.at(-1).t===600})()",c),true,'jerk 7');
+assert.equal(vm.runInContext("(()=>{const q=jfVisionPlanJerk(Array.from({length:101},(_,i)=>({t:i*.1,x:.1+.75*i/100})),.32);return q.every(p=>p.x>=0&&p.x<=1)&&q.at(-1).x>.9&&q[0].x<.1})()",c),true,'jerk 8');
+assert.equal(vm.runInContext("(()=>{const q=jfVisionPlanJerk([{t:1.213,x:.4},{t:1.4,x:.6}],.32);return q.length===1&&q[0].t===1.213&&q[0].v===0})()",c),true,'jerk 9');
+assert.equal(vm.runInContext("(()=>{const p=jfVisionPlanJerk(Array.from({length:60},(_,i)=>({t:i*.1,x:.4+.12*Math.sin(i*.1)})),.32);const q=jfPortraitNormalizeTrack(p,'cinematic');return q.every(p=>Number.isFinite(p.v)&&Math.abs(jfPortraitXAt(q,p.t,'cinematic')-p.x)<1e-7)&&jfPortraitExpression(q,'cinematic').includes('clip(')})()",c),true,'cinematic export curve');
+console.log('PASS 10 jerk / export cases');

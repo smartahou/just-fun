@@ -987,9 +987,9 @@ function startServer() {
             // 取 0.1% 精度；旧版居中裁剪数据默认视为 50%。
             const cropX = Math.round(rawCropX * 1000) / 1000;
             let cropTrack=null,trackHash='';
-            const interpolation=body.cropInterpolation==='monotone'?'monotone':'smooth';
+            const interpolation=['monotone','cinematic'].includes(body.cropInterpolation)?body.cropInterpolation:'smooth';
             if(body.cropTrack!==undefined){
-              try{cropTrack=jfPortraitNormalizeTrack(body.cropTrack);
+              try{cropTrack=jfPortraitNormalizeTrack(body.cropTrack,interpolation);
                 if(Number(item.duration)>0&&cropTrack.at(-1).t>Number(item.duration)+1)throw Error('轨迹超出视频时长');
                 trackHash=crypto.createHash('sha256').update(JSON.stringify(interpolation==='smooth'?cropTrack:{interpolation,cropTrack})).digest('hex');
               }catch(error){sendJson(res,{ok:false,error:error.message},400);return;}

@@ -108,11 +108,11 @@ async function createPortraitFromItem(item, cropX = 0.5, progressId=null,cropTra
   const extraRotation = Number(item.rotation || 0);
   if (transforms[extraRotation]) filterParts.push(transforms[extraRotation]);
   if(cropTrack)filterParts.push('setpts=PTS-STARTPTS');
-  const cropPosition=cropTrack?"'trunc((iw-ow)*("+jfPortraitExpression(cropTrack,interpolation)+")/2)*2'":'trunc((iw-ow)*'+cropX.toFixed(3)+'/2)*2';
+  const cropPosition=cropTrack?(interpolation==='cinematic'?"'round((iw-ow)*("+jfPortraitExpression(cropTrack,interpolation)+"))'":"'trunc((iw-ow)*("+jfPortraitExpression(cropTrack,interpolation)+")/2)*2'"):'trunc((iw-ow)*'+cropX.toFixed(3)+'/2)*2';
   filterParts.push(
     'crop=trunc(min(iw\\,ih*9/16)/2+0.5)*2:' +
     'trunc(min(ih\\,iw*16/9)/2+0.5)*2:' +
-    cropPosition+':(ih-oh)/2'
+    cropPosition+':(ih-oh)/2'+(cropTrack&&interpolation==='cinematic'?':exact=1':'')
   );
 
   const tempPath = path.join(

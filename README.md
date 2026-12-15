@@ -4,7 +4,9 @@
 >
 > Immersion first, tools second. A local-first media, reading and note-taking workspace.
 
-**当前版本：v7.180 / Current version: v7.180** · 持续迭代 / Actively evolving
+**当前版本：v7.181 / Current version: v7.181** · 持续迭代 / Actively evolving
+
+**v7.181 · 连贯电影式运镜候选**：先完整分析再预览；构图容许区间、全段加速度/jerk 惩罚优化、C2 三次 B 样条、单像素裁剪，避免逐点追赶和缓冲停顿。
 
 **v7.180 · 运动节奏自适应运镜候选**：局部加权二次拟合估计速度/加速度、动态采样和提前量、静止保持、异常点抑制及人脸取景约束；前视缓冲留足未来窗口，沿用一致的预览/导出轨迹。
 

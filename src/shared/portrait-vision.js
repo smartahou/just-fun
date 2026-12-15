@@ -171,3 +171,42 @@ function jfVisionCinematicBuffer(time,scanned,duration,step,complete,playing){
   const threshold=Math.max(1.05,step*2.8);
   return {safe,canPlay:complete||safe-time>=(playing?.10:threshold)};
 }
+
+function jfVisionJerkSolve(target,weights,h){
+ const n=target.length,A=Array.from({length:n},()=>new Float64Array(4)),rhs=new Float64Array(n);
+ for(let i=0;i<n;i++){A[i][0]=weights[i];rhs[i]=weights[i]*target[i];}
+ for(const [p,w] of [[[1,-2,1],(.16/h)**4],[[-1,3,-3,1],(.28/h)**6]])for(let i=0;i+p.length<=n;i++)for(let j=0;j<p.length;j++)for(let k=0;k<=j;k++)A[i+j][j-k]+=w*p[j]*p[k];
+ const L=Array.from({length:n},()=>new Float64Array(4));
+ for(let i=0;i<n;i++)for(let j=Math.max(0,i-3);j<=i;j++){let s=A[i][i-j];for(let k=Math.max(0,i-3,j-3);k<j;k++)s-=L[i][i-k]*L[j][j-k];L[i][i-j]=i===j?Math.sqrt(Math.max(1e-12,s)):s/L[j][0];}
+ const y=new Float64Array(n),x=new Float64Array(n);
+ for(let i=0;i<n;i++){let s=rhs[i];for(let j=Math.max(0,i-3);j<i;j++)s-=L[i][i-j]*y[j];y[i]=s/L[i][0];}
+ for(let i=n-1;i>=0;i--){let s=y[i];for(let j=i+1;j<Math.min(n,i+4);j++)s-=L[j][j-i]*x[j];x[i]=s/L[i][0];}return Array.from(x);
+}
+
+function jfVisionPlanJerk(samples,ratio,maxPoints=1700){
+ if(!samples.length)return [];
+ const clamp=(x,a=0,b=1)=>Math.max(a,Math.min(b,x)),travel=1-ratio;
+ const start=Math.round(samples[0].t*1000),end=Math.round(samples.at(-1).t*1000);
+ const step=Math.max(100,Math.ceil((end-start)/Math.max(1,maxPoints-2))),n=Math.floor((end-start)/step)+1,h=step/1000;
+ const round=x=>Math.round(x*1e8)/1e8,pos=x=>travel>.001?clamp((x-ratio/2)/travel):.5;
+ if(n<4||travel<.001)return [{t:start/1000,x:round(pos(samples[0].x)),v:0,anchor:true}];
+ const clean=samples.map((p,i)=>{const a=samples[i-1],b=samples[i+1];if(a&&b&&b.t-a.t<.7&&Math.abs(a.x-b.x)<.025){const x=a.x+(b.x-a.x)*(p.t-a.t)/(b.t-a.t);if(Math.abs(x-p.x)>.055)return {...p,x,box:null};}return p;});
+ let j=0;const grid=Array.from({length:n},(_,i)=>{const t=(start+i*step)/1000;while(j+1<clean.length&&clean[j+1].t<t)j++;const a=clean[j],b=clean[j+1],u=b?clamp((t-a.t)/(b.t-a.t)):0,x=b?a.x+(b.x-a.x)*u:a.x,box=u<.5?a.box:b?.box;const head=box&&box.w<ratio?box.w:Math.min(ratio*.5,.13),tol=clamp((ratio-head)*.32,ratio*.045,ratio*.18);return {t,center:pos(x),lo:pos(x-tol),hi:pos(x+tol)};});
+ const desired=new Array(n);let from=0,lo=grid[0].lo,hi=grid[0].hi;
+ for(let i=1;i<=n;i++){const l=i<n?Math.max(lo,grid[i].lo):Infinity,r=i<n?Math.min(hi,grid[i].hi):-Infinity;if(l<=r){lo=l;hi=r;continue;}const aim=clamp(grid[from].center,lo,hi);for(let k=from;k<i;k++)desired[k]=aim;if(i<n){from=i;lo=grid[i].lo;hi=grid[i].hi;}}
+ const k=Math.max(1,Math.round(.35/h));
+ for(let i=0;i<n;i++){const a=grid[Math.max(0,i-k)],b=grid[Math.min(n-1,i+k)],speed=Math.abs(b.center-a.center)/Math.max(h,b.t-a.t),mix=clamp((speed-.04)/.20)*.6;desired[i]=desired[i]*(1-mix)+grid[i].center*mix;}
+ // Only re-center endpoints for a significant net pan; avoid endpoint
+ // oscillation on a stationary subject. Average a short endpoint window.
+ const edge=Math.max(1,Math.round(.25/h)),avg=(a,b)=>grid.slice(a,b).reduce((s,g)=>s+g.center,0)/(b-a);
+ const first=avg(0,Math.min(n,edge)),last=avg(Math.max(0,n-edge),n),pan=Math.abs(last-first)>.13;
+ let target=desired.slice(),weights=target.map(()=>1);
+ function pinEnds(){if(pan)for(let i=0;i<edge&&i<n;i++){target[i]=first;weights[i]=12;target[n-1-i]=last;weights[n-1-i]=12;}}
+ pinEnds();let control=jfVisionJerkSolve(target,weights,h);
+ for(let pass=0;pass<3;pass++){for(let i=0;i<n;i++){const value=(control[Math.max(0,i-1)]+4*control[i]+control[Math.min(n-1,i+1)])/6,g=grid[i],error=clamp(value,g.lo,g.hi)-value;if(Math.abs(error)>.003){weights[i]=7;target[i]=clamp(control[i]+error);}else{weights[i]=1;target[i]=desired[i];}}pinEnds();control=jfVisionJerkSolve(target,weights,h);}
+ control=control.map(x=>clamp(x));control[1]=control[0];control[n-2]=control[n-1];
+ const out=control.map((x,i)=>{const a=control[Math.max(0,i-1)],b=control[Math.min(n-1,i+1)];return {t:grid[i].t,x:round((a+4*x+b)/6),v:round((b-a)/(2*h)),anchor:true};});
+ if(end/1000>out.at(-1).t)out.push({t:end/1000,x:out.at(-1).x,v:0,anchor:true});return out;
+}
+
+function jfVisionJerkMetrics(points){let jump=0,jerkEnergy=0,previous=0;for(let i=0;i+1<points.length;i++){const a=points[i],b=points[i+1],h=b.t-a.t,d=b.x-a.x,m0=a.v*h,m1=b.v*h,c2=3*d-2*m0-m1,c3=-2*d+m0+m1,start=2*c2/h**2,end=(2*c2+6*c3)/h**2;if(i)jump=Math.max(jump,Math.abs(start-previous));previous=end;jerkEnergy+=(6*c3/h**3)**2*h;}return {jump,jerkEnergy};}
