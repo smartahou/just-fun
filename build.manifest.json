@@ -31,6 +31,7 @@
     "src/media/50-ai-transcription.js",
     "src/shared/library-preference.js",
     "src/server/59-library-preference.js",
+    "src/server/49-portrait-vision.js",
     "src/server/60-http-router.js",
     "src/server/70-watch-and-lifecycle.js"
   ],
@@ -82,7 +83,8 @@
     "src/client/scripts/99d-epub-selection.js",
     "src/shared/pip-queue.js",
     "src/client/scripts/99f-picture-in-picture.js",
-    "src/shared/portrait-motion.js"
+    "src/shared/portrait-motion.js",
+    "src/shared/portrait-vision.js"
   ],
   "assets": [
     "assets/favicon.ico"

@@ -4,7 +4,9 @@
 >
 > Immersion first, tools second. A local-first media, reading and note-taking workspace.
 
-**当前版本：v7.177 / Current version: v7.177** · 持续迭代 / Actively evolving
+**当前版本：v7.178 / Current version: v7.178** · 持续迭代 / Actively evolving
+
+**v7.178 · MediaPipe 自动取景候选**：人脸检测 + 人体姿态后备、Worker 单帧背压、位置关联及遮挡保持；首次下载固定版本模型到本地，之后离线，视频不上传。手动取景不变。
 
 **v7.177 · 轻量手动跟随候选**：播放时鼠标在画面内直接移动取景框，移出即停止录制，暂停可拖动修正；实时无速度限制，回放/导出轻度平滑；自动跟踪直接框选后开始播放，简化界面，减少每帧重排。
 

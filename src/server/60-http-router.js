@@ -107,6 +107,16 @@ function startServer() {
             return;
           }
 
+          if(url.pathname==='/api/jf-vision/prepare'&&req.method==='POST'){
+            try{sendJson(res,await jfVisionPrepare());}
+            catch(error){sendJson(res,{ok:false,error:'本地视觉模型准备失败：'+error.message},503);}
+            return;
+          }
+          if(url.pathname.startsWith('/api/jf-vision/')){
+            try{jfReadingCheckOrigin(req);await jfVisionServe(req,res,url.pathname.slice('/api/jf-vision/'.length));}
+            catch(error){if(!res.headersSent)sendJson(res,{ok:false,error:error.message},error.status||404);else res.destroy();}
+            return;
+          }
           if(url.pathname.startsWith('/api/jf-pdf/')){
             try{jfReadingCheckOrigin(req);jfPdfJsServeAsset(req,res,url.pathname.slice('/api/jf-pdf/'.length));}
             catch(error){sendJson(res,{ok:false,error:error.message},error.status||403);}

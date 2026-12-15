@@ -434,8 +434,7 @@ function choosePortraitCrop(item, previewTime) {
     let initializedGeometry = false;
     let motionMode='fixed',motionTrack=[],motionTarget=null,motionLastTime=-1,motionRecording=false,tracking=null,selectTarget=false,targetStart=null;
     let smoothTrack=null,lastSample=-Infinity,manualLive=false,dragRect=null,travelPixels=0,cropRatio=1,lastPaintX=NaN,lastMotionLabel='',lastManualTime=-1;
-    const analysisCanvas=document.createElement('canvas');
-    const analysisCtx=analysisCanvas.getContext('2d',{willReadFrequently:true});
+    let visionWorker=null,visionReady=false,visionInit=null,visionBusy=false,visionEpoch=0,visionRequest=0,visionTimer=0,visionLastSample=-Infinity;
 
     const backdrop = document.createElement('div');
     backdrop.className = 'portraitDialogBack';
@@ -523,7 +522,7 @@ function choosePortraitCrop(item, previewTime) {
       next=Math.max(0,Math.min(1,Number(next)));
       if(!Number.isFinite(next))return;
       if(motionMode==='fixed'){cropX=next;paintCrop();return;}
-      if(tracking){tracking=null;targetBox.hidden=true;}
+      if(tracking){stopMotion();targetBox.hidden=true;}
       const t=video.currentTime;
       if(!manualLive){recordMotion(t,cropX,true,true);lastManualTime=t;lastSample=-Infinity;}
       // Raw mouse coordinates are the live preview. No velocity cap or lag.
@@ -560,16 +559,18 @@ function choosePortraitCrop(item, previewTime) {
       endManual();
       if(motionRecording)recordMotion(video.currentTime,cropX,true,true);
       motionTarget=null;motionRecording=false;motionLastTime=-1;tracking=null;targetBox.hidden=true;
+      visionEpoch++;
     }
     function armTarget(){
       video.pause();stopMotion();selectTarget=true;targetStart=null;frame.classList.add('portraitPicking');
-      help.textContent='在画面上拖出一个框，选中要跟随的人物。';
+      help.textContent='框选要跟随的人物，自动识别人脸和人体。首次使用需下载模型。';
       motionLabel('等待选择目标');
     }
     function setMode(mode,resetTrack=false){
       video.pause();stopMotion();selectTarget=false;targetStart=null;frame.classList.remove('portraitPicking');
       const fresh=motionMode==='fixed'||resetTrack;
       motionMode=mode;
+      if(mode!=='track'&&!visionReady)disposeVision();
       if(fresh&&mode!=='fixed'){motionTrack=[{t:0,x:cropX,anchor:true}];smoothTrack=null;video.currentTime=0;}
       for(const b of backdrop.querySelectorAll('[data-motion]'))b.setAttribute('aria-pressed',String(b.dataset.motion===mode));
       pick.hidden=mode!=='track';reset.hidden=mode==='fixed';targetBox.hidden=true;
@@ -592,38 +593,92 @@ function choosePortraitCrop(item, previewTime) {
       targetBox.style.left=Math.min(a.x,b.x)*100+'%';targetBox.style.top=Math.min(a.y,b.y)*100+'%';
       targetBox.style.width=Math.abs(a.x-b.x)*100+'%';targetBox.style.height=Math.abs(a.y-b.y)*100+'%';
     }
-    function analysisFrame(){
-      const w=Math.min(240,canvas.width),h=Math.max(1,Math.round(canvas.height*w/canvas.width));
-      analysisCanvas.width=w;analysisCanvas.height=h;
-      analysisCtx.drawImage(canvas,0,0,w,h);
-      const data=analysisCtx.getImageData(0,0,w,h).data,gray=new Uint8Array(w*h);
-      for(let i=0;i<gray.length;i++)gray[i]=(data[i*4]*77+data[i*4+1]*150+data[i*4+2]*29)>>8;
-      return {w,h,gray};
+    function disposeVision(){
+      if(visionTimer)clearTimeout(visionTimer);visionTimer=0;visionEpoch++;
+      visionWorker?.terminate();visionWorker=null;visionReady=false;visionBusy=false;visionInit=null;
     }
-    function selectPatch(a,b){
-      const {w,h,gray}=analysisFrame();
-      const x=Math.floor(Math.min(a.x,b.x)*w),y=Math.floor(Math.min(a.y,b.y)*h);
-      const pw=Math.min(w-x,Math.round(Math.abs(a.x-b.x)*w)),ph=Math.min(h-y,Math.round(Math.abs(a.y-b.y)*h));
-      if(pw<8||ph<8||pw>w*.65||ph>h*.85){targetBox.hidden=true;help.textContent='框选区域过小或过大，请重新框选目标。';return;}
-      const patch=jfPortraitPatch(gray,w,h,x,y,pw,ph);
-      if(patch.variance<45){targetBox.hidden=true;help.textContent='目标纹理不足，请重新框选。';return;}
-      tracking={patch,w,h,last:video.currentTime};
-      lastSample=-Infinity;recordMotion(video.currentTime,cropX,true,true);motionLastTime=video.currentTime;motionRecording=true;
-      help.textContent='已选中目标，正在跟踪；可暂停或重新选人。';motionLabel('正在跟踪');
-      video.play().catch(()=>{help.textContent='目标已选中，点击播放开始跟踪。';});
+    function visionFailure(message){
+      if(finished)return;
+      disposeVision();stopMotion();video.pause();targetBox.hidden=true;
+      help.textContent='自动跟踪不可用：'+message+'。可重新选人或切换手动跟随。';
+      motionLabel('跟踪未启动');
+    }
+    async function ensureVision(){
+      if(visionReady)return;
+      if(visionInit)return visionInit;
+      const promise=(async()=>{
+        const response=await fetch('/api/jf-vision/prepare',{method:'POST'});
+        const result=await response.json();
+        if(!response.ok||!result.ok)throw Error(result.error||'模型准备失败');
+        if(finished||motionMode!=='track')throw Error('已取消');
+        if(typeof Worker!=='function'||typeof createImageBitmap!=='function')throw Error('浏览器不支持后台视觉识别');
+        await new Promise((resolve,reject)=>{
+          const worker=new Worker('/api/jf-vision/worker.js');visionWorker=worker;
+          const timer=setTimeout(()=>reject(Error('模型初始化超时')),60000);
+          worker.onerror=e=>{clearTimeout(timer);if(visionReady)visionFailure(e.message||'后台识别异常');else reject(Error(e.message||'后台识别启动失败'));};
+          worker.onmessage=({data:m})=>{
+            if(worker!==visionWorker)return;
+            if(m.type==='ready'){clearTimeout(timer);visionReady=true;resolve();return;}
+            if(m.type==='error'){clearTimeout(timer);if(visionReady)visionFailure(m.error);else reject(Error(m.error));return;}
+            if(m.type==='result')handleVision(m);
+          };
+          worker.postMessage({type:'init'});
+        });
+      })();
+      visionInit=promise;
+      try{await promise;}finally{if(visionInit===promise)visionInit=null;}
+    }
+    function handleVision(m){
+      if(visionTimer)clearTimeout(visionTimer);visionTimer=0;visionBusy=false;
+      if(!tracking||finished||motionMode!=='track')return;
+      if(m.id!==tracking.request){if(!tracking.box)requestVision(video.currentTime);return;}
+      const choice=jfVisionChoose(m.candidates,tracking.box,tracking.seed);
+      if(!choice){
+        // Missing detection is not a reason to jump to another person.
+        motionTarget=null;
+        if(!tracking.box||m.t-tracking.lastSeen>1.2){stopMotion();video.pause();motionLabel('目标暂时丢失');help.textContent='没有可靠识别到所选人物，保持当前位置；请重新选人。';return;}
+        motionLabel('暂时遮挡 · 保持位置');return;
+      }
+      tracking.box=choice;tracking.lastSeen=m.t;
+      showTarget({x:choice.x,y:choice.y},{x:choice.x+choice.w,y:choice.y+choice.h});
+      const ratio=cropWidth/imageWidth;
+      motionTarget=ratio<1?Math.max(0,Math.min(1,(choice.x+choice.w/2-ratio/2)/(1-ratio))):.5;
+      if(!motionRecording){
+        lastSample=-Infinity;recordMotion(video.currentTime,cropX,true,true);motionLastTime=video.currentTime;motionRecording=true;
+        video.play().catch(()=>{help.textContent='已识别目标，点击播放开始跟踪。';});
+      }
+      motionLabel(choice.kind==='face'?'正在跟踪人脸':'正在跟踪人体');
+    }
+    async function requestVision(t){
+      if(!tracking||!visionReady||visionBusy||finished)return;
+      visionBusy=true;visionLastSample=t;
+      const current=tracking,epoch=visionEpoch,id=++visionRequest;current.request=id;
+      let bitmap;
+      try{
+        // Downsize only the inference input. No getImageData/readback loop.
+        const w=Math.min(480,canvas.width),h=Math.max(1,Math.round(canvas.height*w/canvas.width));
+        bitmap=await createImageBitmap(canvas,{resizeWidth:w,resizeHeight:h});
+        if(finished||epoch!==visionEpoch||tracking!==current||!visionWorker){bitmap.close();visionBusy=false;return;}
+        visionWorker.postMessage({type:'frame',bitmap,id,t},[bitmap]);bitmap=null;
+        visionTimer=setTimeout(()=>visionFailure('识别超时'),15000);
+      }catch(e){bitmap?.close();visionBusy=false;if(epoch===visionEpoch)visionFailure(e.message);}
+    }
+    async function selectPatch(a,b){
+      const seed={x:Math.min(a.x,b.x),y:Math.min(a.y,b.y),w:Math.abs(a.x-b.x),h:Math.abs(a.y-b.y)};
+      if(seed.w<.025||seed.h<.025){targetBox.hidden=true;help.textContent='框选范围太小，请重新选人。';return;}
+      const epoch=++visionEpoch;
+      motionLabel('准备视觉模型…');help.textContent='首次需要联网下载模型，之后本地离线识别。';
+      try{
+        await ensureVision();
+        if(finished||motionMode!=='track'||epoch!==visionEpoch)return;
+        tracking={seed,box:null,lastSeen:video.currentTime,request:0};visionLastSample=-Infinity;
+        motionLabel('正在识别所选人物');requestVision(video.currentTime);
+      }catch(e){if(!finished&&epoch===visionEpoch&&motionMode==='track')visionFailure(e.message);}
     }
     function updateMotion(){
       if(motionMode==='fixed'||video.seeking)return;
       const t=video.currentTime;
-      if(tracking&&!video.paused&&t-tracking.last>=.16){
-        const {gray,w,h}=analysisFrame();
-        const patch=jfPortraitTrackPatch(gray,w,h,tracking.patch);
-        if(!patch){stopMotion();help.textContent='目标丢失，已保持位置；暂停后重新框选，或手动修正。';video.pause();return;}
-        tracking.patch=patch;tracking.last=t;
-        showTarget({x:patch.x/w,y:patch.y/h},{x:(patch.x+patch.pw)/w,y:(patch.y+patch.ph)/h});
-        const ratio=cropWidth/imageWidth;
-        motionTarget=ratio<1?Math.max(0,Math.min(1,((patch.x+patch.pw/2)/w-ratio/2)/(1-ratio))):.5;
-      }
+      if(tracking&&!video.paused&&t-visionLastSample>=.10)requestVision(t);
       if(manualLive&&!video.paused){
         recordMotion(t,cropX);
       }else if(tracking&&motionRecording&&!video.paused){
@@ -647,6 +702,7 @@ function choosePortraitCrop(item, previewTime) {
     function finish(result) {
       if (finished) return;
       finished = true;
+      disposeVision();
       window.removeEventListener('resize', updateBox);
       document.removeEventListener('keydown', onKeyboard, true);
       stopFrames();
