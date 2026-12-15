@@ -45,6 +45,14 @@ async function jfPrefMutate(body){
     }
     jfPrefSave({...current,bookTags},changes);return {ok:true};
   }
+  if(action==='reorder'){
+    await jfPrefTargets(kind,[body.moved,body.target]);
+    if(!['before','after'].includes(body.side))throw Error('无效排序位置');
+    const source=kind==='books'?(await jfListBooks()).books:catalog.items.filter(x=>x.state==='ready'&&itemMediaKind(x)===kind&&!jfHlsChildKeys.has(x.key));
+    const group=jfPrefGroup(kind),entries=jfPreferenceMove(source,group.entries,body.moved,body.target,body.side);
+    if(entries!==group.entries)jfPrefSave({...jfPrefData(),[kind]:{...group,entries,last:null}});
+    return {ok:true,entries};
+  }
   if(action==='vote'){
     await jfPrefTargets(kind,[body.a,body.b]);
     if(typeof body.token!=='string'||!/^[a-f0-9]{32}$/.test(body.token))throw Error('对决编号无效');

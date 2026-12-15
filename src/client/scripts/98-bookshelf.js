@@ -69,7 +69,7 @@ function jfBooksRender(){
     const title=document.createElement('span');title.className='jfBookTileTitle';title.textContent=book.title;
     btn.append(cover,title);
     btn.addEventListener('click',()=>jfDeskOpenReader(book.id));
-    const tileWrap=document.createElement('div');tileWrap.className='jfBookTileWrap';tileWrap.append(btn);
+    const tileWrap=document.createElement('div');tileWrap.className='jfBookTileWrap';tileWrap.dataset.jfBookRank=book.id;tileWrap.draggable=!!jfPrefSort.books;tileWrap.append(btn);
     const remove=document.createElement('button');remove.type='button';remove.className='jfBookTileRemove';
     remove.title='删除书籍';remove.setAttribute('aria-label','删除书籍：'+book.title);remove.textContent='×';
     remove.addEventListener('click',async event=>{event.preventDefault();event.stopPropagation();await jfBooksConfirmDelete(book,remove);});

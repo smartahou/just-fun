@@ -9,7 +9,7 @@ function jfPrefId(item){return item.key||item.id;}
 function jfPrefItems(kind){return kind==='books'?jfBooks:allItems.filter(x=>x.kind===kind);}
 function jfPrefMatches(item,kind){return jfTagMatches(item.tags,jfPrefFilters[kind]||[],jfPrefAny[kind]);}
 function jfPrefCompare(a,b){
-  return Number(!!b.preference)-Number(!!a.preference)||jfPreferenceScore(b.preference)-jfPreferenceScore(a.preference)||String(a.title||a.displayName||a.name||a.key).localeCompare(String(b.title||b.displayName||b.name||b.key),'zh-CN')||jfPrefId(a).localeCompare(jfPrefId(b));
+  return jfPreferenceOrder(a,b);
 }
 function jfPrefRefresh(kind){if(kind==='books'){if(document.body.classList.contains('jfBooksMode'))jfBooksRender();}else if(!document.body.classList.contains('jfBooksMode'))jfRenderKeepScroll();}
 function jfPrefButton(label,fn){const b=document.createElement('button');b.type='button';b.textContent=label;b.onclick=fn;return b;}
@@ -37,6 +37,9 @@ function jfPrefRenderBar(kind){
   sort.setAttribute('aria-pressed',String(jfPrefSort[kind]));
   controls.append(jfPrefButton('开始对决',()=>jfPrefDuel(kind)),sort,jfPrefButton('管理标签',()=>jfPrefManage(kind)));
   if(list.length)controls.append(jfPrefButton(jfPrefAny[kind]?'任意满足':'同时满足',()=>{jfPrefAny[kind]=!jfPrefAny[kind];jfPrefRefresh(kind);}),jfPrefButton('清除筛选',()=>{list.length=0;jfPrefRefresh(kind);}));
+  if(jfPrefSort[kind]){
+    const hint=document.createElement('span');hint.className='jfPrefDragHint';hint.textContent='拖动卡片调整排名';controls.append(hint);
+  }
   bar.append(controls);
   const chips=document.createElement('div');chips.className='jfPrefChips';
   for(const {tag,count} of tags){const b=jfPrefButton(tag+' '+count,()=>jfPrefToggleTag(kind,tag));b.setAttribute('aria-pressed',String(list.some(t=>t.toLowerCase()===tag.toLowerCase())));chips.append(b);}
@@ -177,6 +180,62 @@ function jfPrefDuel(kind){
   d.addEventListener('keydown',e=>{if(e.repeat||e.target.closest('video,input,textarea,select'))return;const key=e.key.toLowerCase();if(key==='a'||key==='b'){e.preventDefault();e.stopPropagation();apply(key==='a'?1:0);}});
   next();
 }
+// Capture phase takes precedence over the existing folder-move drag only
+// while preference sorting is on. Other modes keep their existing behavior.
+let jfPrefDrag=null,jfPrefReordering=false;
+function jfPrefClearDrop(){
+  document.querySelectorAll('.jfPrefDropBefore,.jfPrefDropAfter,.jfPrefDragging').forEach(el=>el.classList.remove('jfPrefDropBefore','jfPrefDropAfter','jfPrefDragging'));
+}
+function jfPrefDragKind(root){return root.id==='jfBooksGrid'?'books':libraryMode;}
+function jfPrefDragTile(root,target){return target.closest(root.id==='jfBooksGrid'?'[data-jf-book-rank]':'[data-media-key]');}
+function jfPrefDragKey(tile){return tile.dataset.jfBookRank||tile.dataset.mediaKey;}
+for(const root of [document.getElementById('grid'),document.getElementById('jfBooksGrid')]){
+  root.addEventListener('dragstart',event=>{
+    const kind=jfPrefDragKind(root),tile=jfPrefDragTile(root,event.target);
+    if(!jfPrefSort[kind]||!tile||mediaSelectMode&&kind!=='books')return;
+    if(jfPrefReordering){event.preventDefault();return;}
+    if(event.target.closest('input,textarea,select,[data-jf-edit-tags],[data-media-more],.jfBookTagButton,.jfBookTileRemove,.iconBtn,.ratingStar')){event.preventDefault();event.stopImmediatePropagation();return;}
+    event.stopImmediatePropagation();
+    jfPrefDrag={kind,key:jfPrefDragKey(tile),root};
+    event.dataTransfer.effectAllowed='move';
+    event.dataTransfer.setData('text/plain','justfun-preference:'+jfPrefDrag.key);
+    tile.classList.add('jfPrefDragging');
+  },true);
+  function destination(event){
+    if(!jfPrefDrag||jfPrefDrag.root!==root||!jfPrefSort[jfPrefDrag.kind])return null;
+    const tile=jfPrefDragTile(root,event.target);
+    if(!tile||jfPrefDragKey(tile)===jfPrefDrag.key)return null;
+    const rect=tile.getBoundingClientRect();
+    const vertical=rect.width>=rect.height*2||window.innerWidth<500;
+    return {tile,target:jfPrefDragKey(tile),side:(vertical?event.clientY<rect.top+rect.height/2:event.clientX<rect.left+rect.width/2)?'before':'after'};
+  }
+  root.addEventListener('dragover',event=>{
+    if(!jfPrefDrag||jfPrefDrag.root!==root)return;
+    event.stopImmediatePropagation();
+    document.querySelectorAll('.jfPrefDropBefore,.jfPrefDropAfter').forEach(el=>el.classList.remove('jfPrefDropBefore','jfPrefDropAfter'));
+    const dest=destination(event);if(!dest)return;
+    event.preventDefault();event.dataTransfer.dropEffect='move';
+    dest.tile.classList.add(dest.side==='before'?'jfPrefDropBefore':'jfPrefDropAfter');
+  },true);
+  root.addEventListener('dragleave',event=>{
+    const tile=jfPrefDragTile(root,event.target);
+    if(tile&&!tile.contains(event.relatedTarget))tile.classList.remove('jfPrefDropBefore','jfPrefDropAfter');
+  },true);
+  root.addEventListener('drop',async event=>{
+    if(!jfPrefDrag||jfPrefDrag.root!==root)return;
+    event.preventDefault();event.stopImmediatePropagation();
+    const drag=jfPrefDrag,dest=destination(event);jfPrefDrag=null;jfPrefClearDrop();
+    if(!dest||jfPrefReordering)return;
+    jfPrefReordering=true;
+    try{
+      const response=await jfPrefPost({action:'reorder',kind:drag.kind,moved:drag.key,target:dest.target,side:dest.side});
+      for(const item of jfPrefItems(drag.kind))item.preference=response.entries[jfPrefId(item)]||null;
+      jfPrefRefresh(drag.kind);unifiedToast('偏好排名已调整');
+    }catch(e){unifiedToast('排序失败：'+e.message);}
+    finally{jfPrefReordering=false;}
+  },true);
+}
+document.addEventListener('dragend',()=>{jfPrefDrag=null;jfPrefClearDrop();},true);
 jfPrefRenderBar(libraryMode);
 document.getElementById('jfBatchTags').onclick=()=>jfPrefOpenTags(libraryMode,[...mediaSelectedKeys]);
 document.querySelectorAll('#sortRatingBtn,#sortMtimeBtn,#assetFolders').forEach(el=>el.addEventListener('click',e=>{if(el.id==='assetFolders'&&!e.target.closest('#fileSort'))return;if(jfPrefSort[libraryMode]){jfPrefSort[libraryMode]=false;jfPrefRefresh(libraryMode);}}));

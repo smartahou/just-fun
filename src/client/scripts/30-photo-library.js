@@ -121,7 +121,7 @@ function renderAssets() {
 
 function photoTileHTML(item,index) {
   const label = unifiedMediaName(item);
-  return '<button type="button" class="pictureTile mediaTile'+(photoSelectedKeys.has(item.key)?' selected unifiedSelected':'')+'" data-media-key="'+esc(item.key)+'" data-favorite="'+(item.favorite?'true':'false')+'" data-picture-index="'+index+'" title="'+esc(label)+'" aria-label="'+esc(label)+'">'+
+  return '<button type="button" draggable="true" class="pictureTile mediaTile'+(photoSelectedKeys.has(item.key)?' selected unifiedSelected':'')+'" data-media-key="'+esc(item.key)+'" data-favorite="'+(item.favorite?'true':'false')+'" data-picture-index="'+index+'" title="'+esc(label)+'" aria-label="'+esc(label)+'">'+
     '<img loading="lazy" decoding="async" alt="'+esc(label)+'" src="/api/image-thumb/'+esc(item.key)+'">'+
     '<span class="photoCheck" aria-hidden="true">✓</span><span class="jfPhotoTagEdit" role="button" tabindex="0" data-jf-edit-tags="'+esc(item.key)+'" title="编辑标签" aria-label="编辑标签">'+jfPrefTagIcon()+'</span>'+(item.livePhoto?'<span class="jfLivePhotoMark" title="实况照片">LIVE</span>':'')+'<span class="photoTileName">'+esc(label)+'</span><span class="unifiedMore" role="button" tabindex="0" data-media-more="'+esc(item.key)+'" aria-label="更多操作">⋯</span></button>';
 }
