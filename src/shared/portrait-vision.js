@@ -62,3 +62,112 @@ function jfVisionBufferState(time,scanned,duration,step,complete,playing){
   const threshold=Math.max(.9,step*2.5);
   return {safe,canPlay:complete||safe-time>=(playing?.12:threshold)};
 }
+
+function jfVisionLocalMotion(samples,i,radius=.36){
+  const p=samples[i],rows=[];
+  for(let j=i;j>=0&&p.t-samples[j].t<=radius;j--)rows.unshift(samples[j]);
+  for(let j=i+1;j<samples.length&&samples[j].t-p.t<=radius;j++)rows.push(samples[j]);
+  const fit=(weights)=>{
+    const m=Array.from({length:3},()=>[0,0,0,0]);
+    for(let j=0;j<rows.length;j++){
+      const q=rows[j],u=(q.t-p.t)/radius,z=[1,u,u*u],w=weights[j];
+      for(let a=0;a<3;a++){for(let b=0;b<3;b++)m[a][b]+=w*z[a]*z[b];m[a][3]+=w*z[a]*q.x;}
+    }
+    for(let a=0;a<3;a++){
+      let k=a;for(let b=a+1;b<3;b++)if(Math.abs(m[b][a])>Math.abs(m[k][a]))k=b;
+      if(Math.abs(m[k][a])<1e-8)return null;
+      [m[a],m[k]]=[m[k],m[a]];
+      const v=m[a][a];for(let b=a;b<4;b++)m[a][b]/=v;
+      for(let k=0;k<3;k++){if(k===a)continue;const f=m[k][a];for(let b=a;b<4;b++)m[k][b]-=f*m[a][b];}
+    }
+    return m.map(row=>row[3]);
+  };
+  const before=samples[i-1],after=samples[i+1],fallback=()=>{
+    const a=before||p,b=after||p;
+    return {x:p.x,v:b.t>a.t?(b.x-a.x)/(b.t-a.t):0,a:0,span:Math.abs(b.x-a.x),noise:0};
+  };
+  if(rows.length<3)return fallback();
+  const weights=rows.map(q=>Math.max(.12,1-Math.abs(q.t-p.t)/radius*.8)*(q.box?.kind==='pose'?.8:1));
+  let c=fit(weights);if(!c)return fallback();
+  const residual=rows.map(q=>{const u=(q.t-p.t)/radius;return Math.abs(q.x-(c[0]+c[1]*u+c[2]*u*u));});
+  const sorted=residual.slice().sort((a,b)=>a-b),noise=sorted[Math.floor(sorted.length/2)];
+  const limit=Math.max(.006,2.5*noise);
+  c=fit(weights.map((w,j)=>w*Math.min(1,limit/Math.max(1e-8,residual[j]))))||c;
+  const range=rows.map(q=>q.x).sort((a,b)=>a-b);
+  return {x:Math.max(0,Math.min(1,c[0])),v:c[1]/radius,a:2*c[2]/(radius*radius),span:range.at(-1)-range[0],noise};
+}
+
+function jfVisionAdaptiveStep(samples,baseStep,remaining,slots){
+  const floor=Math.max(.065,remaining/Math.max(1,slots));
+  if(samples.length<3)return Math.max(floor,Math.min(.12,baseStep));
+  const b=samples.at(-1),a=samples.at(-2),p=samples.at(-3);
+  const dt=Math.max(.025,b.t-a.t),oldDt=Math.max(.025,a.t-p.t);
+  const v=(b.x-a.x)/dt,old=(a.x-p.x)/oldDt;
+  const acc=Math.abs(v-old)/Math.max(.04,(dt+oldDt)/2);
+  const step=Math.abs(v)>.20||acc>.85?.07:Math.abs(v)>.08||acc>.35?.10:Math.abs(v)>.025||acc>.12?.145:.22;
+  return Math.max(floor,Math.min(.24,step));
+}
+
+function jfVisionPlanCinematic(samples,ratio){
+  if(!samples.length)return [];
+  const clamp=(x,a=0,b=1)=>Math.max(a,Math.min(b,x));
+  const travel=1-ratio;
+  if(travel<.001)return samples.map(p=>({t:p.t,x:.5,anchor:true}));
+  // Reject an isolated jump if the two neighbours agree; never discard a
+  // sustained change in direction. All thresholds are source-width units.
+  const cleaned=samples.map((p,i)=>{
+    const a=samples[i-1],b=samples[i+1];
+    if(a&&b&&b.t-a.t<.7&&Math.abs(a.x-b.x)<.025){
+      const x=a.x+(b.x-a.x)*(p.t-a.t)/(b.t-a.t);
+      if(Math.abs(p.x-x)>.055)return {...p,x,box:null};
+    }
+    return p;
+  });
+  const states=cleaned.map((p,i)=>{
+    // A long/irregular sample gap gets the local linear fallback instead of
+    // attempting to invent fine acceleration from sparse data.
+    const a=cleaned[i-1],b=cleaned[i+1];
+    const gap=Math.max(a?p.t-a.t:0,b?b.t-p.t:0);
+    const wide=jfVisionLocalMotion(cleaned,i,.38);
+    const moving=Math.abs(wide.v)>.10||Math.abs(wide.a)>.5;
+    const local=moving?jfVisionLocalMotion(cleaned,i,Math.max(.22,Math.min(.38,gap*2.2))):wide;
+    return {...local,t:p.t,box:p.box,gap};
+  });
+  let previous=null,j=0;
+  return states.map((p,i)=>{
+    // Use real future observations; when braking or turning, shorten the
+    // lookahead instead of dragging the viewport past the stopping point.
+    const speed=Math.abs(p.v),braking=p.v*p.a<-.012;
+    const lead=braking?.025:clamp(.035+speed*.35+Math.min(.08,Math.abs(p.a)*.025),.035,.18);
+    const t=Math.min(states.at(-1).t,p.t+lead);
+    while(j+1<states.length&&states[j+1].t<t)j++;
+    // The adaptive lead can decrease abruptly; never use an interval later
+    // than the requested timestamp.
+    while(j>0&&states[j].t>t)j--;
+    const a=states[j],b=states[j+1];
+    const future=b&&b.t-a.t<.65?a.x+(b.x-a.x)*clamp((t-a.t)/(b.t-a.t)):a.x;
+    let center=p.x+clamp(future-p.x,-ratio*.10,ratio*.10);
+    // A tripod-like hold only for small local excursions; real sustained
+    // motion is not subject to a velocity cap.
+    const stable=p.span<.012&&speed<.022&&Math.abs(p.a)<.12;
+    if(stable&&previous!==null&&Math.abs(previous-center)<.018)center=previous;
+    // Keep the selected head inside the crop when its box fits, rather than
+    // blindly centering every noisy detection. The rejected outlier has no box.
+    if(p.box&&p.box.w<ratio*.9){
+      const left=p.box.x,right=left+p.box.w,margin=ratio*.035;
+      const lo=right+margin-ratio/2,hi=left-margin+ratio/2;
+      if(lo<=hi)center=clamp(center,lo,hi);
+    }
+    center=clamp(center,ratio/2,1-ratio/2);previous=center;
+    return {t:Math.round(p.t*1000)/1000,x:Math.round(clamp((center-ratio/2)/travel)*10000)/10000,anchor:true};
+  });
+}
+
+function jfVisionCinematicBuffer(time,scanned,duration,step,complete,playing){
+  // The longest local-fit radius plus maximum lead and the next interpolation
+  // segment must all be known before displaying a timestamp.
+  const future=Math.max(.78,step*2.5+.20);
+  const safe=complete?duration:Math.max(0,scanned-future);
+  const threshold=Math.max(1.05,step*2.8);
+  return {safe,canPlay:complete||safe-time>=(playing?.10:threshold)};
+}

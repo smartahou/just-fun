@@ -680,7 +680,7 @@ function choosePortraitCrop(item, previewTime) {
       });
     }
     function rebuildVisionTrack(scan){
-      const planned=jfVisionPlan(scan.samples,cropWidth/imageWidth);
+      const planned=jfVisionPlanCinematic(scan.samples,cropWidth/imageWidth);
       if(!planned.length)return;
       if(scan.scanned>planned.at(-1).t+.001)planned.push({t:Math.round(scan.scanned*1000)/1000,x:planned.at(-1).x,anchor:true});
       motionTrack=scan.prefix.concat(planned);
@@ -688,7 +688,7 @@ function choosePortraitCrop(item, previewTime) {
     }
     function syncVisionPlayback(){
       const scan=visionScan;if(!scan||finished||video.seeking)return;
-      const buffer=jfVisionBufferState(video.currentTime,scan.scanned,scan.duration,scan.step,scan.complete,!video.paused);
+      const buffer=jfVisionCinematicBuffer(video.currentTime,scan.scanned,scan.duration,Math.max(scan.step,scan.recentGap||0),scan.complete,!video.paused);
       if(scan.intent&&!buffer.canPlay){
         if(!video.paused)video.pause();
         scan.buffering=true;
@@ -705,6 +705,7 @@ function choosePortraitCrop(item, previewTime) {
     function acceptVision(scan,m){
       const predicted=jfVisionPredictBox(scan.box,scan.prior,m.t);
       const choice=jfVisionChoose(m.candidates,predicted,scan.seed);
+      scan.recentGap=Math.max(m.t-scan.scanned,(scan.recentGap||0)*.72);
       scan.scanned=m.t;scan.count++;
       if(!choice){
         if(!scan.box||m.t-scan.lastSeen>Math.max(1.2,scan.step*1.5))return false;
@@ -740,6 +741,8 @@ function choosePortraitCrop(item, previewTime) {
             motionLabel('跟踪中断 · 已保留分析结果');return;
           }
           if(t>=scan.end-.0001)break;
+          const slots=scan.budget-scan.count;
+          scan.step=jfVisionAdaptiveStep(scan.samples,scan.baseStep,scan.end-t,slots);
           t=Math.min(scan.end,t+scan.step);
           // Yield to the UI even if local decoding and inference are fast.
           await new Promise(resolve=>setTimeout(resolve,0));
@@ -766,11 +769,11 @@ function choosePortraitCrop(item, previewTime) {
         const duration=video.duration,start=video.currentTime;
         if(!Number.isFinite(duration)||duration<=0)throw Error('无法读取视频时长');
         const prefix=motionTrack.filter(p=>p.t<start-.001);
-        const budget=Math.max(30,Math.min(1200,1790-prefix.length));
+        const budget=Math.max(30,Math.min(1750,1790-prefix.length));
         if(prefix.length>1750)throw Error('已有轨迹点太多，请重新录制');
-        const scan={seed,box:null,prior:null,samples:[],prefix,start,duration,end:Math.max(start,duration-.06),step:Math.max(.16,(duration-start)/budget),scanned:start,lastSeen:start,count:0,intent:true,buffering:true,complete:false,controller:new AbortController(),decoder:null};
+        const scan={seed,box:null,prior:null,samples:[],prefix,start,duration,end:Math.max(start,duration-.06),budget,baseStep:Math.max(.065,(duration-start)/budget),step:Math.max(.10,(duration-start)/Math.max(1,budget-1)),scanned:start,lastSeen:start,count:0,intent:true,buffering:true,complete:false,controller:new AbortController(),decoder:null};
         visionScan=scan;tracking=scan;autoInterpolation='monotone';autoIncomplete=true;motionRecording=false;
-        help.textContent='正在分析后续画面，准备好后会自动播放；可随时暂停或重新选人。';
+        help.textContent='正在分析人物移动节奏，准备好后自动播放；可暂停或重新选人。';
         motionLabel('正在提前分析');
         scanVision(scan);
       }catch(e){if(!finished&&epoch===visionEpoch&&motionMode==='track')visionFailure(e.message);}
