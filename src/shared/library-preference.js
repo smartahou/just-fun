@@ -80,3 +80,10 @@ function jfPreferenceMove(items,entries,moved,target,side,now=Date.now()){
   }
   return result;
 }
+
+function jfPreferenceEdgeSpeed(y,height,edge=100,maxSpeed=960){
+  if(!Number.isFinite(y)||!Number.isFinite(height)||height<=0||y<0||y>height)return 0;
+  edge=Math.min(edge,height/3);
+  const factor=y<edge?-(1-y/edge):y>height-edge?(1-(height-y)/edge):0;
+  return Math.sign(factor)*factor*factor*maxSpeed;
+}

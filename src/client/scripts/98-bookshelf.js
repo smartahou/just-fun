@@ -25,6 +25,7 @@ function jfBooksReadingState(book){
   return {fraction,label:fraction===null?'继续 · 第 '+(p.chapter+1)+' 节':fraction+'% · 继续阅读'};
 }
 function jfBooksRender(){
+  if(jfPrefDeferWhileDragging('books'))return;
   return jfWithLibraryScroll(jfBooksRenderView);
 }
 function jfBooksRenderView(){

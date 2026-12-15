@@ -33,7 +33,7 @@ function jfPrefRenderBar(kind){
   const tags=jfPrefTags(kind),list=jfPrefFilters[kind];
   bar.replaceChildren();
   const controls=document.createElement('div');controls.className='jfPrefControls';
-  const sort=jfPrefButton('对决排序',()=>{jfPrefSort[kind]=!jfPrefSort[kind];jfPrefRefresh(kind);});
+  const sort=jfPrefButton('偏好排序',()=>{jfPrefSort[kind]=!jfPrefSort[kind];jfPrefRefresh(kind);});
   sort.setAttribute('aria-pressed',String(jfPrefSort[kind]));
   controls.append(jfPrefButton('开始对决',()=>jfPrefDuel(kind)),sort,jfPrefButton('管理标签',()=>jfPrefManage(kind)));
   if(list.length)controls.append(jfPrefButton(jfPrefAny[kind]?'任意满足':'同时满足',()=>{jfPrefAny[kind]=!jfPrefAny[kind];jfPrefRefresh(kind);}),jfPrefButton('清除筛选',()=>{list.length=0;jfPrefRefresh(kind);}));
@@ -183,6 +183,79 @@ function jfPrefDuel(kind){
 // Capture phase takes precedence over the existing folder-move drag only
 // while preference sorting is on. Other modes keep their existing behavior.
 let jfPrefDrag=null,jfPrefReordering=false;
+let jfPrefDragFrame=0,jfPrefDragPoint=null,jfPrefDragTime=0,jfPrefDragRemainder=0;
+let jfPrefDeferredRender=false;
+function jfPrefDeferWhileDragging(kind){
+  if(jfPrefDrag?.kind!==kind)return false;
+  jfPrefDeferredRender=true;return true;
+}
+function jfPrefStopAutoScroll(){
+  if(jfPrefDragFrame)cancelAnimationFrame(jfPrefDragFrame);
+  jfPrefDragFrame=0;jfPrefDragPoint=null;jfPrefDragTime=0;jfPrefDragRemainder=0;
+}
+function jfPrefFinishDrag(){
+  const drag=jfPrefDrag;jfPrefDrag=null;jfPrefStopAutoScroll();jfPrefClearDrop();
+  if(drag?.kind==='video'&&jfCoverVirtualState){
+    jfCoverVirtualState.dragPin=null;
+    jfPaintVideoWindow(true);
+  }
+  if(jfPrefDeferredRender){jfPrefDeferredRender=false;if(drag)jfPrefRefresh(drag.kind);}
+}
+function jfPrefDestination(drag,target,x,y){
+  if(!drag||!target||!drag.root.contains(target)||!jfPrefSort[drag.kind])return null;
+  const tile=jfPrefDragTile(drag.root,target);
+  if(!tile||jfPrefDragKey(tile)===drag.key)return null;
+  const rect=tile.getBoundingClientRect();
+  const vertical=rect.width>=rect.height*2||window.innerWidth<500;
+  return {tile,target:jfPrefDragKey(tile),side:(vertical?y<rect.top+rect.height/2:x<rect.left+rect.width/2)?'before':'after'};
+}
+function jfPrefShowDestination(dest){
+  document.querySelectorAll('.jfPrefDropBefore,.jfPrefDropAfter').forEach(el=>{
+    if(el!==dest?.tile)el.classList.remove('jfPrefDropBefore','jfPrefDropAfter');
+  });
+  if(dest){
+    dest.tile.classList.toggle('jfPrefDropBefore',dest.side==='before');
+    dest.tile.classList.toggle('jfPrefDropAfter',dest.side==='after');
+  }
+}
+function jfPrefDragTick(time){
+  jfPrefDragFrame=0;
+  const drag=jfPrefDrag,point=jfPrefDragPoint;
+  if(!drag||!point||!jfPrefSort[drag.kind]){jfPrefStopAutoScroll();return;}
+  const dt=jfPrefDragTime?Math.min(50,time-jfPrefDragTime):16;jfPrefDragTime=time;
+  const speed=jfPreferenceEdgeSpeed(point.y,window.innerHeight);
+  const delta=speed*dt/1000+jfPrefDragRemainder;
+  const pixels=Math.trunc(delta);jfPrefDragRemainder=delta-pixels;
+  if(pixels){
+    const before=window.scrollY;
+    window.scrollBy({top:pixels,behavior:'instant'});
+    if(window.scrollY!==before){
+      if(drag.kind==='video'&&jfCoverVirtualState)jfPaintVideoWindow();
+      jfPrefShowDestination(jfPrefDestination(drag,document.elementFromPoint(point.x,point.y),point.x,point.y));
+    }else jfPrefDragRemainder=0;
+  }
+  jfPrefDragFrame=requestAnimationFrame(jfPrefDragTick);
+}
+document.addEventListener('dragover',event=>{
+  if(!jfPrefDrag)return;
+  const x=event.clientX,y=event.clientY;
+  if(x<0||x>=innerWidth||y<0||y>=innerHeight){jfPrefStopAutoScroll();return;}
+  jfPrefDragPoint={x,y};
+  if(!jfPreferenceEdgeSpeed(y,innerHeight)){
+    jfPrefStopAutoScroll();return;
+  }
+  // Continue receiving dragover at window edges, even above the header or a spacer.
+  event.preventDefault();
+  if(!jfPrefDragFrame)jfPrefDragFrame=requestAnimationFrame(jfPrefDragTick);
+},true);
+document.addEventListener('dragleave',event=>{
+  if(jfPrefDrag&&!event.relatedTarget&&(event.clientX<=0||event.clientX>=innerWidth||event.clientY<=0||event.clientY>=innerHeight))jfPrefStopAutoScroll();
+},true);
+document.addEventListener('drop',event=>{
+  if(jfPrefDrag&&!jfPrefDrag.root.contains(event.target)){
+    event.preventDefault();jfPrefFinishDrag();
+  }
+},true);
 function jfPrefClearDrop(){
   document.querySelectorAll('.jfPrefDropBefore,.jfPrefDropAfter,.jfPrefDragging').forEach(el=>el.classList.remove('jfPrefDropBefore','jfPrefDropAfter','jfPrefDragging'));
 }
@@ -200,22 +273,20 @@ for(const root of [document.getElementById('grid'),document.getElementById('jfBo
     event.dataTransfer.effectAllowed='move';
     event.dataTransfer.setData('text/plain','justfun-preference:'+jfPrefDrag.key);
     tile.classList.add('jfPrefDragging');
+    if(kind==='video'&&jfCoverVirtualState){
+      const row=tile.closest('[data-jf-virtual-row]');
+      if(row)jfCoverVirtualState.dragPin=Number(row.dataset.jfVirtualRow);
+    }
   },true);
   function destination(event){
-    if(!jfPrefDrag||jfPrefDrag.root!==root||!jfPrefSort[jfPrefDrag.kind])return null;
-    const tile=jfPrefDragTile(root,event.target);
-    if(!tile||jfPrefDragKey(tile)===jfPrefDrag.key)return null;
-    const rect=tile.getBoundingClientRect();
-    const vertical=rect.width>=rect.height*2||window.innerWidth<500;
-    return {tile,target:jfPrefDragKey(tile),side:(vertical?event.clientY<rect.top+rect.height/2:event.clientX<rect.left+rect.width/2)?'before':'after'};
+    return jfPrefDrag?.root===root?jfPrefDestination(jfPrefDrag,event.target,event.clientX,event.clientY):null;
   }
   root.addEventListener('dragover',event=>{
     if(!jfPrefDrag||jfPrefDrag.root!==root)return;
     event.stopImmediatePropagation();
-    document.querySelectorAll('.jfPrefDropBefore,.jfPrefDropAfter').forEach(el=>el.classList.remove('jfPrefDropBefore','jfPrefDropAfter'));
-    const dest=destination(event);if(!dest)return;
+    const dest=destination(event);jfPrefShowDestination(dest);
+    if(!dest)return;
     event.preventDefault();event.dataTransfer.dropEffect='move';
-    dest.tile.classList.add(dest.side==='before'?'jfPrefDropBefore':'jfPrefDropAfter');
   },true);
   root.addEventListener('dragleave',event=>{
     const tile=jfPrefDragTile(root,event.target);
@@ -224,7 +295,7 @@ for(const root of [document.getElementById('grid'),document.getElementById('jfBo
   root.addEventListener('drop',async event=>{
     if(!jfPrefDrag||jfPrefDrag.root!==root)return;
     event.preventDefault();event.stopImmediatePropagation();
-    const drag=jfPrefDrag,dest=destination(event);jfPrefDrag=null;jfPrefClearDrop();
+    const drag=jfPrefDrag,dest=destination(event);jfPrefFinishDrag();
     if(!dest||jfPrefReordering)return;
     jfPrefReordering=true;
     try{
@@ -235,7 +306,7 @@ for(const root of [document.getElementById('grid'),document.getElementById('jfBo
     finally{jfPrefReordering=false;}
   },true);
 }
-document.addEventListener('dragend',()=>{jfPrefDrag=null;jfPrefClearDrop();},true);
+document.addEventListener('dragend',()=>{if(jfPrefDrag)jfPrefFinishDrag();else jfPrefStopAutoScroll();},true);
 jfPrefRenderBar(libraryMode);
 document.getElementById('jfBatchTags').onclick=()=>jfPrefOpenTags(libraryMode,[...mediaSelectedKeys]);
 document.querySelectorAll('#sortRatingBtn,#sortMtimeBtn,#assetFolders').forEach(el=>el.addEventListener('click',e=>{if(el.id==='assetFolders'&&!e.target.closest('#fileSort'))return;if(jfPrefSort[libraryMode]){jfPrefSort[libraryMode]=false;jfPrefRefresh(libraryMode);}}));

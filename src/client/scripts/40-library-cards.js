@@ -60,6 +60,7 @@ function jfReleaseVideoWindow(){
   if(jfCoverVirtualFrame){cancelAnimationFrame(jfCoverVirtualFrame);jfCoverVirtualFrame=0;}
 }
 function jfMountVideoWindow(items){
+  if(jfPrefDeferWhileDragging('video'))return;
   return jfWithLibraryScroll(()=>jfMountVideoWindowAtViewport(items));
 }
 function jfMountVideoWindowAtViewport(items){
@@ -125,22 +126,41 @@ function jfPaintVideoWindow(force=false){
   while(last<rows.length-1&&rows[last].top<end)last++;
   if(!force&&state.first===first&&state.last===last)return;
   state.first=first;state.last=last;
-  const top=rows[first]?.top||0;
-  const bottom=rows.length?Math.max(0,state.total-rows[last].end):0;
-  let html='<div class="jfVirtualSpacer" aria-hidden="true" style="height:'+top.toFixed(2)+'px"></div>';
-  for(let i=first;i<=last;i++){
+  const indices=[];
+  for(let i=first;i<=last;i++)if(rows[i])indices.push(i);
+  const pinned=Number.isInteger(state.dragPin)&&rows[state.dragPin]?state.dragPin:null;
+  if(pinned!==null&&!indices.includes(pinned))indices.push(pinned);
+  indices.sort((a,b)=>a-b);
+  const spacer=height=>'<div class="jfVirtualSpacer" aria-hidden="true" style="height:'+Math.max(0,height).toFixed(2)+'px"></div>';
+  let html='',cursor=0;
+  for(const i of indices){
     const r=rows[i];
-    if(!r)continue;
+    if(r.top>cursor)html+=spacer(r.top-cursor);
     if(state.text){
-      html+='<div class="jfVirtualTextRow" style="--jf-cols:'+r.columns+';height:'+r.height+'px">'+r.entries.map(e=>card(e.item)).join('')+'</div>';
+      html+='<div data-jf-virtual-row="'+i+'" class="jfVirtualTextRow" style="--jf-cols:'+r.columns+';height:'+r.height+'px">'+r.entries.map(e=>card(e.item)).join('')+'</div>';
     }else{
-      html+='<div class="jfPosterRow" style="height:'+r.height.toFixed(2)+'px">'+r.entries.map(e=>{
+      html+='<div data-jf-virtual-row="'+i+'" class="jfPosterRow" style="height:'+r.height.toFixed(2)+'px">'+r.entries.map(e=>{
         return card(e.item).replace('style="--jf-video-ratio:', 'style="--jf-slot-w:'+e.width+'px;--jf-video-ratio:');
       }).join('')+'</div>';
     }
+    cursor=r.end;
   }
-  html+='<div class="jfVirtualSpacer" aria-hidden="true" style="height:'+bottom.toFixed(2)+'px"></div>';
-  state.grid.innerHTML=html;
+  html+=spacer(state.total-cursor);
+  if(pinned===null)state.grid.innerHTML=html;
+  else{
+    // Native HTML dragging ends if its source node is removed. Retain the
+    // original source row (and visible rows) while recycling distant rows.
+    const template=document.createElement('template');template.innerHTML=html;
+    const previous=new Map([...state.grid.children].filter(el=>el.hasAttribute('data-jf-virtual-row')).map(el=>[el.dataset.jfVirtualRow,el]));
+    const desired=[...template.content.children].map(el=>previous.get(el.dataset.jfVirtualRow)||el);
+    const keep=new Set(desired);
+    for(const el of [...state.grid.children])if(!keep.has(el))el.remove();
+    let at=state.grid.firstChild;
+    for(const el of desired){
+      if(el===at)at=at.nextSibling;
+      else state.grid.insertBefore(el,at);
+    }
+  }
   syncUnifiedTiles();
 }
 function jfScheduleVideoWindow(){
@@ -223,6 +243,7 @@ function jfWithLibraryScroll(work){
   }
 }
 function render() {
+  if(jfPrefDeferWhileDragging(libraryMode))return;
   return jfWithLibraryScroll(jfRenderLibraryView);
 }
 function jfRenderLibraryView() {

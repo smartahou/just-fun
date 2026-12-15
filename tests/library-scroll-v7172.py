@@ -38,6 +38,29 @@ def main():
                 page.evaluate("allItems[40].relativeDir='data';activeFolder='root';render()")
                 page.wait_for_timeout(150)
                 assert abs(page.evaluate('window.scrollY')-y)<=2,'move must preserve scroll'
+                # Drive native drag events through the actual capture handlers.
+                # The source node must survive crossing the virtualized viewport.
+                page.evaluate("""()=>{
+                    const source=[...document.querySelectorAll('#grid [data-media-key]')].find(el=>{const r=el.getBoundingClientRect();return r.top>100&&r.bottom<innerHeight;});
+                    if(!source)throw Error('no visible drag source');
+                    window.jfTestDragSource=source;
+                    source.dispatchEvent(new DragEvent('dragstart',{bubbles:true,cancelable:true,dataTransfer:new DataTransfer()}));
+                    document.body.dispatchEvent(new DragEvent('dragover',{bubbles:true,cancelable:true,clientX:640,clientY:innerHeight-2,dataTransfer:new DataTransfer()}));
+                }""")
+                page.wait_for_timeout(1300)
+                assert page.evaluate('window.scrollY')>y+500,'bottom edge must scroll'
+                assert page.evaluate('jfTestDragSource.isConnected'),'virtual source row must survive'
+                page.evaluate("""()=>document.body.dispatchEvent(new DragEvent('dragover',{bubbles:true,cancelable:true,clientX:640,clientY:2,dataTransfer:new DataTransfer()}))""")
+                lower=page.evaluate('window.scrollY')
+                page.wait_for_timeout(800)
+                assert page.evaluate('window.scrollY')<lower-300,'top edge must scroll'
+                page.evaluate("""()=>document.body.dispatchEvent(new DragEvent('dragover',{bubbles:true,cancelable:true,clientX:640,clientY:innerHeight/2,dataTransfer:new DataTransfer()}))""")
+                stopped=page.evaluate('window.scrollY')
+                page.wait_for_timeout(180)
+                assert abs(page.evaluate('window.scrollY')-stopped)<=2,'center stops scrolling'
+                page.evaluate("jfTestDragSource.dispatchEvent(new DragEvent('dragend',{bubbles:true}))")
+                assert page.evaluate("jfPrefDrag===null && jfPrefDragFrame===0")
+                print('PASS edge scrolling and pinned virtual source',flush=True)
                 page.evaluate("allItems=allItems.slice(0,2);render()")
                 assert page.evaluate("Math.abs(window.scrollY-Math.max(0,document.documentElement.scrollHeight-innerHeight))")<=2,'shortened list clamps to bottom'
                 page.evaluate("""()=>{

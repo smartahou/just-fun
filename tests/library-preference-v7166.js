@@ -21,3 +21,11 @@ assert.equal(vm.runInContext("(()=>{const xs=['a','b','c'].map(key=>({key}));con
 assert.equal(vm.runInContext("(()=>{const xs=['a','b','c'].map(key=>({key}));const e=jfPreferenceMove(xs,{},'a','c','after',100);return xs.map(x=>({...x,preference:e[x.key]})).sort((a,b)=>jfPreferenceOrder(a,b,100)).map(x=>x.key).join('')==='bca'})()",c),true,'reorder 5');
 assert.equal(vm.runInContext("(()=>{const xs=['a','b','c'].map(key=>({key}));const old={a:{score:80,at:0,count:5},b:{score:30,at:100,count:2},c:{score:-20,at:100,count:1}};const e=jfPreferenceMove(xs,old,'c','b','before',100);const sorted=xs.map(x=>({...x,preference:e[x.key]})).sort((a,b)=>jfPreferenceOrder(a,b,100+90*86400000));return sorted.map(x=>x.key).join('')==='acb'})()",c),true,'reorder 6');
 console.log('PASS 6 reorder cases');
+
+assert.equal(vm.runInContext("jfPreferenceEdgeSpeed(0,800)",c),-960);
+assert.equal(vm.runInContext("jfPreferenceEdgeSpeed(800,800)",c),960);
+assert.equal(vm.runInContext("jfPreferenceEdgeSpeed(400,800)",c),0);
+assert.equal(vm.runInContext("jfPreferenceEdgeSpeed(50,800)",c),-240);
+assert.equal(vm.runInContext("jfPreferenceEdgeSpeed(750,800)",c),240);
+assert.equal(vm.runInContext("jfPreferenceEdgeSpeed(-1,800)",c),0);
+console.log('PASS 6 drag edge speed cases');

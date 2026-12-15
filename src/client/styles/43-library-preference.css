@@ -22,3 +22,5 @@
 
 /* List order can change without navigation; do not let browser anchoring follow a moved card. */
 #grid,#jfBooksGrid,#folderTiles,#assetFolders,#jfBooksFolders,#jfMediaPreference,#jfBooksPreference{overflow-anchor:none}
+
+.jfPrefDragHint{user-select:none}
