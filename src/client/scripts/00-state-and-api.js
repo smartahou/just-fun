@@ -434,7 +434,8 @@ function choosePortraitCrop(item, previewTime) {
     let initializedGeometry = false;
     let motionMode='fixed',motionTrack=[],motionTarget=null,motionLastTime=-1,motionRecording=false,tracking=null,selectTarget=false,targetStart=null;
     let smoothTrack=null,lastSample=-Infinity,manualLive=false,dragRect=null,travelPixels=0,cropRatio=1,lastPaintX=NaN,lastMotionLabel='',lastManualTime=-1;
-    let visionWorker=null,visionReady=false,visionInit=null,visionBusy=false,visionEpoch=0,visionRequest=0,visionTimer=0,visionLastSample=-Infinity;
+    let visionWorker=null,visionReady=false,visionInit=null,visionEpoch=0,visionRequest=0,visionPending=null;
+    let autoInterpolation='smooth',autoIncomplete=false;
 
     const backdrop = document.createElement('div');
     backdrop.className = 'portraitDialogBack';
@@ -559,11 +560,12 @@ function choosePortraitCrop(item, previewTime) {
       endManual();
       if(motionRecording)recordMotion(video.currentTime,cropX,true,true);
       motionTarget=null;motionRecording=false;motionLastTime=-1;tracking=null;targetBox.hidden=true;
+      cancelVisionScan();
       visionEpoch++;
     }
     function armTarget(){
       video.pause();stopMotion();selectTarget=true;targetStart=null;frame.classList.add('portraitPicking');
-      help.textContent='框选要跟随的人物，自动识别人脸和人体。首次使用需下载模型。';
+      help.textContent='框选人物，系统会提前分析后续画面，再自动播放。';
       motionLabel('等待选择目标');
     }
     function setMode(mode,resetTrack=false){
@@ -571,7 +573,7 @@ function choosePortraitCrop(item, previewTime) {
       const fresh=motionMode==='fixed'||resetTrack;
       motionMode=mode;
       if(mode!=='track'&&!visionReady)disposeVision();
-      if(fresh&&mode!=='fixed'){motionTrack=[{t:0,x:cropX,anchor:true}];smoothTrack=null;video.currentTime=0;}
+      if(fresh&&mode!=='fixed'){motionTrack=[{t:0,x:cropX,anchor:true}];smoothTrack=null;autoInterpolation='smooth';autoIncomplete=false;video.currentTime=0;}
       for(const b of backdrop.querySelectorAll('[data-motion]'))b.setAttribute('aria-pressed',String(b.dataset.motion===mode));
       pick.hidden=mode!=='track';reset.hidden=mode==='fixed';targetBox.hidden=true;
       if(mode==='manual'){
@@ -593,9 +595,19 @@ function choosePortraitCrop(item, previewTime) {
       targetBox.style.left=Math.min(a.x,b.x)*100+'%';targetBox.style.top=Math.min(a.y,b.y)*100+'%';
       targetBox.style.width=Math.abs(a.x-b.x)*100+'%';targetBox.style.height=Math.abs(a.y-b.y)*100+'%';
     }
+    function cancelVisionScan(){
+      // Cancel the independent decoder and any pending inference; keep its
+      // completed trajectory for review/manual edits.
+      const scan=visionScan;
+      visionScan=null;
+      if(scan){scan.controller.abort();if(scan.decoder)jfDisposeVideoSource(scan.decoder);}
+      if(visionPending){const p=visionPending;visionPending=null;clearTimeout(p.timer);p.reject(Error('已取消'));}
+      if(previewReady)submit.disabled=false;
+    }
+    let visionScan=null;
     function disposeVision(){
-      if(visionTimer)clearTimeout(visionTimer);visionTimer=0;visionEpoch++;
-      visionWorker?.terminate();visionWorker=null;visionReady=false;visionBusy=false;visionInit=null;
+      cancelVisionScan();visionEpoch++;
+      visionWorker?.terminate();visionWorker=null;visionReady=false;visionInit=null;
     }
     function visionFailure(message){
       if(finished)return;
@@ -613,79 +625,171 @@ function choosePortraitCrop(item, previewTime) {
         if(finished||motionMode!=='track')throw Error('已取消');
         if(typeof Worker!=='function'||typeof createImageBitmap!=='function')throw Error('浏览器不支持后台视觉识别');
         await new Promise((resolve,reject)=>{
-          const worker=new Worker('/api/jf-vision/worker.js');visionWorker=worker;
+          const w=new Worker('/api/jf-vision/worker.js');visionWorker=w;
           const timer=setTimeout(()=>reject(Error('模型初始化超时')),60000);
-          worker.onerror=e=>{clearTimeout(timer);if(visionReady)visionFailure(e.message||'后台识别异常');else reject(Error(e.message||'后台识别启动失败'));};
-          worker.onmessage=({data:m})=>{
-            if(worker!==visionWorker)return;
+          w.onerror=e=>{clearTimeout(timer);if(w!==visionWorker)return;if(visionReady)visionFailure(e.message||'后台识别异常');else reject(Error(e.message||'后台识别启动失败'));};
+          w.onmessage=({data:m})=>{
+            if(w!==visionWorker)return;
             if(m.type==='ready'){clearTimeout(timer);visionReady=true;resolve();return;}
             if(m.type==='error'){clearTimeout(timer);if(visionReady)visionFailure(m.error);else reject(Error(m.error));return;}
-            if(m.type==='result')handleVision(m);
+            if(m.type==='result'&&visionPending?.id===m.id){
+              const p=visionPending;visionPending=null;clearTimeout(p.timer);p.resolve(m);
+            }
           };
-          worker.postMessage({type:'init'});
+          w.postMessage({type:'init'});
         });
       })();
       visionInit=promise;
       try{await promise;}finally{if(visionInit===promise)visionInit=null;}
     }
-    function handleVision(m){
-      if(visionTimer)clearTimeout(visionTimer);visionTimer=0;visionBusy=false;
-      if(!tracking||finished||motionMode!=='track')return;
-      if(m.id!==tracking.request){if(!tracking.box)requestVision(video.currentTime);return;}
-      const choice=jfVisionChoose(m.candidates,tracking.box,tracking.seed);
-      if(!choice){
-        // Missing detection is not a reason to jump to another person.
-        motionTarget=null;
-        if(!tracking.box||m.t-tracking.lastSeen>1.2){stopMotion();video.pause();motionLabel('目标暂时丢失');help.textContent='没有可靠识别到所选人物，保持当前位置；请重新选人。';return;}
-        motionLabel('暂时遮挡 · 保持位置');return;
-      }
-      tracking.box=choice;tracking.lastSeen=m.t;
-      showTarget({x:choice.x,y:choice.y},{x:choice.x+choice.w,y:choice.y+choice.h});
-      const ratio=cropWidth/imageWidth;
-      motionTarget=ratio<1?Math.max(0,Math.min(1,(choice.x+choice.w/2-ratio/2)/(1-ratio))):.5;
-      if(!motionRecording){
-        lastSample=-Infinity;recordMotion(video.currentTime,cropX,true,true);motionLastTime=video.currentTime;motionRecording=true;
-        video.play().catch(()=>{help.textContent='已识别目标，点击播放开始跟踪。';});
-      }
-      motionLabel(choice.kind==='face'?'正在跟踪人脸':'正在跟踪人体');
+    function waitVisionMedia(decoder,events,predicate,signal){
+      if(signal.aborted)return Promise.reject(Error('已取消'));
+      if(predicate())return Promise.resolve();
+      return new Promise((resolve,reject)=>{
+        const cleanup=()=>{clearTimeout(timer);for(const name of events)decoder.removeEventListener(name,check);decoder.removeEventListener('error',fail);signal.removeEventListener('abort',abort);};
+        const done=()=>{cleanup();resolve();},fail=()=>{cleanup();reject(Error('无法读取后续视频帧'));},abort=()=>{cleanup();reject(Error('已取消'));};
+        const check=()=>{if(predicate())done();};
+        const timer=setTimeout(fail,15000);
+        for(const name of events)decoder.addEventListener(name,check);
+        decoder.addEventListener('error',fail,{once:true});signal.addEventListener('abort',abort,{once:true});
+        check();
+      });
     }
-    async function requestVision(t){
-      if(!tracking||!visionReady||visionBusy||finished)return;
-      visionBusy=true;visionLastSample=t;
-      const current=tracking,epoch=visionEpoch,id=++visionRequest;current.request=id;
-      let bitmap;
+    async function visionBitmap(source,rotated){
+      const rotation=rotated?0:Number(item.rotation||0),turned=rotation===90||rotation===270;
+      const sw=source.videoWidth||source.width,sh=source.videoHeight||source.height;
+      const w=Math.min(480,turned?sh:sw),h=Math.max(1,Math.round(w*(turned?sw:sh)/(turned?sh:sw)));
+      if(!rotation)return createImageBitmap(source,{resizeWidth:w,resizeHeight:h});
+      const c=document.createElement('canvas');c.width=w;c.height=h;
+      const ctx=c.getContext('2d');
+      if(rotation===90){ctx.translate(w,0);ctx.rotate(Math.PI/2);}
+      else if(rotation===180){ctx.translate(w,h);ctx.rotate(Math.PI);}
+      else if(rotation===270){ctx.translate(0,h);ctx.rotate(-Math.PI/2);}
+      ctx.drawImage(source,0,0,turned?h:w,turned?w:h);
+      return createImageBitmap(c);
+    }
+    async function inferVision(scan,source,t,rotated){
+      const bitmap=await visionBitmap(source,rotated);
+      if(visionScan!==scan||scan.controller.signal.aborted||!visionWorker){bitmap.close();throw Error('已取消');}
+      return new Promise((resolve,reject)=>{
+        const id=++visionRequest;
+        const timer=setTimeout(()=>{if(visionPending?.id===id){visionPending=null;reject(Error('识别超时'));}},15000);
+        visionPending={id,timer,resolve,reject};
+        try{visionWorker.postMessage({type:'frame',bitmap,id,t,anchor:scan.box,forcePose:scan.count%4===0},[bitmap]);}
+        catch(e){clearTimeout(timer);visionPending=null;bitmap.close();reject(e);}
+      });
+    }
+    function rebuildVisionTrack(scan){
+      const planned=jfVisionPlan(scan.samples,cropWidth/imageWidth);
+      if(!planned.length)return;
+      if(scan.scanned>planned.at(-1).t+.001)planned.push({t:Math.round(scan.scanned*1000)/1000,x:planned.at(-1).x,anchor:true});
+      motionTrack=scan.prefix.concat(planned);
+      smoothTrack=motionTrack.map(({t,x})=>({t,x}));
+    }
+    function syncVisionPlayback(){
+      const scan=visionScan;if(!scan||finished||video.seeking)return;
+      const buffer=jfVisionBufferState(video.currentTime,scan.scanned,scan.duration,scan.step,scan.complete,!video.paused);
+      if(scan.intent&&!buffer.canPlay){
+        if(!video.paused)video.pause();
+        scan.buffering=true;
+      }else if(scan.intent&&buffer.canPlay&&video.paused&&!video.ended&&!scan.playPending){
+        scan.buffering=false;scan.playPending=true;
+        video.play().catch(()=>{scan.intent=false;help.textContent='点击播放查看已分析画面。';}).finally(()=>{scan.playPending=false;});
+      }
+      const pct=Math.min(100,Math.round(scan.scanned/Math.max(.01,scan.duration)*100));
+      updatePlayButton();
+      if(scan.complete)motionLabel('分析完成 · 可回看');
+      else if(scan.buffering)motionLabel('正在提前分析 '+pct+'%');
+      else motionLabel('已分析 '+pct+'% · 提前 '+Math.max(0,scan.scanned-video.currentTime).toFixed(1)+' 秒');
+    }
+    function acceptVision(scan,m){
+      const predicted=jfVisionPredictBox(scan.box,scan.prior,m.t);
+      const choice=jfVisionChoose(m.candidates,predicted,scan.seed);
+      scan.scanned=m.t;scan.count++;
+      if(!choice){
+        if(!scan.box||m.t-scan.lastSeen>Math.max(1.2,scan.step*1.5))return false;
+      }else{
+        scan.prior=scan.box;scan.box={...choice,t:m.t};scan.lastSeen=m.t;
+        scan.samples.push({t:m.t,x:choice.x+choice.w/2,box:choice});
+      }
+      rebuildVisionTrack(scan);
+      syncVisionPlayback();return true;
+    }
+    async function scanVision(scan){
+      const signal=scan.controller.signal;
       try{
-        // Downsize only the inference input. No getImageData/readback loop.
-        const w=Math.min(480,canvas.width),h=Math.max(1,Math.round(canvas.height*w/canvas.width));
-        bitmap=await createImageBitmap(canvas,{resizeWidth:w,resizeHeight:h});
-        if(finished||epoch!==visionEpoch||tracking!==current||!visionWorker){bitmap.close();visionBusy=false;return;}
-        visionWorker.postMessage({type:'frame',bitmap,id,t},[bitmap]);bitmap=null;
-        visionTimer=setTimeout(()=>visionFailure('识别超时'),15000);
-      }catch(e){bitmap?.close();visionBusy=false;if(epoch===visionEpoch)visionFailure(e.message);}
+        const first=await inferVision(scan,canvas,scan.start,true);
+        if(visionScan!==scan)return;
+        if(!acceptVision(scan,first))throw Error('未识别到框选的人物，请重新选人');
+        const decoder=document.createElement('video');scan.decoder=decoder;
+        decoder.muted=true;decoder.playsInline=true;decoder.preload='auto';
+        jfSetVideoSource(decoder,item.mediaUrl,item);
+        await waitVisionMedia(decoder,['loadedmetadata','loadeddata','canplay'],()=>decoder.readyState>=2,signal);
+        for(let t=Math.min(scan.end,scan.start+scan.step);t<=scan.end+.0001;){
+          if(signal.aborted||visionScan!==scan)return;
+          if(Math.abs(decoder.currentTime-t)>.001)decoder.currentTime=t;
+          await waitVisionMedia(decoder,['seeked','loadeddata','canplay'],()=>!decoder.seeking&&decoder.readyState>=2&&Math.abs(decoder.currentTime-t)<.06,signal);
+          const result=await inferVision(scan,decoder,t,false);
+          if(visionScan!==scan)return;
+          if(!acceptVision(scan,result)){
+            // Stop at the last reliable section, not at a guessed identity.
+            scan.scanned=scan.lastSeen;rebuildVisionTrack(scan);
+            cancelVisionScan();video.pause();autoIncomplete=true;
+            tracking=null;targetBox.hidden=true;
+            help.textContent='后续 '+formatTime(scan.lastSeen)+' 附近目标丢失。跳到该位置重新选人，或手动修正。';
+            motionLabel('跟踪中断 · 已保留分析结果');return;
+          }
+          if(t>=scan.end-.0001)break;
+          t=Math.min(scan.end,t+scan.step);
+          // Yield to the UI even if local decoding and inference are fast.
+          await new Promise(resolve=>setTimeout(resolve,0));
+        }
+        if(visionScan!==scan)return;
+        scan.scanned=scan.duration;scan.complete=true;autoIncomplete=false;
+        rebuildVisionTrack(scan);submit.disabled=false;
+        help.textContent='已提前分析剩余视频，可拖动进度回看或直接生成。';
+        syncVisionPlayback();
+      }catch(e){if(visionScan===scan&&!signal.aborted)visionFailure(e.message);}
+      finally{if(scan.decoder){jfDisposeVideoSource(scan.decoder);scan.decoder=null;}}
     }
     async function selectPatch(a,b){
+      if(video.seeking||video.readyState<2){help.textContent='等待画面加载完成后重新选人。';return;}
       const seed={x:Math.min(a.x,b.x),y:Math.min(a.y,b.y),w:Math.abs(a.x-b.x),h:Math.abs(a.y-b.y)};
       if(seed.w<.025||seed.h<.025){targetBox.hidden=true;help.textContent='框选范围太小，请重新选人。';return;}
+      video.pause();
       const epoch=++visionEpoch;
       motionLabel('准备视觉模型…');help.textContent='首次需要联网下载模型，之后本地离线识别。';
+      submit.disabled=true;
       try{
         await ensureVision();
         if(finished||motionMode!=='track'||epoch!==visionEpoch)return;
-        tracking={seed,box:null,lastSeen:video.currentTime,request:0};visionLastSample=-Infinity;
-        motionLabel('正在识别所选人物');requestVision(video.currentTime);
+        const duration=video.duration,start=video.currentTime;
+        if(!Number.isFinite(duration)||duration<=0)throw Error('无法读取视频时长');
+        const prefix=motionTrack.filter(p=>p.t<start-.001);
+        const budget=Math.max(30,Math.min(1200,1790-prefix.length));
+        if(prefix.length>1750)throw Error('已有轨迹点太多，请重新录制');
+        const scan={seed,box:null,prior:null,samples:[],prefix,start,duration,end:Math.max(start,duration-.06),step:Math.max(.16,(duration-start)/budget),scanned:start,lastSeen:start,count:0,intent:true,buffering:true,complete:false,controller:new AbortController(),decoder:null};
+        visionScan=scan;tracking=scan;autoInterpolation='monotone';autoIncomplete=true;motionRecording=false;
+        help.textContent='正在分析后续画面，准备好后会自动播放；可随时暂停或重新选人。';
+        motionLabel('正在提前分析');
+        scanVision(scan);
       }catch(e){if(!finished&&epoch===visionEpoch&&motionMode==='track')visionFailure(e.message);}
     }
     function updateMotion(){
       if(motionMode==='fixed'||video.seeking)return;
       const t=video.currentTime;
-      if(tracking&&!video.paused&&t-visionLastSample>=.10)requestVision(t);
-      if(manualLive&&!video.paused){
+      if(visionScan){
+        cropX=jfPortraitXAt(playbackTrack(),t,autoInterpolation);
+        // Show detections from the displayed timestamp, not the future decoder.
+        const samples=visionScan.samples;
+        let lo=0,hi=samples.length-1;
+        while(lo<hi){const mid=(lo+hi+1)>>1;if(samples[mid].t<=t)lo=mid;else hi=mid-1;}
+        const p=samples[lo];
+        if(p&&Math.abs(t-p.t)<=Math.max(.6,visionScan.step*1.5)){const b=p.box;showTarget({x:b.x,y:b.y},{x:b.x+b.w,y:b.y+b.h});}else targetBox.hidden=true;
+        syncVisionPlayback();
+      }else if(manualLive&&!video.paused){
         recordMotion(t,cropX);
-      }else if(tracking&&motionRecording&&!video.paused){
-        const dt=motionLastTime<0?0:Math.max(0,Math.min(.25,t-motionLastTime));motionLastTime=t;
-        if(motionTarget!==null)cropX=jfPortraitApproach(cropX,motionTarget,dt);
-        recordMotion(t,cropX);
-      }else if(!motionRecording)cropX=jfPortraitXAt(playbackTrack(),t);
+      }else if(!motionRecording)cropX=jfPortraitXAt(playbackTrack(),t,autoInterpolation);
       paintCrop();
     }
 
@@ -730,9 +834,11 @@ function choosePortraitCrop(item, previewTime) {
     submit.addEventListener('click', () => {
       if(!previewReady)return;
       if(motionMode==='fixed'){finish(cropX);return;}
+      if(visionScan&&!visionScan.complete)return;
+      if(autoIncomplete&&motionMode==='track'&&!confirm('后续仍有未分析区间，将保持最后取景位置。仍然生成？'))return;
       stopMotion();
       const track=jfPortraitNormalizeTrack(playbackTrack());
-      finish({cropX:track[0]?.x??cropX,cropTrack:track});
+      finish({cropX:track[0]?.x??cropX,cropTrack:track,cropInterpolation:autoInterpolation});
     });
     slider.addEventListener('input', () => setCropX(Number(slider.value) / 100));
 
@@ -779,11 +885,17 @@ function choosePortraitCrop(item, previewTime) {
     }
 
     function updatePlayButton() {
-      playButton.textContent = video.paused ? (video.ended ? '↻ 重播' : '▶ 播放') : 'Ⅱ 暂停';
+      playButton.textContent = video.paused ? (video.ended ? '↻ 重播' : visionScan?.intent&&!visionScan.complete?'Ⅱ 暂停预览':'▶ 播放') : 'Ⅱ 暂停';
     }
 
     function togglePlayback() {
       if (!previewReady) return;
+      if(visionScan){
+        const scan=visionScan;
+        if(scan.intent&&!video.ended){scan.intent=false;video.pause();updatePlayButton();}
+        else{if(video.ended)video.currentTime=0;scan.intent=true;syncVisionPlayback();}
+        return;
+      }
       if (video.paused || video.ended) {
         if (video.ended) video.currentTime = 0;
         video.play().catch(() => {
@@ -799,7 +911,8 @@ function choosePortraitCrop(item, previewTime) {
     timeline.addEventListener('input', () => {
       const duration = Number.isFinite(video.duration) ? video.duration : 0;
       if (duration <= 0) return;
-      stopMotion();
+      if(!visionScan)stopMotion();
+      else if(!visionScan.complete){video.pause();}
       video.currentTime = Math.min(duration, Math.max(0, Number(timeline.value)));
       updateProgress();
     });
@@ -879,9 +992,9 @@ function choosePortraitCrop(item, previewTime) {
 
     video.addEventListener('play', () => { updatePlayButton(); scheduleFrames(); });
     video.addEventListener('pause', () => {endManual();stopFrames();updatePlayButton();drawVideoFrame();});
-    video.addEventListener('ended', () => { stopMotion();stopFrames(); updatePlayButton(); updateProgress(); });
+    video.addEventListener('ended', () => { if(visionScan)visionScan.intent=false;else stopMotion();stopFrames(); updatePlayButton(); updateProgress(); });
     video.addEventListener('timeupdate', updateProgress);
-    video.addEventListener('seeking',()=>{if(motionMode!=='fixed')stopMotion();});
+    video.addEventListener('seeking',()=>{if(motionMode!=='fixed'&&!visionScan)stopMotion();});
     video.addEventListener('seeked', () => { drawVideoFrame(); updateProgress(); scheduleFrames(); });
     video.addEventListener('error', () => {
       if (finished) return;

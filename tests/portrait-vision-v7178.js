@@ -7,3 +7,17 @@ assert.equal(vm.runInContext("(()=>jfVisionChoose([{x:.8,y:.1,w:.1,h:.1}],null,{
 assert.equal(vm.runInContext("(()=>jfVisionChoose([], {x:.2,y:.1,w:.1,h:.2})===null)()",c),true,'association 6');
 assert.equal(vm.runInContext("(()=>jfVisionChoose([{x:.13,y:.1,w:.08,h:.1},{x:.31,y:.1,w:.08,h:.1}],{x:.22,y:.1,w:.08,h:.1})===null)()",c),true,'association 7');
 console.log('PASS 7 vision association cases');
+
+vm.runInContext(fs.readFileSync('src/shared/portrait-motion.js','utf8'),c);
+assert.equal(vm.runInContext("(()=>{const p=[{t:0,x:.2},{t:1,x:.4},{t:2,x:.6}];return Math.abs(jfPortraitXAt(p,.5,'monotone')-.3)<1e-9&&Math.abs(jfPortraitXAt(p,1.5,'monotone')-.5)<1e-9})()",c),true,'lookahead 1');
+assert.equal(vm.runInContext("(()=>{const p=[{t:0,x:.2},{t:1,x:.8},{t:2,x:.3},{t:3,x:.3}];for(let i=0;i<=300;i++){const t=i/100,x=jfPortraitXAt(p,t,'monotone');const k=Math.min(2,Math.floor(t));if(x<Math.min(p[k].x,p[k+1].x)-1e-9||x>Math.max(p[k].x,p[k+1].x)+1e-9)return false;}return true})()",c),true,'lookahead 2');
+assert.equal(vm.runInContext("(()=>{const p=Array.from({length:11},(_,i)=>({t:i*.2,x:.25+i*.02}));const q=jfVisionPlan(p,.3);return q[4].x> (.33-.15)/.7&&Math.abs((q[5].x-q[4].x)-(.02/.7))<.001})()",c),true,'lookahead 3');
+assert.equal(vm.runInContext("(()=>{const q=jfVisionPlan([{t:0,x:.5},{t:.2,x:.5},{t:.4,x:.5}],.3);return q.every(p=>p.x===.5)})()",c),true,'lookahead 4');
+assert.equal(vm.runInContext("(()=>{const q=jfVisionPlan([{t:0,x:.5},{t:.2,x:.7},{t:.4,x:.5}],.3);return q.every(p=>p.x===.5)})()",c),true,'lookahead 5');
+assert.equal(vm.runInContext("(()=>{const p=jfVisionPredictBox({x:.3,y:.1,w:.1,h:.1,t:1},{x:.2,y:.1,w:.1,h:.1,t:0},1.5);return Math.abs(p.x-.35)<1e-9})()",c),true,'lookahead 6');
+assert.equal(vm.runInContext("(()=>!jfVisionBufferState(3,3.2,10,.2,false,true).canPlay)()",c),true,'lookahead 7');
+assert.equal(vm.runInContext("(()=>jfVisionBufferState(3,5,10,.2,false,false).canPlay)()",c),true,'lookahead 8');
+assert.equal(vm.runInContext("(()=>jfVisionBufferState(9.99,10,10,.2,true,false).canPlay)()",c),true,'lookahead 9');
+assert.equal(vm.runInContext("(()=>{const q=jfVisionPlan([{t:0,x:.1},{t:.2,x:.2},{t:.4,x:.3},{t:.6,x:.4}],.3);return q.every(p=>p.x>=0&&p.x<=1)&&q.at(-1).x===.3571})()",c),true,'lookahead 10');
+assert.equal(vm.runInContext("(()=>{const p=[{t:0,x:.2},{t:1,x:.4},{t:2,x:.6}];return jfPortraitExpression(p,'monotone').includes('0.20000000')&&jfPortraitXAt(p,.25,'smooth')<jfPortraitXAt(p,.25,'monotone')})()",c),true,'lookahead 11');
+console.log('PASS 11 lookahead and interpolation cases');

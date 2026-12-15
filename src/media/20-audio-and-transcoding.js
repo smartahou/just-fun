@@ -84,7 +84,7 @@ async function extractAudio(key,progressId=null){
 // 9:16 生成任务按源视频去重，避免按钮重复点击同时写入多份文件。
 const portraitJobs = new Set();
 
-async function createPortraitFromItem(item, cropX = 0.5, progressId=null,cropTrack=null,trackHash='') {
+async function createPortraitFromItem(item, cropX = 0.5, progressId=null,cropTrack=null,trackHash='',interpolation='smooth') {
   if (!HAS_FFMPEG) {
     throw new Error('需要安装 FFmpeg 并将 ffmpeg 加入 PATH');
   }
@@ -108,7 +108,7 @@ async function createPortraitFromItem(item, cropX = 0.5, progressId=null,cropTra
   const extraRotation = Number(item.rotation || 0);
   if (transforms[extraRotation]) filterParts.push(transforms[extraRotation]);
   if(cropTrack)filterParts.push('setpts=PTS-STARTPTS');
-  const cropPosition=cropTrack?"'trunc((iw-ow)*("+jfPortraitExpression(cropTrack)+")/2)*2'":'trunc((iw-ow)*'+cropX.toFixed(3)+'/2)*2';
+  const cropPosition=cropTrack?"'trunc((iw-ow)*("+jfPortraitExpression(cropTrack,interpolation)+")/2)*2'":'trunc((iw-ow)*'+cropX.toFixed(3)+'/2)*2';
   filterParts.push(
     'crop=trunc(min(iw\\,ih*9/16)/2+0.5)*2:' +
     'trunc(min(ih\\,iw*16/9)/2+0.5)*2:' +
@@ -181,7 +181,7 @@ async function createPortraitFromItem(item, cropX = 0.5, progressId=null,cropTra
       portraitSourceKey: item.key,
       portraitAspect: '9:16',
       portraitCropX: cropX,
-      ...(cropTrack?{portraitTrackHash:trackHash,portraitCropTrack:cropTrack}:{}),
+      ...(cropTrack?{portraitTrackHash:trackHash,portraitCropTrack:cropTrack,portraitCropInterpolation:interpolation}:{}),
       cover: '', coverTime: 0,
       duration: 0, durationText: '',
       width: 0, height: 0, resolution: '', codec: '',

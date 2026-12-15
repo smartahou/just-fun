@@ -4,7 +4,9 @@
 >
 > Immersion first, tools second. A local-first media, reading and note-taking workspace.
 
-**当前版本：v7.178 / Current version: v7.178** · 持续迭代 / Actively evolving
+**当前版本：v7.179 / Current version: v7.179** · 持续迭代 / Actively evolving
+
+**v7.179 · 前视自动运镜候选**：独立解码后续视频、真实未来轨迹缓冲、约0.22秒前视构图、连续单调三次插值、运动位置关联及按需人体推理；预览及导出使用同一轨迹。
 
 **v7.178 · MediaPipe 自动取景候选**：人脸检测 + 人体姿态后备、Worker 单帧背压、位置关联及遮挡保持；首次下载固定版本模型到本地，之后离线，视频不上传。手动取景不变。
 

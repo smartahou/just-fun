@@ -69,8 +69,10 @@ function jfPortraitVisionWorker(){
       }
       // Head and shoulder geometry, not expression/texture. Use pose even when
       // a face is present so the next occluded frame has a meaningful fallback.
-      const body=pose.detect(bitmap);
-      for(const p of body.landmarks||[]){
+      const anchor=m.anchor;
+      const nearby=anchor&&candidates.some(f=>Math.hypot(f.x+f.w/2-anchor.x-anchor.w/2,f.y+f.h/2-anchor.y-anchor.h/2)<Math.max(.09,anchor.w*.8));
+      const body=m.forcePose||!nearby?pose.detect(bitmap):null;
+      for(const p of body?.landmarks||[]){
         const valid=i=>p[i]&&Number.isFinite(p[i].x)&&Number.isFinite(p[i].y)&&(p[i].visibility??1)>.35;
         if(!valid(11)||!valid(12))continue;
         const a=p[11],b=p[12],sx=(a.x+b.x)/2,sy=(a.y+b.y)/2;

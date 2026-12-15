@@ -987,10 +987,11 @@ function startServer() {
             // 取 0.1% 精度；旧版居中裁剪数据默认视为 50%。
             const cropX = Math.round(rawCropX * 1000) / 1000;
             let cropTrack=null,trackHash='';
+            const interpolation=body.cropInterpolation==='monotone'?'monotone':'smooth';
             if(body.cropTrack!==undefined){
               try{cropTrack=jfPortraitNormalizeTrack(body.cropTrack);
                 if(Number(item.duration)>0&&cropTrack.at(-1).t>Number(item.duration)+1)throw Error('轨迹超出视频时长');
-                trackHash=crypto.createHash('sha256').update(JSON.stringify(cropTrack)).digest('hex');
+                trackHash=crypto.createHash('sha256').update(JSON.stringify(interpolation==='smooth'?cropTrack:{interpolation,cropTrack})).digest('hex');
               }catch(error){sendJson(res,{ok:false,error:error.message},400);return;}
             }
             const existing = catalog.items.find(x =>
@@ -1011,7 +1012,7 @@ function startServer() {
             portraitJobs.add(item.key);
             beginMediaProgress(body.jobId,'生成竖屏视频');
             try {
-              const created = await createPortraitFromItem(item, cropX,body.jobId,cropTrack,trackHash);
+              const created = await createPortraitFromItem(item, cropX,body.jobId,cropTrack,trackHash,interpolation);
               finishMediaProgress(body.jobId);
               sendJson(res, {ok:true,reused:false,item:itemPublic(created)});
             } catch (error) {

@@ -8,28 +8,47 @@ function jfPortraitNormalizeTrack(points){
   });
 }
 
-function jfPortraitXAt(points,t){
+function jfPortraitCoefficients(points,i,mode='smooth'){
+  const a=points[i],b=points[i+1],d=b.x-a.x,h=b.t-a.t;
+  if(mode!=='monotone')return [a.x,0,3*d,-2*d];
+  const slope=j=>(points[j+1].x-points[j].x)/(points[j+1].t-points[j].t);
+  const tangent=j=>{
+    if(j===0)return slope(0);
+    if(j===points.length-1)return slope(j-1);
+    const l=slope(j-1),r=slope(j);
+    if(l*r<=0)return 0;
+    const hl=points[j].t-points[j-1].t,hr=points[j+1].t-points[j].t;
+    const w1=2*hr+hl,w2=hr+2*hl;
+    return (w1+w2)/(w1/l+w2/r);
+  };
+  const m0=tangent(i)*h,m1=tangent(i+1)*h;
+  return [a.x,m0,3*d-2*m0-m1,-2*d+m0+m1];
+}
+
+function jfPortraitXAt(points,t,mode='smooth'){
   if(!points.length)return .5;
   if(t<=points[0].t)return points[0].x;
   let lo=0,hi=points.length-1;
   if(t>=points[hi].t)return points[hi].x;
   while(hi-lo>1){const mid=(lo+hi)>>1;if(t<points[mid].t)hi=mid;else lo=mid;}
   const a=points[lo],b=points[hi],u=(t-a.t)/(b.t-a.t);
-  return a.x+(b.x-a.x)*u*u*(3-2*u);
+  const c=jfPortraitCoefficients(points,lo,mode);
+  return Math.max(0,Math.min(1,((c[3]*u+c[2])*u+c[1])*u+c[0]));
 }
 
-function jfPortraitExpression(points){
-  const num=n=>Number(n).toFixed(4);
+function jfPortraitExpression(points,mode='smooth'){
+  const num=n=>Number(n).toFixed(8);
   if(points.length===1)return num(points[0].x);
   function branch(lo,hi){
     if(hi-lo===1){
       const a=points[lo],b=points[hi],u='((t-'+num(a.t)+')/'+num(b.t-a.t)+')';
-      return '('+num(a.x)+'+('+num(b.x-a.x)+')*'+u+'*'+u+'*(3-2*'+u+'))';
+      const c=jfPortraitCoefficients(points,lo,mode).map(num);
+      return '((('+c[3]+'*'+u+'+('+c[2]+'))*'+u+'+('+c[1]+'))*'+u+'+('+c[0]+'))';
     }
     const mid=(lo+hi)>>1;
     return 'if(lt(t,'+num(points[mid].t)+'),'+branch(lo,mid)+','+branch(mid,hi)+')';
   }
-  return 'if(lte(t,'+num(points[0].t)+'),'+num(points[0].x)+',if(gte(t,'+num(points.at(-1).t)+'),'+num(points.at(-1).x)+','+branch(0,points.length-1)+'))';
+  return 'if(lte(t,'+num(points[0].t)+'),'+num(points[0].x)+',if(gte(t,'+num(points.at(-1).t)+'),'+num(points.at(-1).x)+',clip('+branch(0,points.length-1)+',0,1)))';
 }
 
 function jfPortraitApproach(current,target,seconds,dead=.035,maxSpeed=.50){
