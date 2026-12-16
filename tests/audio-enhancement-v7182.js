@@ -25,3 +25,5 @@ assert.equal(crypto.createHash('sha1').update('blob '+vendor.length+'\0').update
  module._rnnoise_destroy(state);module._free(ptr);assert.equal(finite,12*480);
  console.log('PASS DSP cases and actual embedded RNNoise WASM processing');
 })().catch(e=>{console.error(e);process.exitCode=1});
+
+assert.equal(vm.runInContext("(()=>{const full=measure({gain:1,auto:true,gate:'off',volume:1},.04),quiet=measure({gain:1,auto:true,gate:'off',volume:.25},.01);return quiet.rms/full.rms>.20&&quiet.rms/full.rms<.30})()",c),true,'AGC respects user volume');

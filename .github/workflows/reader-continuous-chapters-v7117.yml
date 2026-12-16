@@ -84,6 +84,8 @@ jobs:
           test -n "$CHROME"
           sudo ln -sf "$CHROME" /usr/bin/chromium
           /usr/bin/chromium --version
+      - name: Real Chromium - audio enhancement and RNNoise
+        run: python tests/audio-enhancement-browser-v7183.py
       - name: Real Chromium - PiP immersion controls
         run: python tests/pip-immersion-v7175.py
       - name: Real Chromium - library scroll preservation

@@ -1,0 +1,103 @@
+#!/usr/bin/env python3
+"""Isolated real Chromium: actual media, DSP, WASM, mute, player lifecycle.
+Synthetic signals only. This is not a subjective speech-quality or OS PiP test."""
+import pathlib, tempfile, subprocess, json, math, time
+from playwright.sync_api import sync_playwright, expect
+from isolated import ROOT, launch, stop
+
+def fixture(lib):
+    for name,src in [('quiet.wav','sine=frequency=440:sample_rate=48000:duration=60'),('noise.wav','anoisesrc=color=white:amplitude=0.035:sample_rate=48000:duration=60')]:
+        args=['ffmpeg','-loglevel','error','-nostdin','-y','-f','lavfi','-i',src]
+        if name=='quiet.wav': args+=['-af','volume=0.10']
+        subprocess.run(args+['-c:a','pcm_s16le',str(lib/name)],check=True,timeout=30)
+    subprocess.run(['ffmpeg','-loglevel','error','-nostdin','-y','-f','lavfi','-i','testsrc2=size=160x120:rate=15:duration=35','-f','lavfi','-i','sine=frequency=550:sample_rate=48000:duration=35','-af','volume=0.10','-c:v','libx264','-preset','ultrafast','-pix_fmt','yuv420p','-c:a','aac','-shortest',str(lib/'quiet.mp4')],check=True,timeout=40)
+
+def main():
+    with tempfile.TemporaryDirectory(prefix='jf-architecture-test-audio-enhancement-') as tmp:
+        root=pathlib.Path(tmp);lib=root/'library';lib.mkdir();fixture(lib)
+        proc=log=None
+        try:
+            proc,port,log=launch(ROOT/'dist/douyin.js',lib,root/'home')
+            with sync_playwright() as pw:
+                browser=pw.chromium.launch(headless=True,executable_path='/usr/bin/chromium',args=['--no-sandbox','--autoplay-policy=no-user-gesture-required'])
+                page=browser.new_page(viewport={'width':1280,'height':850})
+                page.goto(f'http://127.0.0.1:{port}/',wait_until='domcontentloaded')
+                page.wait_for_function("allItems.filter(x=>x.kind==='audio').length===2&&allItems.some(x=>x.kind==='video')",timeout=45000)
+                page.evaluate("""()=>{
+                    window.jfTestAudio=()=>document.querySelector('#audioDock audio');
+                    window.jfTestGraph=m=>jfAudioRecords.get(m)?.graph;
+                    window.jfTestMeasure=async m=>{
+                        const g=jfTestGraph(m);
+                        if(!g)throw Error('no audio graph');
+                        const a=g.ctx.createAnalyser();a.fftSize=2048;g.output.connect(a);
+                        await new Promise(r=>setTimeout(r,500));
+                        let sum=0,peak=0,n=0;const data=new Float32Array(a.fftSize);
+                        for(let j=0;j<5;j++){
+                            a.getFloatTimeDomainData(data);
+                            for(const v of data){if(!Number.isFinite(v))throw Error('nonfinite sample');sum+=v*v;peak=Math.max(peak,Math.abs(v));n++;}
+                            await new Promise(r=>setTimeout(r,50));
+                        }
+                        g.output.disconnect(a);return {rms:Math.sqrt(sum/n),peak};
+                    };
+                    openAudioDock(allItems.find(x=>x.kind==='audio'&&String(x.originalName||x.title).includes('quiet')).key);
+                }""")
+                page.wait_for_function("jfTestAudio()&&!jfTestAudio().paused&&jfTestAudio().currentTime>.1")
+                page.locator('#audioDock [data-audio-action=enhance]').evaluate('el=>el.click()')
+                d=page.locator('dialog.jfAudioEnhanceDialog[open]')
+                expect(d).to_be_visible()
+                d.locator('[data-gain]').evaluate("(el)=>{el.value='400';el.dispatchEvent(new Event('input',{bubbles:true}))}")
+                page.wait_for_function("jfTestGraph(jfTestAudio())?.dsp",timeout=15000)
+                boost=page.evaluate("jfTestMeasure(jfTestAudio())")
+                assert boost['rms']>.02 and boost['peak']<.895,boost
+                page.evaluate("jfTestAudio().volume=.25")
+                low=page.evaluate("jfTestMeasure(jfTestAudio())")
+                assert low['rms']<boost['rms']*.40 and low['rms']>boost['rms']*.12,(boost,low)
+                page.evaluate("jfTestAudio().muted=true")
+                silent=page.evaluate("jfTestMeasure(jfTestAudio())")
+                assert silent['rms']<.0001,silent
+                page.evaluate("jfTestAudio().muted=false;jfTestAudio().volume=1")
+                d.get_by_role('button',name='原声',exact=True).click()
+                assert page.evaluate("!jfTestGraph(jfTestAudio())&&jfAudioRecords.get(jfTestAudio()).direct")
+                d.locator('[data-close]').click()
+                print('PASS real media volume boost, native volume, mute, original bypass',flush=True)
+                page.evaluate("""()=>{window.jfOldAudio=jfTestAudio();openAudioDock(allItems.find(x=>x.kind==='audio'&&String(x.originalName||x.title).includes('noise')).key);jfAudioSave('audio',{gain:1.1});jfAudioApply(jfTestAudio(),'audio',true);}""")
+                page.wait_for_function("jfTestAudio()!==jfOldAudio&&!jfTestAudio().paused&&jfTestGraph(jfTestAudio())?.dsp")
+                dry=page.evaluate("jfTestMeasure(jfTestAudio())")
+                page.evaluate("jfAudioSave('audio',{gain:1.1,noise:'medium'});jfAudioApply(jfTestAudio(),'audio',true)")
+                page.wait_for_function("jfTestGraph(jfTestAudio())?.aiReady===true",timeout=30000)
+                wet=page.evaluate("jfTestMeasure(jfTestAudio())")
+                assert dry['rms']>.002 and wet['rms']<dry['rms']*.9,(dry,wet)
+                assert page.evaluate("jfTestGraph(jfTestAudio()).rnnoise!==null")
+                page.evaluate("jfAudioSave('audio',{gain:1.1,noise:'off'});jfAudioApply(jfTestAudio(),'audio',true)")
+                assert page.evaluate("jfTestGraph(jfTestAudio()).rnnoise===null")
+                dry_again=page.evaluate("jfTestMeasure(jfTestAudio())")
+                assert dry_again['rms']>dry['rms']*.7,(dry,dry_again)
+                page.evaluate("window.jfNoiseAudio=jfTestAudio();closeAudioDock()")
+                assert page.evaluate("!jfAudioRecords.get(jfNoiseAudio).graph&&!jfAudioLive.has(jfNoiseAudio)&&jfNoiseAudio.paused")
+                print('PASS actual RNNoise AudioWorklet white-noise suppression, bypass, teardown',flush=True)
+                page.evaluate("""()=>{jfAudioSave('video',{gain:3});rememberMediaFolder('all');render();openFeed(allItems.find(x=>x.kind==='video').key);}""")
+                page.wait_for_function("feedAudibleVideo()&&!feedAudibleVideo().paused&&jfTestGraph(feedAudibleVideo())?.dsp",timeout=20000)
+                page.evaluate("document.getElementById('feedSoundEnhance').click()")
+                expect(d).to_be_visible()
+                assert d.locator('[data-gain]').input_value()=='300'
+                d.locator('[data-close]').click()
+                video=page.evaluate("jfTestMeasure(feedAudibleVideo())")
+                assert video['rms']>.015,video
+                page.evaluate("window.jfOldVideo=feedAudibleVideo();closeFeed()")
+                assert page.evaluate("!jfAudioRecords.get(jfOldVideo).graph&&jfOldVideo.paused")
+                page.evaluate("""()=>{const item=allItems.find(x=>x.kind==='video');jfPipSession=jfPipBuild([item],0,null);jfPipLoad(jfPipSession,0);}""")
+                page.wait_for_function("jfPipSession&&!jfPipSession.video.paused&&jfTestGraph(jfPipSession.video)?.dsp",timeout=20000)
+                pip=page.evaluate("jfTestMeasure(jfPipSession.video)")
+                assert pip['rms']>.015,pip
+                page.locator('#jfPipPlayer button[aria-label="音频增强"]').evaluate('el=>el.click()')
+                expect(d).to_be_visible()
+                assert d.locator('[data-gain]').input_value()=='300'
+                d.locator('[data-close]').click()
+                page.evaluate("window.jfOldPip=jfPipSession.video;jfPipClose()")
+                assert page.evaluate("!jfAudioRecords.get(jfOldPip).graph&&jfOldPip.paused&&jfAudioLive.size===0")
+                assert page.evaluate("jfAudioProfiles.audio.gain===1.1&&jfAudioProfiles.video.gain===3")
+                print('PASS feed, PiP shared profile, independent audio profile and player teardown',flush=True)
+                browser.close()
+        finally:
+            if proc:stop(proc,log)
+if __name__=='__main__':main()

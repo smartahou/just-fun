@@ -31,6 +31,7 @@ function jfAudioStopNode(node){
 function jfAudioRelease(media,keepDirect=false){
   const rec=jfAudioRecords.get(media);if(!rec)return;
   const g=rec.graph;
+  if(!g&&rec.direct===keepDirect)return;
   if(g){
     g.closed=true;g.seq++;clearTimeout(g.noiseTimer);
     for(const node of [g.rnnoise,g.dsp,g.input,g.bypass,g.dry,g.wet,g.high,g.eq,g.nativeGain,g.nativeComp,g.nativeOut,g.dspOut,g.output])jfAudioStopNode(node);
@@ -54,7 +55,8 @@ function jfAudioGraph(media,kind,ctx){
     rec={ctx,source,graph:null,direct:true,status:''};jfAudioRecords.set(media,rec);
     source.connect(ctx.destination); // exception-safe audible bypass
     media.addEventListener('volumechange',()=>{const g=rec.graph;if(g)jfAudioConfigure(g,jfAudioProfiles[g.kind]);});
-    for(const name of ['seeking','emptied'])media.addEventListener(name,()=>{const g=rec.graph;if(g){g.dsp?.port.postMessage({type:'reset'});if(g.rnnoise){jfAudioNoiseRoute(g,false);g.rnnoise.port.postMessage({type:'reset'});}}});
+    media.addEventListener('seeking',()=>{const g=rec.graph;if(g?.rnnoise)jfAudioNoiseRoute(g,false);});
+    for(const name of ['seeked','emptied'])media.addEventListener(name,()=>{const g=rec.graph;if(g){g.dsp?.port.postMessage({type:'reset'});if(g.rnnoise){jfAudioNoiseRoute(g,false);g.rnnoise.port.postMessage({type:'reset'});}}});
   }
   if(rec.graph)return rec.graph;
   const g={media,kind,ctx,source:rec.source,closed:false,seq:0,rnnoise:null,dsp:null,noisePending:false,aiReady:false,noiseError:'',noiseTimer:0,settings:jfAudioProfiles[kind]};
@@ -78,7 +80,7 @@ function jfAudioGraph(media,kind,ctx){
 }
 function jfAudioDspConfig(g){
   const s=g.settings;
-  return {gain:s.gain,auto:s.auto,gate:s.noise==='off'?'off':s.noise==='strong'&&g.aiReady?'strong':s.noise==='medium'&&g.aiReady?'off':'light'};
+  return {gain:s.gain,auto:s.auto,volume:g.media.volume,gate:s.noise==='off'?'off':s.noise==='strong'&&g.aiReady?'strong':s.noise==='medium'&&g.aiReady?'off':'light'};
 }
 function jfAudioReport(g){
   if(g.closed)return;
@@ -171,7 +173,7 @@ function jfAudioSave(kind,next){
 function jfAudioOpenPanel(media,kind){
   if(!media)return;
   const doc=media.ownerDocument;
-  jfAudioPanels.get(doc)?.dialog.close();
+  const previous=jfAudioPanels.get(doc);if(previous){previous.dialog.close();previous.dialog.remove();}
   if(!doc.getElementById('jfAudioEnhanceStyle')){const style=doc.createElement('style');style.id='jfAudioEnhanceStyle';style.textContent=JF_AUDIO_PANEL_CSS;doc.head.append(style);}
   const dialog=doc.createElement('dialog');dialog.className='jfAudioEnhanceDialog';
   dialog.innerHTML='<div class="jfAudioEnhanceHead"><strong>音频增强</strong><button type="button" data-close aria-label="关闭">×</button></div>'+

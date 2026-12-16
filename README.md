@@ -4,7 +4,9 @@
 >
 > Immersion first, tools second. A local-first media, reading and note-taking workspace.
 
-**当前版本：v7.182 / Current version: v7.182** · 持续迭代 / Actively evolving
+**当前版本：v7.183 / Current version: v7.183** · 持续迭代 / Actively evolving
+
+**v7.183 · 音频增强验收强化**：智能音量尊重用户原生音量，避免关闭增强时重复重连；拖动进度完成后重置降噪状态。新增真实 Chromium 合成素材的音频链路、RNNoise 降噪及三播放器生命周期回归。
 
 **v7.182 · 实时音频增强候选**：视频/画中画与独立音频共用 Web Audio 引擎，独立配置 100–400% 增益、智能音量、人声 EQ、传统噪声门及本地 RNNoise AI 降噪；工作线程限幅，原始文件不改，离线模型随构建分发。
 

@@ -19,14 +19,18 @@ function jfAudioDspBlock(state,input,output,settings){
   const rms=Math.sqrt(sum/Math.max(1,count));
   state.level+=(rms-state.level)*coef(rms>state.level?.055:.55);
   // Below the silence floor, don't increase gain to chase empty/noisy frames.
-  const autoTarget=settings.auto?(rms>.0025?clamp(.125/Math.max(.008,state.level),.45,8):Math.min(1,state.agc)):1;
+  // User volume remains an independent listening preference. AGC must not
+  // undo a deliberate reduction of the native playback slider.
+  const volume=clamp(Number.isFinite(settings.volume)?settings.volume:1,0,1);
+  const autoTarget=settings.auto?(rms>.0025*volume?clamp(.125*volume/Math.max(.008*volume,1e-6,state.level),.45,8):Math.min(1,state.agc)):1;
   state.agc+=(autoTarget-state.agc)*coef(autoTarget<state.agc?.065:.36);
   const threshold=settings.gate==='strong'?.009:settings.gate==='light'?.0035:0;
   const gateTarget=threshold?clamp((rms/threshold-.5)*.72,.22,1):1;
   state.gate+=(gateTarget-state.gate)*coef(gateTarget>state.gate?.012:.18);
   const total=clamp(settings.gain*state.agc,0,16);
   const level=state.level*total;
-  const compression=settings.auto&&level>.22?Math.pow(.22/level,2/3):1;
+  const compressThreshold=Math.max(1e-6,.22*volume);
+  const compression=settings.auto&&level>compressThreshold?Math.pow(compressThreshold/level,2/3):1;
   state.compression+=(compression-state.compression)*coef(compression<state.compression?.025:.18);
   const target=total*state.gate*state.compression;
   const slew=1-Math.exp(-1/(sr*.012)),peakDecay=Math.exp(-1/(sr*.10)),release=1-Math.exp(-1/(sr*.10));
