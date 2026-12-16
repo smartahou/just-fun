@@ -4,7 +4,9 @@
 >
 > Immersion first, tools second. A local-first media, reading and note-taking workspace.
 
-**当前版本：v7.183 / Current version: v7.183** · 持续迭代 / Actively evolving
+**当前版本：v7.184 / Current version: v7.184** · 持续迭代 / Actively evolving
+
+**v7.184 · 音频增强回归与资源优化**：依据实际原生输入测量视频/画中画增益，适配视频默认10%音量；切换视频时释放非活动播放器的增强工作线程。
 
 **v7.183 · 音频增强验收强化**：智能音量尊重用户原生音量，避免关闭增强时重复重连；拖动进度完成后重置降噪状态。新增真实 Chromium 合成素材的音频链路、RNNoise 降噪及三播放器生命周期回归。
 

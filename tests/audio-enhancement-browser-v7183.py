@@ -26,10 +26,10 @@ def main():
                 page.evaluate("""()=>{
                     window.jfTestAudio=()=>document.querySelector('#audioDock audio');
                     window.jfTestGraph=m=>jfAudioRecords.get(m)?.graph;
-                    window.jfTestMeasure=async m=>{
+                    window.jfTestMeasure=async (m,raw=false)=>{
                         const g=jfTestGraph(m);
                         if(!g)throw Error('no audio graph');
-                        const a=g.ctx.createAnalyser();a.fftSize=2048;g.output.connect(a);
+                        const a=g.ctx.createAnalyser(),node=raw?g.source:g.output;a.fftSize=2048;node.connect(a);
                         await new Promise(r=>setTimeout(r,500));
                         let sum=0,peak=0,n=0;const data=new Float32Array(a.fftSize);
                         for(let j=0;j<5;j++){
@@ -37,7 +37,7 @@ def main():
                             for(const v of data){if(!Number.isFinite(v))throw Error('nonfinite sample');sum+=v*v;peak=Math.max(peak,Math.abs(v));n++;}
                             await new Promise(r=>setTimeout(r,50));
                         }
-                        g.output.disconnect(a);return {rms:Math.sqrt(sum/n),peak};
+                        node.disconnect(a);return {rms:Math.sqrt(sum/n),peak};
                     };
                     openAudioDock(allItems.find(x=>x.kind==='audio'&&String(x.originalName||x.title).includes('quiet')).key);
                 }""")
@@ -81,14 +81,20 @@ def main():
                 expect(d).to_be_visible()
                 assert d.locator('[data-gain]').input_value()=='300'
                 d.locator('[data-close]').click()
+                # Feed intentionally defaults to 10% volume. Compare its actual
+                # post-volume signal instead of assuming full native volume.
+                raw_video=page.evaluate("jfTestMeasure(feedAudibleVideo(),true)")
                 video=page.evaluate("jfTestMeasure(feedAudibleVideo())")
-                assert video['rms']>.015,video
+                assert raw_video['rms']>.0001 and 2.7<video['rms']/raw_video['rms']<3.3,(raw_video,video)
+                print('PASS Feed measured input/output ratio:',raw_video,video,flush=True)
                 page.evaluate("window.jfOldVideo=feedAudibleVideo();closeFeed()")
                 assert page.evaluate("!jfAudioRecords.get(jfOldVideo).graph&&jfOldVideo.paused")
                 page.evaluate("""()=>{const item=allItems.find(x=>x.kind==='video');jfPipSession=jfPipBuild([item],0,null);jfPipLoad(jfPipSession,0);}""")
                 page.wait_for_function("jfPipSession&&!jfPipSession.video.paused&&jfTestGraph(jfPipSession.video)?.dsp",timeout=20000)
+                raw_pip=page.evaluate("jfTestMeasure(jfPipSession.video,true)")
                 pip=page.evaluate("jfTestMeasure(jfPipSession.video)")
-                assert pip['rms']>.015,pip
+                assert raw_pip['rms']>.0001 and 2.7<pip['rms']/raw_pip['rms']<3.3,(raw_pip,pip)
+                print('PASS PiP measured input/output ratio:',raw_pip,pip,flush=True)
                 page.locator('#jfPipPlayer button[aria-label="音频增强"]').evaluate('el=>el.click()')
                 expect(d).to_be_visible()
                 assert d.locator('[data-gain]').input_value()=='300'

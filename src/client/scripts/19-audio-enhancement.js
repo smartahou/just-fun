@@ -202,7 +202,17 @@ function jfAudioOpenPanel(media,kind){
   dialog.showModal();jfAudioApply(media,kind,true);
 }
 document.getElementById('feedSoundEnhance')?.addEventListener('click',()=>{const media=feedAudibleVideo();if(media)jfAudioOpenPanel(media,'video');});
-for(const name of ['play','playing'])document.addEventListener(name,event=>{const kind=jfAudioKind(event.target);if(kind)jfAudioApply(event.target,kind);},true);
+for(const name of ['play','playing'])document.addEventListener(name,event=>{
+  const media=event.target,kind=jfAudioKind(media);if(!kind)return;
+  if(media.matches?.('#feedScroller video.feedVideo'))for(const other of [...jfAudioLive]){
+    if(other!==media&&other.matches?.('#feedScroller video.feedVideo')&&other.paused)jfAudioRelease(other,true);
+  }
+  jfAudioApply(media,kind);
+},true);
+document.addEventListener('pause',event=>{
+  const media=event.target;
+  if(media?.matches?.('#feedScroller video.feedVideo')&&feedAudibleVideo()!==media)jfAudioRelease(media,true);
+},true);
 document.addEventListener('pointerdown',()=>{
   const candidates=[typeof feedAudibleVideo==='function'?feedAudibleVideo():null,document.querySelector('#audioDock audio')];
   for(const media of candidates)if(media&&!media.paused)jfAudioApply(media,jfAudioKind(media),true);
