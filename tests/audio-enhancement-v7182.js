@@ -27,3 +27,5 @@ assert.equal(crypto.createHash('sha1').update('blob '+vendor.length+'\0').update
 })().catch(e=>{console.error(e);process.exitCode=1});
 
 assert.equal(vm.runInContext("(()=>{const full=measure({gain:1,auto:true,gate:'off',volume:1},.04),quiet=measure({gain:1,auto:true,gate:'off',volume:.25},.01);return quiet.rms/full.rms>.20&&quiet.rms/full.rms<.30})()",c),true,'AGC respects user volume');
+
+assert.equal(vm.runInContext("(()=>{const full=measure({gain:1,auto:false,gate:'light',volume:1},.004),quiet=measure({gain:1,auto:false,gate:'light',volume:.1},.0004);return quiet.rms/full.rms>.085&&quiet.rms/full.rms<.115})()",c),true,'noise gate respects listening volume');

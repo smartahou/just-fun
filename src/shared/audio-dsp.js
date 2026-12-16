@@ -24,7 +24,7 @@ function jfAudioDspBlock(state,input,output,settings){
   const volume=clamp(Number.isFinite(settings.volume)?settings.volume:1,0,1);
   const autoTarget=settings.auto?(rms>.0025*volume?clamp(.125*volume/Math.max(.008*volume,1e-6,state.level),.45,8):Math.min(1,state.agc)):1;
   state.agc+=(autoTarget-state.agc)*coef(autoTarget<state.agc?.065:.36);
-  const threshold=settings.gate==='strong'?.009:settings.gate==='light'?.0035:0;
+  const threshold=(settings.gate==='strong'?.009:settings.gate==='light'?.0035:0)*volume;
   const gateTarget=threshold?clamp((rms/threshold-.5)*.72,.22,1):1;
   state.gate+=(gateTarget-state.gate)*coef(gateTarget>state.gate?.012:.18);
   const total=clamp(settings.gain*state.agc,0,16);

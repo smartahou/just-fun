@@ -4,7 +4,9 @@
 >
 > Immersion first, tools second. A local-first media, reading and note-taking workspace.
 
-**当前版本：v7.184 / Current version: v7.184** · 持续迭代 / Actively evolving
+**当前版本：v7.185 / Current version: v7.185** · 持续迭代 / Actively evolving
+
+**v7.185 · 音频增强收尾**：增强面板同时提供播放音量和放大倍率，预设状态清晰；RNNoise 输入电平独立于播放音量，恢复监听电平后再进入共享DSP，噪声门尊重播放音量，补充低音量、seek及持久化回归。
 
 **v7.184 · 音频增强回归与资源优化**：依据实际原生输入测量视频/画中画增益，适配视频默认10%音量；切换视频时释放非活动播放器的增强工作线程。
 

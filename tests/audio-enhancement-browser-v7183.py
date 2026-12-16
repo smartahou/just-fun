@@ -49,7 +49,9 @@ def main():
                 page.wait_for_function("jfTestGraph(jfTestAudio())?.dsp",timeout=15000)
                 boost=page.evaluate("jfTestMeasure(jfTestAudio())")
                 assert boost['rms']>.02 and boost['peak']<.895,boost
-                page.evaluate("jfTestAudio().volume=.25")
+                d.locator('[data-volume]').evaluate("(el)=>{el.value='25';el.dispatchEvent(new Event('input',{bubbles:true}))}")
+                assert page.evaluate("jfTestAudio().volume===.25")
+                assert d.locator('.jfAudioEnhanceVolumeValue').inner_text()=='25%'
                 low=page.evaluate("jfTestMeasure(jfTestAudio())")
                 assert low['rms']<boost['rms']*.40 and low['rms']>boost['rms']*.12,(boost,low)
                 page.evaluate("jfTestAudio().muted=true")
@@ -68,6 +70,14 @@ def main():
                 wet=page.evaluate("jfTestMeasure(jfTestAudio())")
                 assert dry['rms']>.002 and wet['rms']<dry['rms']*.9,(dry,wet)
                 assert page.evaluate("jfTestGraph(jfTestAudio()).rnnoise!==null")
+                # The model receives the same signal level at low listening volume.
+                page.evaluate("jfTestAudio().volume=.1")
+                low_wet=page.evaluate("jfTestMeasure(jfTestAudio())")
+                assert low_wet['rms']<wet['rms']*.35,(wet,low_wet)
+                assert page.evaluate("Math.abs(jfTestGraph(jfTestAudio()).noiseIn.gain.value-10)<.05")
+                page.evaluate("jfTestAudio().currentTime=10")
+                page.wait_for_function("!jfTestAudio().seeking&&jfTestGraph(jfTestAudio())?.aiReady===true",timeout=10000)
+                page.evaluate("jfTestAudio().volume=1")
                 page.evaluate("jfAudioSave('audio',{gain:1.1,noise:'off'});jfAudioApply(jfTestAudio(),'audio',true)")
                 assert page.evaluate("jfTestGraph(jfTestAudio()).rnnoise===null")
                 dry_again=page.evaluate("jfTestMeasure(jfTestAudio())")
@@ -102,7 +112,9 @@ def main():
                 page.evaluate("window.jfOldPip=jfPipSession.video;jfPipClose()")
                 assert page.evaluate("!jfAudioRecords.get(jfOldPip).graph&&jfOldPip.paused&&jfAudioLive.size===0")
                 assert page.evaluate("jfAudioProfiles.audio.gain===1.1&&jfAudioProfiles.video.gain===3")
-                print('PASS feed, PiP shared profile, independent audio profile and player teardown',flush=True)
+                page.reload(wait_until='domcontentloaded')
+                page.wait_for_function("typeof jfAudioProfiles==='object'&&jfAudioProfiles.video.gain===3&&jfAudioProfiles.audio.gain===1.1")
+                print('PASS feed, PiP shared profile, independent audio profile, persistence and player teardown',flush=True)
                 browser.close()
         finally:
             if proc:stop(proc,log)
