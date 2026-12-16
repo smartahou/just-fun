@@ -269,6 +269,7 @@ function audioDockMarkup(item) {
       '<div class="audioSpeedPopup" role="group" aria-label="音频播放倍速">'+AUDIO_SPEED_OPTIONS.map(rate=>
       '<button type="button" class="audioSpeedChoice'+(rate===audioPlaybackRate?' on':'')+'" data-audio-speed="'+rate+'" aria-pressed="'+(rate===audioPlaybackRate?'true':'false')+'">'+audioSpeedLabel(rate)+'</button>'
       ).join('')+'</div></div>'+
+      '<button type="button" class="audioIconBtn" data-audio-action="enhance" title="音频增强 · 放大与降噪" aria-label="音频增强"><span class="audioControlIcon">'+studioIcon('volume')+'</span><span class="audioControlLabel">增强</span></button>'+
       '<div class="audioVolumeBox"><button type="button" class="audioIconBtn audioMute" data-muted="false" data-audio-action="volume" aria-label="调整音量" title="点击调节音量"><span class="audioControlIcon audioVolumeOn">'+studioIcon('volume')+'</span><span class="audioControlIcon audioVolumeOff">'+studioIcon('mute')+'</span></button>'+
       '<div class="audioVolumePopup"><input class="audioVolume" type="range" min="0" max="100" value="100" step="1" aria-label="音量"></div></div></div></div>'+
       '<div class="audioMessage" role="status" aria-live="polite"></div>'+
@@ -280,7 +281,7 @@ function audioDockMarkup(item) {
 function closeAudioDock() {
   const dock=document.querySelector('#audioDock');
   const audio=dock.querySelector('audio');
-  if(audio) {audio.pause();audio.removeAttribute('src');audio.load();}
+  if(audio) {audio.pause();jfAudioRelease(audio);audio.removeAttribute('src');audio.load();}
   dock.hidden=true;
   dock.replaceChildren();
   document.body.classList.remove('audioDockVisible','bgmActive');
@@ -306,7 +307,7 @@ function openAudioDock(key) {
     return;
   }
   const lastVolume=old ? old.volume : 1;
-  if(old) old.pause();
+  if(old){old.pause();jfAudioRelease(old);}
   activeAudioKey=key;
   dock.innerHTML=audioDockMarkup(item);
   dock.hidden=false;

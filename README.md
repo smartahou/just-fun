@@ -4,7 +4,9 @@
 >
 > Immersion first, tools second. A local-first media, reading and note-taking workspace.
 
-**当前版本：v7.181 / Current version: v7.181** · 持续迭代 / Actively evolving
+**当前版本：v7.182 / Current version: v7.182** · 持续迭代 / Actively evolving
+
+**v7.182 · 实时音频增强候选**：视频/画中画与独立音频共用 Web Audio 引擎，独立配置 100–400% 增益、智能音量、人声 EQ、传统噪声门及本地 RNNoise AI 降噪；工作线程限幅，原始文件不改，离线模型随构建分发。
 
 **v7.181 · 连贯电影式运镜候选**：先完整分析再预览；构图容许区间、全段加速度/jerk 惩罚优化、C2 三次 B 样条、单像素裁剪，避免逐点追赶和缓冲停顿。
 

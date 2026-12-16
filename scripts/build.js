@@ -352,6 +352,14 @@ function build() {
   const pdfAssetIndex=pieces.findIndex(x=>x.includes('__JUSTFUN_PDFJS_ASSETS__'));
   if(pdfAssetIndex<0)throw Error('Missing PDF.js asset placeholder');
   pieces[pdfAssetIndex]=replaceOnce(pieces[pdfAssetIndex],'__JUSTFUN_PDFJS_ASSETS__',pdfPayload);
+  const rnnoise=fs.readFileSync(path.join(root,'assets/audio/rnnoise-sync.mjs'));
+  const rnnoiseGitSha=crypto.createHash('sha1').update('blob '+rnnoise.length+'\0').update(rnnoise).digest('hex');
+  if(rnnoiseGitSha!=='d054e0640b918141ee80f7b6e2eb5bcac9fe38a4')throw Error('RNNoise vendor integrity mismatch');
+  const audioIndex=pieces.findIndex(x=>x.includes('__JUSTFUN_RNNOISE_BASE64__'));
+  if(audioIndex<0)throw Error('Missing RNNoise asset placeholder');
+  pieces[audioIndex]=replaceOnce(pieces[audioIndex],'__JUSTFUN_RNNOISE_BASE64__',rnnoise.toString('base64'));
+  const audioNotice=Buffer.from(read('assets/audio/NOTICE.md')+'\n'+read('assets/audio/LICENSE-jitsi.txt')+'\n'+read('assets/audio/LICENSE-rnnoise.txt')).toString('base64');
+  pieces[audioIndex]=replaceOnce(pieces[audioIndex],'__JUSTFUN_RNNOISE_LICENSE__',audioNotice);
   const source = pieces.slice(0,5).join('') + htmlFunction + pieces.slice(5).join('');
   new vm.Script(source, {filename:'dist/douyin.js'});
   const out = path.join(root, manifest.output);
@@ -366,6 +374,7 @@ function build() {
   fs.renameSync(temp, out);
   const report = {
     output:manifest.output,
+    rnnoiseGitBlobSha:rnnoiseGitSha,rnnoiseBytes:rnnoise.length,
     vendorBytes:Buffer.byteLength(vendorSource), vendorSha256:hash(vendorSource),
     sourceBytes:Buffer.byteLength(source), sourceSha256:hash(source),
     htmlBytes:Buffer.byteLength(html), htmlSha256:hash(html),

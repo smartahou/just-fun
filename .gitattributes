@@ -10,3 +10,5 @@
 *.md text eol=lf
 *.cmd -text
 *.ico binary
+
+assets/audio/rnnoise-sync.mjs -text

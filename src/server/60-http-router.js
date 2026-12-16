@@ -117,6 +117,11 @@ function startServer() {
             catch(error){if(!res.headersSent)sendJson(res,{ok:false,error:error.message},error.status||404);else res.destroy();}
             return;
           }
+          if(url.pathname.startsWith('/api/jf-audio/')){
+            try{jfReadingCheckOrigin(req);jfAudioServe(req,res,url.pathname.slice('/api/jf-audio/'.length));}
+            catch(error){sendJson(res,{ok:false,error:error.message},error.status||403);}
+            return;
+          }
           if(url.pathname.startsWith('/api/jf-pdf/')){
             try{jfReadingCheckOrigin(req);jfPdfJsServeAsset(req,res,url.pathname.slice('/api/jf-pdf/'.length));}
             catch(error){sendJson(res,{ok:false,error:error.message},error.status||403);}

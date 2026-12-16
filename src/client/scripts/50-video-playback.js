@@ -26,6 +26,7 @@ function jfReleaseVideoSource(video){
 function jfDisposeVideoSource(video){
   if(!video)return;
   try{video.pause();}catch{}
+  jfAudioRelease(video);
   jfReleaseVideoSource(video);
   try{video.removeAttribute('src');}catch{}
   try{video.srcObject=null;}catch{}

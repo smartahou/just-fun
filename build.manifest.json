@@ -32,6 +32,8 @@
     "src/shared/library-preference.js",
     "src/server/59-library-preference.js",
     "src/server/49-portrait-vision.js",
+    "src/shared/audio-dsp.js",
+    "src/server/49a-audio-enhancement.js",
     "src/server/60-http-router.js",
     "src/server/70-watch-and-lifecycle.js"
   ],
@@ -53,6 +55,8 @@
   "scripts": [
     "src/client/scripts/00-state-and-api.js",
     "src/client/scripts/10-library-metadata.js",
+    "src/shared/audio-dsp.js",
+    "src/client/scripts/19-audio-enhancement.js",
     "src/client/scripts/20-audio-controls.js",
     "src/client/scripts/30-photo-library.js",
     "src/shared/library-preference.js",

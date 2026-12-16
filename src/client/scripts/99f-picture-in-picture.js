@@ -129,6 +129,7 @@ function jfPipClose(s=jfPipSession){
   s.disposeImmersion?.();
   if(s.metadataListener)s.video.removeEventListener('loadedmetadata',s.metadataListener);
   if(document.pictureInPictureElement===s.video)document.exitPictureInPicture().catch(()=>{});
+  const audioPanel=jfAudioPanels.get(s.video.ownerDocument);if(audioPanel?.media===s.video)audioPanel.dialog.close();
   jfDisposeVideoSource(s.video);
   s.panel.remove();
   if(s.win&&!s.win.closed)try{s.win.close();}catch{}
@@ -155,7 +156,7 @@ function jfPipBuild(queue,index,win){
   const el=(tag,className)=>{const node=doc.createElement(tag);if(className)node.className=className;return node;};
   const panel=el('section','jfPipPanel'+(win?'':' jfPipDock'));
   panel.id='jfPipPlayer';
-  const video=el('video');video.controls=true;video.playsInline=true;video.preload='auto';video.autoplay=true;video.dataset.independentVolume='1';
+  const video=el('video');video.controls=true;video.playsInline=true;video.preload='auto';video.autoplay=true;video.dataset.independentVolume='1';video.dataset.jfAudioKind='video';
   const title=el('div','jfPipTitle'),controls=el('div','jfPipControls'),status=el('div','jfPipStatus'),counter=el('span','jfPipCounter');
   const s={queue,index,win,panel,video,title,controls,status,counter,mode:'order',history:[],generation:0};
   const btn=(label,fn,aria=label)=>{const b=el('button');b.type='button';b.textContent=label;b.setAttribute('aria-label',aria);b.addEventListener('click',fn);return b;};
@@ -181,13 +182,14 @@ function jfPipBuild(queue,index,win){
     finally{rating.disabled=false;}
   });
   s.rating=rating;
-  controls.append(prev,next,mode,favorite,rating);
+  controls.append(prev,next,mode,favorite,rating,btn('音频',()=>jfAudioOpenPanel(video,'video'),'音频增强'));
   if(!win)controls.append(btn('画中画',()=>jfPipNative(s),'开启原生画中画'));
   controls.append(btn('×',()=>jfPipClose(s),'关闭小窗'),counter);
   panel.append(video,title,controls,status);doc.body.append(panel);
   jfPipInstallImmersion(s);
   video.addEventListener('ended',()=>jfPipStep(s,0));
-  video.addEventListener('playing',()=>{if(jfPipSession===s)status.textContent='';});
+  video.addEventListener('playing',()=>{if(jfPipSession===s){status.textContent='';jfAudioApply(video,'video');}});
+  panel.addEventListener('pointerdown',()=>{if(jfPipSession===s)jfAudioApply(video,'video',true);},true);
   video.addEventListener('error',()=>{if(jfPipSession===s&&video.error)status.textContent='视频无法播放，可切换下一条。';});
   video.addEventListener('enterpictureinpicture',()=>{if(jfPipSession===s)status.textContent='';});
   video.addEventListener('leavepictureinpicture',()=>{if(jfPipSession===s&&!s.win)status.textContent='已退出置顶画中画，可继续使用页内小窗。';});

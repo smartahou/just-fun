@@ -983,6 +983,7 @@ audioControlsRoot.addEventListener('click',event=>{
     button.setAttribute('aria-expanded',String(!wasOpen));
     return;
   }
+  if(action==='enhance'){jfAudioOpenPanel(audio,'audio');return;}
   if (action==='volume') {
     document.querySelectorAll('.audioSpeedBox.open').forEach(x=>{
       x.classList.remove('open');x.querySelector('.audioSpeed').setAttribute('aria-expanded','false');
