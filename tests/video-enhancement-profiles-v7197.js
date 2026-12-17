@@ -18,6 +18,6 @@ assert.equal(run("jfEnhanceInferenceStats(0,100,5000).etaSeconds"),null);
 assert.equal(run("jfEnhanceInferenceStats(1,100,500).fps"),null);
 const ui=fs.readFileSync('src/client/scripts/60a-video-enhancement.js','utf8');
 const server=fs.readFileSync('src/server/60-http-router.js','utf8');
-assert(ui.includes('value="balanced" selected')&&ui.includes('mode,strength,profile,jobId'));
+assert(ui.includes('value="quality" selected')&&ui.includes('mode,strength,profile,jobId'));
 assert(server.includes('jfEnhanceProfile(body.profile)')&&server.includes('inference:job.inference||null'));
 console.log('PASS inference profile geometry, backward compatibility, stream parsing, FPS/ETA and API wiring');

@@ -1,0 +1,18 @@
+'use strict';
+const assert=require('node:assert/strict'),fs=require('node:fs'),vm=require('node:vm');
+const c=vm.createContext({jfVideoExportH264Args:()=>['-c:v','libx264','-preset','medium','-crf','16','-fps_mode','passthrough']});
+vm.runInContext(fs.readFileSync('src/media/25-video-enhancement.js','utf8'),c);
+const run=s=>vm.runInContext(s,c);
+assert.equal(run("jfEnhancePlan(1920,1080,'native','natural','extreme').aiW"),1920);
+assert.equal(run("jfEnhancePlan(1080,1920,'2x','strong','extreme').aiH"),1920);
+assert.equal(run("jfEnhancePlan(721,405,'native','natural','extreme').aiW"),721);
+assert.equal(run("jfEnhancePlan(721,405,'native','natural','extreme').aiH"),405);
+assert.equal(run("jfEnhancePlan(2048,1080,'4x','natural','extreme').w"),4096);
+assert.throws(()=>run("jfEnhancePlan(3840,2160,'native','natural','extreme')"),/不会自动缩小/);
+assert.equal(run("jfEnhancePlan(1920,1080).aiW"),1440);
+assert.equal(run("jfEnhanceExportArgs(jfEnhancePlan(1920,1080,'native','natural','extreme')).join(' ')"),'-c:v libx264 -preset slow -crf 10 -fps_mode passthrough');
+assert.equal(run("jfEnhanceExportArgs(jfEnhancePlan(1920,1080)).includes('16')"),true);
+assert(run("jfEnhanceDiskEstimate(jfEnhancePlan(1920,1080,'native','natural','extreme'),300)>jfEnhanceDiskEstimate(jfEnhancePlan(1920,1080),300)"));
+const ui=fs.readFileSync('src/client/scripts/60a-video-enhancement.js','utf8');
+assert(ui.includes('value="quality" selected')&&ui.includes('value="extreme"'));
+console.log('PASS extreme source geometry, explicit bound, unchanged legacy quality and CRF 10 export');

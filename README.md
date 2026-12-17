@@ -4,7 +4,9 @@
 >
 > Immersion first, tools second. A local-first media, reading and note-taking workspace.
 
-**当前版本：v7.197 / Current version: v7.197** · 持续迭代 / Actively evolving
+**当前版本：v7.198 / Current version: v7.198** · 持续迭代 / Actively evolving
+
+**v7.198 · 极致画质候选**：恢复高画质默认，增加原尺寸 AI 输入、CRF10/slow 输出、超大中间画面拒绝与临时磁盘保护；不将低画质档冒充同质量加速。
 
 **v7.197 · AI 增强推理档位候选**：快速/均衡/高画质内部尺寸预算，保持输出尺寸和逐帧时间轴；推理帧数、平均 FPS、已用时间及估计剩余时间。
 

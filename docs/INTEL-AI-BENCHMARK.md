@@ -8,3 +8,11 @@ OpenVINO 实验：
 - NPU 仅在固定形状成功编译并实际运行后列为可用。若失败保留明确诊断。模型权重、许可、RGB 通道及归一化、拼块重叠都需验证。
 - 尚无 155H 实机数据，不宣称 OpenVINO/NPU 提速。当前产品不安装 Python、不自动下载新模型、不切换生产后端。
 参考：https://docs.openvino.ai/2026/openvino-workflow/running-inference/inference-devices-and-modes/npu-device.html
+
+## v7.198 · 画质优先实验
+
+现阶段不因耗时降低默认质量，极致档原尺寸输入。RealBasicVSR 是真实退化视频的时序超分候选（https://github.com/ckkelvinchan/RealBasicVSR）；RVRT 可研究去模糊，但多数代码 CC-BY-NC，不能直接作为商业可分发组件（https://github.com/JingyunLiang/RVRT）。OpenVINO 2026 NPU 文档指出动态形状预览从 Lunar Lake NPU40XX 起支持，155H Meteor Lake 优先固定块验证；不同模型须独立评估。先用下面的实验脚本跑同一个本地 ONNX 模型、同一输入、显式 CPU/GPU/NPU，记录编译耗时和真实同步吞吐。CPU 参考输出用于检查数值偏差，不代表画质真值。未运行的设备不得宣称通过。
+
+`python scripts/benchmark-openvino-v7198.py model.onnx --shape 1,3,128,128 --runs 5`
+
+该脚本不会下载模型，不会修改产品默认后端，不接触用户视频；需在独立 Python 环境手动安装官方 openvino 与 numpy，模型须为单输入单输出浮点超分图。仅模型微基准，不含视频编解码、拼块、色彩、端到端测试。

@@ -1,0 +1,38 @@
+name: AI extreme quality v7.198 verification
+on:
+  push:
+    branches: [enhance-v7198-verify]
+  workflow_dispatch:
+permissions:
+  contents: write
+jobs:
+  verify:
+    if: github.ref == 'refs/heads/enhance-v7198-verify'
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "24"
+          cache: npm
+      - run: npm ci --no-audit --no-fund
+      - name: Regression and full build
+        run: |
+          npm run test:video-enhancement
+          npm run test:request-body
+          npm run test:runtime-cleanup
+          npm run test:book-font
+          npm run test:qiji-font
+          python3 -m py_compile scripts/benchmark-openvino-v7198.py
+          python3 scripts/benchmark-openvino-v7198.py --help
+          npm run build
+          node --check dist/douyin.js
+      - name: Record verified build
+        run: |
+          node -e "const fs=require('fs');const r=require('./dist/build-report.json');fs.appendFileSync('GOVERNANCE-CHECKPOINT-v7.198.md','\\n- CI 实际通过：视频增强、请求体、运行时清理、字体回归、OpenVINO脚本语法及帮助、完整构建与 Node 语法检查。sourceSha256：'+r.sourceSha256+'\\n')"
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add GOVERNANCE-CHECKPOINT-v7.198.md
+          git commit -m "test: record v7.198 verified build"
+          git push origin HEAD:enhance-v7198-verify
