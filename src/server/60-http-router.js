@@ -1001,6 +1001,7 @@ function startServer() {
             }
             const existing = catalog.items.find(x =>
               x.portraitSourceKey === item.key &&
+              x.portraitExportRevision === JF_VIDEO_EXPORT_REVISION &&
               (trackHash?x.portraitTrackHash===trackHash:!x.portraitTrackHash&&Math.abs((Number.isFinite(Number(x.portraitCropX)) && x.portraitCropX !== undefined
                 ? Number(x.portraitCropX) : 0.5) - cropX) < 0.0005) &&
               x.state === 'ready' &&

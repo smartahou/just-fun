@@ -122,6 +122,7 @@ async function createPortraitFromItem(item, cropX = 0.5, progressId=null,cropTra
   let finalPath = '';
   let newItem = null;
   const filterPath=cropTrack?tempPath+'.filter':null;
+  let portraitVideoEncoder='libx264';
   try {
     // A file avoids the Windows command-line length limit for long tracks.
     if(filterPath)fs.writeFileSync(filterPath,filterParts.join(','),'utf8');
@@ -138,15 +139,16 @@ async function createPortraitFromItem(item, cropX = 0.5, progressId=null,cropTra
     ];
     try {
       await runCommand('ffmpeg', [
-        ...baseArgs, '-c:v', 'libx264', '-preset', 'veryfast', '-crf', '21', tempPath
+        ...baseArgs, ...jfVideoExportH264Args(), tempPath
       ], {stdio: ['ignore', 'ignore', 'pipe'],progressId,progressDuration:Number(item.duration)||0});
     } catch (error) {
-      if (!/unknown encoder ['"]?libx264|encoder.*libx264.*not found/i.test(String(error.message))) {
+      if (!jfVideoExportEncoderUnavailable(error)) {
         throw error;
       }
       try { fs.unlinkSync(tempPath); } catch {}
+      portraitVideoEncoder='mpeg4';
       await runCommand('ffmpeg', [
-        ...baseArgs, '-c:v', 'mpeg4', '-q:v', '3', tempPath
+        ...baseArgs, '-c:v', 'mpeg4', '-q:v', '3', '-fps_mode', 'passthrough', tempPath
       ], {stdio: ['ignore', 'ignore', 'pipe'],progressId,progressDuration:Number(item.duration)||0});
     }
 
@@ -179,6 +181,8 @@ async function createPortraitFromItem(item, cropX = 0.5, progressId=null,cropTra
       rating: Number(item.rating || 0),
       rotation: 0,
       portraitSourceKey: item.key,
+      portraitExportRevision: JF_VIDEO_EXPORT_REVISION,
+      portraitVideoEncoder,
       portraitAspect: '9:16',
       portraitCropX: cropX,
       ...(cropTrack?{portraitTrackHash:trackHash,portraitCropTrack:cropTrack,portraitCropInterpolation:interpolation}:{}),

@@ -145,6 +145,15 @@ function runCommand(
   );
 }
 
+// Shared high-quality export profile. Keep source cadence; do not force CFR.
+const JF_VIDEO_EXPORT_REVISION=2;
+function jfVideoExportH264Args(){
+  return ['-c:v','libx264','-preset','medium','-crf','16','-fps_mode','passthrough'];
+}
+function jfVideoExportEncoderUnavailable(error){
+  return /unknown encoder ['"]?libx264|encoder.*libx264.*not found/i.test(String(error?.message||error));
+}
+
 async function createClipFromItem(
   item,
   start,
@@ -256,9 +265,7 @@ async function createClipFromItem(
         '-map','0:v:0?',
         '-map','0:a:0?',
         '-sn',
-        '-c:v','libx264',
-        '-preset','veryfast',
-        '-crf','20',
+        ...jfVideoExportH264Args(),
         '-g','12',
         '-bf','0',
         '-pix_fmt','yuv420p',
@@ -289,7 +296,9 @@ async function createClipFromItem(
       }
     } catch {}
 
-    // 某些 ffmpeg 构建没有 libx264，退回 stream copy。
+    // Only a missing encoder permits the existing approximate stream-copy fallback.
+    // An unrelated encoding/IO error must not silently change exact A/B cut semantics.
+    if(!jfVideoExportEncoderUnavailable(firstError))throw firstError;
     // 速度更快，但切点可能靠近关键帧。
     await runCommand(
       'ffmpeg',

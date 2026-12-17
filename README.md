@@ -4,7 +4,9 @@
 >
 > Immersion first, tools second. A local-first media, reading and note-taking workspace.
 
-**当前版本：v7.186 / Current version: v7.186** · 持续迭代 / Actively evolving
+**当前版本：v7.187 / Current version: v7.187** · 持续迭代 / Actively evolving
+
+**v7.187 · 高画质视频导出**：竖屏固定/动态取景与 A/B 精确截取统一使用 H.264 CRF 16 / medium，保留源时间戳节奏；不改运镜轨迹、不插帧、不锐化。旧竖屏成片不再被新版画质缓存直接复用，原文件保留。
 
 **v7.186 · 偏好排序一键置顶**：视频、图片和书籍卡片在偏好排序模式显示置顶按钮，移到该类型全局第一，保留其他资源顺序、星级及收藏，复用原有滚动位置保护。
 
