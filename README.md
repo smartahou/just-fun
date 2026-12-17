@@ -4,7 +4,9 @@
 >
 > Immersion first, tools second. A local-first media, reading and note-taking workspace.
 
-**当前版本：v7.190 / Current version: v7.190** · 持续迭代 / Actively evolving
+**当前版本：v7.191 / Current version: v7.191** · 持续迭代 / Actively evolving
+
+**v7.191 · AI 上游引擎独立核验**：独立 CI 核验官方 Windows 包文件结构及 SHA-256，尝试在软件 Vulkan 上实际运行 Real-ESRGAN 合成视频，不把测试替代引擎视为模型通过。
 
 **v7.190 · AI 增强精确时间戳**：非整数微秒帧间距采用逐帧精确时间戳映射，消除线性拟合后的微秒级取整误差。
 

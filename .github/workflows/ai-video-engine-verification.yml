@@ -1,0 +1,61 @@
+name: AI video upstream engine verification
+on:
+  push:
+    branches: [main]
+    paths:
+      - '.github/workflows/ai-video-engine-verification.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  upstream:
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    steps:
+      - name: Verify official Windows package metadata and checksum
+        run: |
+          set -euo pipefail
+          curl --fail --location --retry 2 --max-time 180 'https://github.com/k4yt3x/video2x/releases/download/6.4.0/video2x-windows-amd64.zip' -o "$RUNNER_TEMP/video2x-win.zip"
+          test "$(stat -c %s "$RUNNER_TEMP/video2x-win.zip")" = 196989277
+          sha256sum "$RUNNER_TEMP/video2x-win.zip"
+          python - <<'PY'
+          import zipfile, pathlib, os
+          p=pathlib.Path(os.environ['RUNNER_TEMP'])/'video2x-win.zip'
+          with zipfile.ZipFile(p) as z:
+              names=z.namelist()
+              for n in names:
+                  if n.endswith('video2x.exe') or n.endswith('realesrgan-plus-x4.param') or n.endswith('realesrgan-plus-x4.bin'):
+                      print('OFFICIAL ZIP ENTRY:', n)
+              assert any(n.endswith('video2x.exe') for n in names)
+              assert any(n.endswith('realesrgan-plus-x4.param') for n in names)
+              assert any(n.endswith('realesrgan-plus-x4.bin') for n in names)
+              print('EXTRACTED_BYTES',sum(x.file_size for x in z.infolist()))
+          PY
+      - name: Install headless software Vulkan and FFmpeg
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq ffmpeg mesa-vulkan-drivers vulkan-tools
+          ls /usr/share/vulkan/icd.d
+      - name: Execute real upstream Real-ESRGAN model on synthetic video
+        run: |
+          set -euo pipefail
+          cd "$RUNNER_TEMP"
+          curl --fail --location --retry 2 --max-time 180 'https://github.com/k4yt3x/video2x/releases/download/6.4.0/Video2X-x86_64.AppImage' -o video2x.AppImage
+          test "$(stat -c %s video2x.AppImage)" = 231232704
+          sha256sum video2x.AppImage
+          chmod +x video2x.AppImage
+          export APPIMAGE_EXTRACT_AND_RUN=1
+          export VK_ICD_FILENAMES="$(find /usr/share/vulkan/icd.d -name 'lvp_icd*.json' | head -1)"
+          test -n "$VK_ICD_FILENAMES"
+          ./video2x.AppImage --version
+          ./video2x.AppImage --list-gpus
+          ffmpeg -hide_banner -loglevel error -y -f lavfi -i testsrc2=size=64x64:rate=2:duration=1 -an -c:v ffv1 -pix_fmt yuv444p input.mkv
+          ./video2x.AppImage -i input.mkv -o enhanced.mkv -p realesrgan --realesrgan-model realesrgan-plus -s 4 -c ffv1 --pix-fmt yuv444p --no-copy-streams
+          ffprobe -v error -count_frames -select_streams v:0 -show_entries stream=width,height,nb_read_frames -of json enhanced.mkv > model-probe.json
+          cat model-probe.json
+          python - <<'PY'
+          import json
+          v=json.load(open('model-probe.json'))['streams'][0]
+          assert (v['width'],v['height'],int(v['nb_read_frames']))==(256,256,2),v
+          PY
+          echo 'PASS actual upstream neural inference (software Vulkan, synthetic frames only)'

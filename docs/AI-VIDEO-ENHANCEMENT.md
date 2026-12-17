@@ -1,4 +1,4 @@
-# 本地 AI 视频增强（v7.190）
+# 本地 AI 视频增强（v7.191）
 
 ## 安装
 
@@ -16,3 +16,5 @@ Real-ESRGAN `realesrgan-plus` 4× 真实图像复原模型，经 Video2X 的 ncn
 - https://docs.video2x.org/running/command-line.html
 
 Video2X AGPL-3.0 作为独立进程由用户自行安装；Just Fun 不复制或分发其二进制、模型或源码。
+
+独立 CI `AI video upstream engine verification` 用于核验固定官方发布包与尝试真实 Vulkan 神经网络运算，结果以实际 CI 日志为准，不代表 Intel 核显实机验收。
