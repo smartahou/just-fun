@@ -220,7 +220,8 @@ function jfEnhanceFrameParser(total,accept){
     for(const line of lines){
       for(const m of line.matchAll(/\bframe=\s*(\d+)\s*\/\s*(\d+)(?!\d)/g)){
         const n=Number(m[1]),d=Number(m[2]);
-        if(d===total&&Number.isSafeInteger(n)&&n>=0&&n<=total)accept(n);
+        // Video2X estimates its own denominator from duration/rate; exact total comes from our preflight.
+        if(Number.isSafeInteger(d)&&d>=0&&Number.isSafeInteger(n)&&n>=0&&n<=total)accept(n);
       }
     }
   };
@@ -228,6 +229,34 @@ function jfEnhanceFrameParser(total,accept){
 function jfEnhanceInferenceStats(frames,total,elapsedMs){
   const elapsed=Math.max(0,elapsedMs/1000),fps=elapsed>=2&&frames>0?frames/elapsed:null;
   return {frames,total,elapsedSeconds:Math.floor(elapsed),fps:fps===null?null:Math.round(fps*100)/100,etaSeconds:fps&&frames>=3?Math.ceil((total-frames)/fps):null};
+}
+function jfEnhanceWorkStats(plan,clock,frames,elapsedMs,lastFrameMs,history,bytes){
+  const total=clock.pts.length,base=jfEnhanceInferenceStats(frames,total,elapsedMs);
+  const outputPixels=plan.aiW*plan.aiH*16;
+  const first=history[0],last=history.at(-1),recent=first&&last&&last.ms-first.ms>=2000?(last.frames-first.frames)*1000/(last.ms-first.ms):null;
+  return {...base,width:plan.aiW,height:plan.aiH,outputWidth:plan.aiW*4,outputHeight:plan.aiH*4,profile:plan.profile,backend:'Vulkan / Real-ESRGAN',
+    processedPixels:frames*outputPixels,totalPixels:total*outputPixels,secondsPerFrame:frames?elapsedMs/1000/frames:null,
+    lastFrameSeconds:Math.floor(Math.max(0,elapsedMs-lastFrameMs)/1000),recentFps:recent===null?null:Math.round(recent*100)/100,
+    sourceSeconds:frames?((clock.pts[frames-1]-clock.pts[0])+(frames===total?clock.lastDuration:0))/1e6:0,
+    sourceTotalSeconds:(clock.pts.at(-1)-clock.pts[0]+clock.lastDuration)/1e6,
+    intermediateBytes:bytes,
+    samples:history.slice(1).map((p,i)=>Math.round((p.frames-history[i].frames)*100000/Math.max(1,p.ms-history[i].ms))/100)};
+}
+function jfEnhanceWorkBytes(paths){
+  let sum=0;
+  for(const file of paths){try{sum+=fs.statSync(file).size;}catch(error){if(error.code!=='ENOENT')return null;}}
+  return sum;
+}
+function jfEnhanceAssertIntermediate(meta,w,h,frames){
+  const v=meta.streams?.find(x=>x.codec_type==='video');
+  if(!v||v.codec_name!=='ffv1'||v.width!==w||v.height!==h||Number(v.nb_read_packets)!==frames)
+    throw Error('无损中间文件尺寸、编码或包数不一致，未保存结果');
+}
+async function jfEnhanceProbeIntermediate(file,id){
+  // Our FFV1 intermediates are one independently coded video frame per packet.
+  // Demux to count packets instead of decoding the large 4x stream twice.
+  const result=await runCommand('ffprobe',['-v','error','-select_streams','v:0','-count_packets','-show_entries','stream=codec_type,codec_name,width,height,nb_read_packets','-of','json',file],{stdio:['ignore','pipe','pipe'],captureStdout:true,progressId:id});
+  return JSON.parse(result.stdout);
 }
 async function jfEnhanceProbe(file,id=null,withFrames=false){
   const args=['-v','error'];
@@ -304,17 +333,23 @@ async function jfEnhanceVideo(key,settings,id){
     jfEnhanceProgress(id,3,'AI 视频增强 · 准备无损帧');
     await runCommand('ffmpeg',['-hide_banner','-loglevel','error','-nostdin','-y','-i',source,'-map','0:v:0','-an','-sn','-dn','-vf',preFilter,'-r',num+'/'+den,'-fps_mode','cfr','-c:v','ffv1','-pix_fmt','yuv444p','-metadata:s:v:0','rotate=0',pre],{stdio:['ignore','ignore','pipe'],progressId:id,progressDuration:duration,progressTotal:duration*6.5});
     assertDisk();
-    const prepared=await jfEnhanceProbe(pre,id,true);
-    if(prepared.frames?.length!==clock.pts.length)throw Error('预处理帧数不一致，未启动 AI 模型');
+    const prepared=await jfEnhanceProbeIntermediate(pre,id);
+    jfEnhanceAssertIntermediate(prepared,plan.aiW,plan.aiH,clock.pts.length);
     assertMediaNotCancelled(id);jfEnhanceProgress(id,16,'AI 视频增强 · 神经网络推理');
     const started=Date.now(),total=clock.pts.length,job=mediaProgressJobs.get(id);
-    let frames=0;
+    let frames=0,lastFrameMs=0;
+    const history=[{ms:0,frames:0}];
     const publishStats=()=>{
       if(!job||job.status!=='running')return;
-      job.inference={...jfEnhanceInferenceStats(frames,total,Date.now()-started),width:plan.aiW,height:plan.aiH,profile:plan.profile,backend:'Vulkan / Real-ESRGAN'};
+      const elapsed=Date.now()-started;
+      if(elapsed-history.at(-1).ms>=950){
+        history.push({ms:elapsed,frames});
+        if(history.length>31)history.shift();
+      }
+      job.inference=jfEnhanceWorkStats(plan,clock,frames,elapsed,lastFrameMs,history,jfEnhanceWorkBytes([pre,enh]));
       jfEnhanceProgress(id,16+68*frames/total);
     };
-    const accept=n=>{if(n>frames){frames=n;publishStats();}};
+    const accept=n=>{if(n>frames){frames=n;lastFrameMs=Date.now()-started;}};
     publishStats();
     const tick=setInterval(publishStats,1000);tick.unref?.();
     try{
@@ -325,14 +360,13 @@ async function jfEnhanceVideo(key,settings,id){
     }finally{clearInterval(tick);if(job)delete job.inference;}
     assertMediaNotCancelled(id);
     assertDisk();
-    const actual=await jfEnhanceProbe(enh,id,true);
-    const ev=actual.streams.find(x=>x.codec_type==='video');
-    if(!ev||ev.width!==plan.aiW*4||ev.height!==plan.aiH*4||actual.frames?.length!==clock.pts.length)throw Error('AI 模型输出尺寸或帧数不符，未保存结果');
+    const actual=await jfEnhanceProbeIntermediate(enh,id);
+    jfEnhanceAssertIntermediate(actual,plan.aiW*4,plan.aiH*4,clock.pts.length);
     jfEnhanceProgress(id,85,'AI 视频增强 · 高画质合成');
     fs.writeFileSync(script,jfEnhanceBlendFilter(plan,clock,rotate),'utf8');
     const colorArgs=[];
     for(const [flag,value] of [['-colorspace',v.color_space],['-color_primaries',v.color_primaries],['-color_trc',v.color_transfer]])if(value&&!['unknown','reserved','unspecified','gbr'].includes(value))colorArgs.push(flag,value);
-    await runCommand('ffmpeg',['-hide_banner','-loglevel','error','-nostdin','-y','-i',source,'-i',enh,'-filter_complex_script',script,'-map','[out]','-map','0:a:0?','-sn','-dn',...jfEnhanceExportArgs(plan),'-bf','0','-enc_time_base','1:1000000','-bsf:v','setts=duration='+clock.lastDuration,'-pix_fmt','yuv420p',...colorArgs,'-c:a',audio?.codec_name==='aac'?'copy':'aac',...(audio?.codec_name==='aac'?[]:['-b:a','256k']),'-metadata:s:v:0','rotate=0','-movflags','+faststart',out],{stdio:['ignore','ignore','pipe'],progressId:id,progressDuration:duration,progressBase:duration*5.5,progressTotal:duration*6.5});
+    await runCommand('ffmpeg',['-hide_banner','-loglevel','error','-nostdin','-y','-xerror','-i',source,'-i',enh,'-filter_complex_script',script,'-map','[out]','-map','0:a:0?','-sn','-dn',...jfEnhanceExportArgs(plan),'-bf','0','-enc_time_base','1:1000000','-bsf:v','setts=duration='+clock.lastDuration,'-pix_fmt','yuv420p',...colorArgs,'-c:a',audio?.codec_name==='aac'?'copy':'aac',...(audio?.codec_name==='aac'?[]:['-b:a','256k']),'-metadata:s:v:0','rotate=0','-movflags','+faststart',out],{stdio:['ignore','ignore','pipe'],progressId:id,progressDuration:duration,progressBase:duration*5.5,progressTotal:duration*6.5});
     assertMediaNotCancelled(id);
     assertDisk();
     const check=await jfEnhanceProbe(out,id,true),resultClock=jfEnhanceClock(check),resultMeta=await jfEnhanceProbe(out,id);

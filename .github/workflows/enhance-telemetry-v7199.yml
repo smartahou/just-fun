@@ -1,0 +1,44 @@
+name: AI inference telemetry v7.199 verification
+on:
+  push:
+    branches: [enhance-v7199-verify]
+  workflow_dispatch:
+permissions:
+  contents: write
+jobs:
+  verify:
+    if: github.ref == 'refs/heads/enhance-v7199-verify'
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "24"
+          cache: npm
+      - run: npm ci --no-audit --no-fund
+      - name: FFV1 packet/frame contract on real FFmpeg
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq ffmpeg
+          ffmpeg -v error -f lavfi -i testsrc2=size=320x180:rate=30 -frames:v 12 -c:v ffv1 -pix_fmt yuv444p -y /tmp/jf-test.mkv
+          ffprobe -v error -select_streams v:0 -count_packets -count_frames -show_entries stream=codec_name,width,height,nb_read_packets,nb_read_frames -of json /tmp/jf-test.mkv > /tmp/jf-test.json
+          node -e "const a=require('/tmp/jf-test.json').streams[0];require('node:assert/strict').deepEqual([a.codec_name,a.width,a.height,a.nb_read_packets,a.nb_read_frames],['ffv1',320,180,'12','12'])"
+          ffmpeg -v error -xerror -i /tmp/jf-test.mkv -f null -
+      - name: Regression and full build
+        run: |
+          npm run test:video-enhancement
+          npm run test:request-body
+          npm run test:runtime-cleanup
+          npm run test:book-font
+          npm run test:qiji-font
+          npm run build
+          node --check dist/douyin.js
+      - name: Record verified build
+        run: |
+          node -e "const fs=require('fs');const r=require('./dist/build-report.json');fs.appendFileSync('GOVERNANCE-CHECKPOINT-v7.199.md','\\n- CI 实际通过：FFV1 包数/帧数实测、严格解码、视频增强回归、请求体、运行时清理、字体回归、完整构建与语法检查。sourceSha256：'+r.sourceSha256+'\\n')"
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add GOVERNANCE-CHECKPOINT-v7.199.md
+          git commit -m "test: record v7.199 verified build"
+          git push origin HEAD:enhance-v7199-verify

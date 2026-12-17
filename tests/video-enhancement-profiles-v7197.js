@@ -11,7 +11,7 @@ for(const [profile,cap] of [['fast',720],['balanced',960],['quality',1440]]){
 assert.equal(run("jfEnhancePlan(1920,1080).aiW"),1440);
 assert.throws(()=>run("jfEnhanceProfile('__proto__')"));
 assert.throws(()=>run("jfEnhanceProfile(null)"));
-assert.equal(run("(()=>{const result=[];const parse=jfEnhanceFrameParser(120,n=>result.push(n));parse('frame=12/1');parse('20');parse('\\rframe=30/120\\nframe=121/120\\nframe=5/999\\n');return result.join(',')})()"),'12,30');
+assert.equal(run("(()=>{const result=[];const parse=jfEnhanceFrameParser(120,n=>result.push(n));parse('frame=12/1');parse('20');parse('\\rframe=30/120\\nframe=121/120\\nframe=5/999\\n');return result.join(',')})()"),'12,30,5');
 assert.equal(run("jfEnhanceInferenceStats(10,100,5000).fps"),2);
 assert.equal(run("jfEnhanceInferenceStats(10,100,5000).etaSeconds"),45);
 assert.equal(run("jfEnhanceInferenceStats(0,100,5000).etaSeconds"),null);

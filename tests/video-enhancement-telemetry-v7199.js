@@ -1,0 +1,14 @@
+'use strict';
+const assert=require('node:assert/strict'),fs=require('node:fs'),vm=require('node:vm');
+const c=vm.createContext({});vm.runInContext(fs.readFileSync('src/media/25-video-enhancement.js','utf8'),c);
+const run=s=>vm.runInContext(s,c);
+assert.equal(run("(()=>{const a=[];const p=jfEnhanceFrameParser(100,n=>a.push(n));p('\\r\\x1b[Kframe=5/');p('101 (4.95%); fps=2.00\\rframe=10/0\\rframe=101/101\\r');return a.join(',')})()"),'5,10');
+const s=run("jfEnhanceWorkStats({aiW:640,aiH:360,profile:'quality'},{pts:[0,33333,66667,100000],lastDuration:33333},2,4000,3000,[{ms:0,frames:0},{ms:2000,frames:1},{ms:4000,frames:2}],12345)");
+assert.equal(s.processedPixels,7372800);assert.equal(s.totalPixels,14745600);assert.equal(s.secondsPerFrame,2);assert.equal(s.recentFps,.5);assert.equal(s.lastFrameSeconds,1);assert.equal(s.intermediateBytes,12345);assert.equal(s.samples.join(','),'0.5,0.5');
+assert.doesNotThrow(()=>run("jfEnhanceAssertIntermediate({streams:[{codec_type:'video',codec_name:'ffv1',width:640,height:360,nb_read_packets:'4'}]},640,360,4)"));
+assert.throws(()=>run("jfEnhanceAssertIntermediate({streams:[{codec_type:'video',codec_name:'ffv1',width:640,height:360,nb_read_packets:'3'}]},640,360,4)"));
+assert.throws(()=>run("jfEnhanceAssertIntermediate({streams:[{codec_type:'video',codec_name:'h264',width:640,height:360,nb_read_packets:'4'}]},640,360,4)"));
+const source=fs.readFileSync('src/media/25-video-enhancement.js','utf8'),ui=fs.readFileSync('src/client/scripts/00-state-and-api.js','utf8');
+assert(source.includes("'-count_packets'")&&source.includes("'-xerror','-i',source,'-i',enh")&&source.includes('jfEnhanceCheckFrames(clock.pts,resultClock.pts)'));
+assert(ui.includes('jfRenderEnhanceHUD(inference,i)')&&ui.includes('最近 30 秒 · 实测 FPS'));
+console.log('PASS real counter, telemetry, FFV1 validation and HUD wiring');

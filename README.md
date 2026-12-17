@@ -4,7 +4,9 @@
 >
 > Immersion first, tools second. A local-first media, reading and note-taking workspace.
 
-**当前版本：v7.198 / Current version: v7.198** · 持续迭代 / Actively evolving
+**当前版本：v7.199 / Current version: v7.199** · 持续迭代 / Actively evolving
+
+**v7.199 · AI 推理仪表盘候选**：真实帧计数、胶片式进度、30秒速度采样、每帧耗时、像素规模、实际临时文件大小；无损中间文件改为包数验证，避免重复解码，最终帧级验证与画质参数不变。
 
 **v7.198 · 极致画质候选**：恢复高画质默认，增加原尺寸 AI 输入、CRF10/slow 输出、超大中间画面拒绝与临时磁盘保护；不将低画质档冒充同质量加速。
 

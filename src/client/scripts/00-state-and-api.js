@@ -1051,6 +1051,37 @@ function choosePortraitCrop(item, previewTime) {
 
 // v6.20 - unobtrusive transcoding status, works while POST remains pending.
 const jfRunningJobs=new Map();
+function jfEnhanceHUDTime(s){
+  if(!Number.isFinite(s))return '—';
+  const n=Math.max(0,Math.floor(s));return (n>=3600?Math.floor(n/3600)+'时':'')+Math.floor(n%3600/60)+'分'+n%60+'秒';
+}
+function jfEnhanceHUDCount(n){
+  return !Number.isFinite(n)?'—':n>=1e8?(n/1e8).toFixed(2)+' 亿':n>=1e4?(n/1e4).toFixed(1)+' 万':String(n);
+}
+function jfEnhanceHUDBytes(n){
+  return !Number.isFinite(n)?'—':n>=1024**3?(n/1024**3).toFixed(2)+' GiB':(n/1024**2).toFixed(1)+' MiB';
+}
+function jfRenderEnhanceHUD(el,i){
+  if(!el.querySelector('[data-jf-stat]')){
+    el.innerHTML='<div class="jfInferenceMeta" data-jf-stat="meta"></div><div class="jfInferenceHero"><strong data-jf-stat="frames"></strong><span data-jf-stat="ratio"></span></div><div class="jfInferenceFilm" aria-hidden="true">'+Array.from({length:36},()=>'<i></i>').join('')+'</div><div class="jfInferenceGrid"><section><small>平均推理速度</small><b data-jf-stat="fps"></b></section><section><small>每帧耗时</small><b data-jf-stat="per"></b></section><section><small>推理已用</small><b data-jf-stat="elapsed"></b></section><section><small>预计推理剩余</small><b data-jf-stat="eta"></b></section></div><div class="jfInferenceChart"><small>最近 30 秒 · 实测 FPS</small><div data-jf-stat="spark" class="jfInferenceSpark" aria-hidden="true"></div></div><div class="jfInferenceFoot" data-jf-stat="position"></div><div class="jfInferenceFoot" data-jf-stat="pixels"></div><div class="jfInferenceFoot" data-jf-stat="disk"></div><div class="jfInferenceFoot" data-jf-stat="heartbeat"></div>';
+  }
+  const set=(k,v)=>{el.querySelector('[data-jf-stat="'+k+'"]').textContent=v;};
+  const fraction=Math.max(0,Math.min(1,i.frames/Math.max(1,i.total)));
+  set('meta',i.backend+' · '+i.width+' × '+i.height+' → '+i.outputWidth+' × '+i.outputHeight);
+  set('frames',i.frames.toLocaleString()+' / '+i.total.toLocaleString()+' 帧');
+  set('ratio',(fraction*100).toFixed(1)+'%');
+  el.querySelectorAll('.jfInferenceFilm i').forEach((e,n)=>e.classList.toggle('done',n<Math.floor(fraction*36)));
+  set('fps',i.fps===null?'测速中':i.fps.toFixed(2)+' FPS');
+  set('per',i.secondsPerFrame===null?'—':i.secondsPerFrame.toFixed(2)+' 秒');
+  set('elapsed',jfEnhanceHUDTime(i.elapsedSeconds));set('eta',jfEnhanceHUDTime(i.etaSeconds));
+  set('position','原片进度 '+jfEnhanceHUDTime(i.sourceSeconds)+' / '+jfEnhanceHUDTime(i.sourceTotalSeconds));
+  set('pixels','已处理模型输出像素 '+jfEnhanceHUDCount(i.processedPixels)+' / '+jfEnhanceHUDCount(i.totalPixels));
+  set('disk','当前无损中间文件 '+jfEnhanceHUDBytes(i.intermediateBytes));
+  set('heartbeat',i.frames===0?'等待首帧 · 已等待 '+jfEnhanceHUDTime(i.lastFrameSeconds):'距最近一次帧计数增长 '+i.lastFrameSeconds+' 秒（非故障判定）');
+  const spark=el.querySelector('[data-jf-stat="spark"]'),samples=Array.isArray(i.samples)?i.samples.slice(-30):[];
+  const max=Math.max(.01,...samples);
+  spark.replaceChildren(...samples.map(v=>{const b=document.createElement('i');b.style.height=(v/max*100)+'%';b.title=v.toFixed(2)+' FPS';return b;}));
+}
 function jfStartMediaProgress(label){
   const raw=Array.from(crypto.getRandomValues(new Uint8Array(16)),x=>x.toString(16).padStart(2,'0')).join('');
   let panel=document.querySelector('#jfMediaJobHUD');
@@ -1067,7 +1098,7 @@ function jfStartMediaProgress(label){
   percent.textContent='准备中…';bar.style.width='0%';
   const inference=panel.querySelector('.jfJobInference');
   inference.hidden=true;inference.textContent='';
-  const timeText=s=>{const n=Math.max(0,Math.floor(s));return (n>=3600?Math.floor(n/3600)+'小时':'')+Math.floor(n%3600/60)+'分'+n%60+'秒';};
+
   const cancel=panel.querySelector('.jfJobCancel');
   const cancellable=['优化视频兼容性','AI 视频增强','安装 AI 引擎'].includes(label);
   const cancelLabel=label==='安装 AI 引擎'?'取消安装':label==='AI 视频增强'?'取消增强':'取消转码';
@@ -1092,7 +1123,7 @@ function jfStartMediaProgress(label){
       if(label==='AI 视频增强'&&data.inference&&data.status==='running'){
         const i=data.inference;
         inference.hidden=false;
-        inference.textContent=i.backend+' · '+i.width+'×'+i.height+'\n'+i.frames+'/'+i.total+' 帧 · '+(i.fps===null?'测速中':i.fps.toFixed(2)+' FPS')+' · 已用 '+timeText(i.elapsedSeconds)+(i.etaSeconds===null?'':' · 推理剩余约 '+timeText(i.etaSeconds));
+        jfRenderEnhanceHUD(inference,i);
       }else if(label==='AI 视频增强'){inference.hidden=true;inference.textContent='';}
       if(data.status==='cancelling'||data.status==='cancelled')percent.textContent=data.status==='cancelling'?'取消中…':'已取消';
       else if(data.percent===null){percent.textContent='处理中…';}
