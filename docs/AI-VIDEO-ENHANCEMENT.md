@@ -1,4 +1,4 @@
-# 本地 AI 视频增强（v7.192）
+# 本地 AI 视频增强（v7.194）
 
 ## 安装
 
@@ -20,3 +20,7 @@ Real-ESRGAN `realesrgan-plus` 4× 真实图像复原模型，经 Video2X 的 ncn
 Video2X AGPL-3.0 作为独立进程由用户自行安装；Just Fun 不复制或分发其二进制、模型或源码。
 
 独立 CI `AI video upstream engine verification` 用于核验固定官方发布包与尝试真实 Vulkan 神经网络运算，结果以实际 CI 日志为准，不代表 Intel 核显实机验收。
+
+### Windows 无法启动
+
+先查看增强面板的退出码和错误信息。微软官方 VC++ x64 运行库：https://aka.ms/vc14/vc_redist.x64.exe 。已通过哈希校验且结构完整的引擎安装目录会保留，修复后点击重新检测即可；不要从不明网站下载 DLL。官方 Video2X 6.4.0 的 Windows 运行库兼容问题见 https://github.com/k4yt3x/video2x/issues/1510 。

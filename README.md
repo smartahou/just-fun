@@ -4,7 +4,9 @@
 >
 > Immersion first, tools second. A local-first media, reading and note-taking workspace.
 
-**当前版本：v7.193 / Current version: v7.193** · 持续迭代 / Actively evolving
+**当前版本：v7.194 / Current version: v7.194** · 持续迭代 / Actively evolving
+
+**v7.194 · AI 引擎安装诊断**：显示真实启动退出码、进程异常及运行库修复入口；已校验并解压的安装包即使暂时无法启动也保留，修复后重新检测，无需重复下载。
 
 **v7.193 · 多选视频整组拖拽排序**：偏好排序模式下拖动已选视频，将选择组按原排名连续插入目标前后；保留选择及滚动位置，文件夹批量移动仍可用。
 

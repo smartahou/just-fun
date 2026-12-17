@@ -22,3 +22,11 @@ assert.equal(vm.runInContext("jfEnhancePackageValid(196989277,'invalid')",c),fal
 assert.equal(vm.runInContext("jfEnhanceLocalRequest({socket:{remoteAddress:'192.168.1.1'}})",c),false);
 assert.equal(vm.runInContext("jfEnhanceLocalRequest({socket:{remoteAddress:'::ffff:127.0.0.1'}})",c),true);
 console.log('PASS package hash and local installation guards');
+
+assert.equal(vm.runInContext("(()=>{const d=jfEnhanceLaunchDiagnostic({\"status\":0,\"stdout\":\"Video2X version 6.4.0\"});return d.ok===true&&(d.version||d.message).includes(\"6.4.0\")})()",c),true,'startup diagnostic 1');
+assert.equal(vm.runInContext("(()=>{const d=jfEnhanceLaunchDiagnostic({\"status\":-1073741515});return d.ok===false&&(d.version||d.message).includes(\"C0000135\")})()",c),true,'startup diagnostic 2');
+assert.equal(vm.runInContext("(()=>{const d=jfEnhanceLaunchDiagnostic({\"status\":3221225477});return d.ok===false&&(d.version||d.message).includes(\"C0000005\")})()",c),true,'startup diagnostic 3');
+assert.equal(vm.runInContext("(()=>{const d=jfEnhanceLaunchDiagnostic({\"status\":null,\"error\":{\"code\":\"ETIMEDOUT\"}});return d.ok===false&&(d.version||d.message).includes(\"ETIMEDOUT\")})()",c),true,'startup diagnostic 4');
+assert.equal(vm.runInContext("(()=>{const d=jfEnhanceLaunchDiagnostic({\"status\":0,\"stdout\":\"unexpected\"});return d.ok===false&&(d.version||d.message).includes(\"未返回\")})()",c),true,'startup diagnostic 5');
+assert.equal(vm.runInContext("(()=>{const d=jfEnhanceLaunchDiagnostic({\"status\":1,\"stderr\":\"vulkan-1.dll missing\"});return d.ok===false&&(d.version||d.message).includes(\"vulkan-1.dll missing\")})()",c),true,'startup diagnostic 6');
+console.log('PASS 6 startup diagnostic cases');

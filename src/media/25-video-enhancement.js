@@ -67,13 +67,31 @@ function jfEnhanceLocalRequest(req){
 function jfEnhancePackageValid(size,sha){
   return size===JF_ENHANCE_PACKAGE_BYTES&&sha===JF_ENHANCE_PACKAGE_SHA256;
 }
+function jfEnhanceLaunchDiagnostic(result){
+ const raw=String(result?.stdout||'')+' '+String(result?.stderr||'');
+ const status=result?.status,hex=Number.isInteger(status)?(status>>>0).toString(16).padStart(8,'0').toUpperCase():'';
+ const version=raw.match(/Video2X\s+version\s+(6\.4\.\d+)/i)?.[1]||'';
+ if(status===0&&version)return {ok:true,version};
+ let hint='请检查官方引擎及 Windows 运行库';
+ if(['C0000135','C0000139','C0000005','C000007B'].includes(hex))hint='可能缺少或不兼容的 DLL；请修复微软最新版 Visual C++ x64 运行库，并检查 Vulkan 显卡驱动';
+ if(hex==='C000001D')hint='CPU 指令集不兼容（官方预编译包需要 AVX2）';
+ if(result?.error?.code==='ETIMEDOUT')hint='引擎启动超时，请检查安全软件或系统弹窗';
+ if(['EACCES','EPERM'].includes(result?.error?.code))hint='系统拒绝运行，请检查文件权限或安全软件拦截记录';
+ if(status===0&&!version)hint='程序退出正常，但未返回可识别的 Video2X 6.4 版本';
+ const detail=[Number.isInteger(status)?'退出码 '+status+' (0x'+hex+')':'',result?.signal?'信号 '+result.signal:'',result?.error?.code||'',raw.trim().slice(0,500)].filter(Boolean).join('；');
+ return {ok:false,version:'',message:hint+(detail?'；'+detail:'')};
+}
+function jfEnhanceProbeEngine(file){
+  return jfEnhanceLaunchDiagnostic(spawnSync(file,['--version'],{cwd:path.dirname(file),encoding:'utf8',windowsHide:true,timeout:15000,maxBuffer:128*1024}));
+}
+let jfEnhanceLastDiagnostic='';
 async function jfEnhanceInstall(id){
   const root=jfEnhanceInstallRoot();
   if(!root)throw Error('自动安装暂支持 Windows，请参照官方安装说明');
   if(jfEnhanceInstalling||jfEnhanceJobs.size)throw Error('已有安装或增强任务正在运行');
   if(jfEnhanceFindEngine())return jfEnhanceStatus();
   const target=path.join(root,'6.4.0');
-  if(fs.existsSync(target))throw Error('本地 AI 引擎目录已存在但检测失败，请检查或手动移除：'+target);
+  if(fs.existsSync(target))throw Error('引擎文件已安装，但启动检测未通过。无需重新下载；修复运行库后点重新检测。'+(jfEnhanceLastDiagnostic?' '+jfEnhanceLastDiagnostic:''));
   jfEnhanceInstalling=true;
   let staging=null,handle=null,timer=null,committed=false;
   const controller=new AbortController();
@@ -118,12 +136,11 @@ async function jfEnhanceInstall(id){
     assertMediaNotCancelled(id);
     for(const rel of ['video2x.exe','models/realesrgan/realesrgan-plus-x4.param','models/realesrgan/realesrgan-plus-x4.bin'])if(!fs.statSync(path.join(dest,rel)).isFile())throw Error('官方包文件结构不符');
     jfEnhanceProgress(id,96,'安装 AI 引擎 · 验证');
-    const check=spawnSync(path.join(dest,'video2x.exe'),['--version'],{cwd:dest,encoding:'utf8',windowsHide:true,timeout:10000,maxBuffer:128*1024});
-    if(check.status!==0||!/Video2X version 6\\.4\\.0/i.test(String(check.stdout||'')+' '+String(check.stderr||'')))throw Error('引擎无法启动，可能需要 Visual C++ 运行库或更新系统');
+    // Preserve the verified installation even if OS dependencies prevent launch.
     assertMediaNotCancelled(id);
     fs.writeFileSync(path.join(dest,'justfun-install.json'),JSON.stringify({version:'6.4.0',sha256:JF_ENHANCE_PACKAGE_SHA256,source:JF_ENHANCE_DOWNLOAD},null,2),'utf8');
     fs.renameSync(dest,target);committed=true;jfEnhanceEngineCache=null;
-    const result=jfEnhanceStatus();if(!result.version)throw Error('已解压但未能检测引擎，请检查系统运行库');
+    const result=jfEnhanceStatus();if(!result.version)throw Error('引擎文件已安装并保留，无需重复下载。'+(result.diagnostic||'请检查系统运行库'));
     return result;
   }catch(e){
     if(mediaProgressJobs.get(id)?.cancelRequested)throw Error('用户已取消安装');
@@ -145,16 +162,16 @@ function jfEnhanceFindEngine(){
   if(process.env.ProgramFiles)dirs.push(path.join(process.env.ProgramFiles,'Video2X'));
   if(process.platform!=='win32')dirs.push(path.join(os.homedir(),'.local','bin'));
   for(const dir of (process.env.PATH||'').split(path.delimiter))if(dir&&path.isAbsolute(dir))dirs.push(dir);
+  jfEnhanceLastDiagnostic='';
   const candidates=[...(process.env.JF_VIDEO2X_PATH&&path.isAbsolute(process.env.JF_VIDEO2X_PATH)?[process.env.JF_VIDEO2X_PATH]:[]),...dirs.flatMap(d=>[path.join(d,name),path.join(d,'video2x-windows-amd64',name),path.join(d,'bin',name)])];
   for(const file of [...new Set(candidates)]){
     try{
       const stat=fs.statSync(file);if(!stat.isFile())continue;
       const stamp=file+'|'+stat.size+'|'+stat.mtimeMs;
       if(jfEnhanceEngineCache?.stamp===stamp)return jfEnhanceEngineCache.engine;
-      const result=spawnSync(file,['--version'],{cwd:path.dirname(file),windowsHide:true,encoding:'utf8',timeout:5000,maxBuffer:128*1024});
-      const version=String(result.stdout||'')+' '+String(result.stderr||'');
-      if(result.status!==0||!/Video2X version 6\.4\./i.test(version))continue;
-      const engine={file,version:version.match(/6\.4\.\d+/)?.[0]||'6.4'};
+      const result=jfEnhanceProbeEngine(file);
+      if(!result.ok){if(!jfEnhanceLastDiagnostic)jfEnhanceLastDiagnostic=result.message;continue;}
+      const engine={file,version:result.version};
       jfEnhanceEngineCache={stamp,engine};return engine;
     }catch{}
   }
@@ -162,7 +179,8 @@ function jfEnhanceFindEngine(){
 }
 function jfEnhanceStatus(){
   const engine=jfEnhanceFindEngine();
-  return {available:!!engine&&HAS_FFMPEG&&HAS_FFPROBE,version:engine?.version||'',ffmpeg:HAS_FFMPEG&&HAS_FFPROBE,busy:jfEnhanceJobs.size>0||jfEnhanceInstalling,installing:jfEnhanceInstalling,autoInstall:!!jfEnhanceInstallRoot(),download:JF_ENHANCE_DOWNLOAD,docs:JF_ENHANCE_DOCS};
+  const installed=!!jfEnhanceInstallRoot()&&fs.existsSync(path.join(jfEnhanceInstallRoot(),'6.4.0','video2x.exe'));
+  return {installed,diagnostic:engine?'':jfEnhanceLastDiagnostic,available:!!engine&&HAS_FFMPEG&&HAS_FFPROBE,version:engine?.version||'',ffmpeg:HAS_FFMPEG&&HAS_FFPROBE,busy:jfEnhanceJobs.size>0||jfEnhanceInstalling,installing:jfEnhanceInstalling,autoInstall:!!jfEnhanceInstallRoot(),download:JF_ENHANCE_DOWNLOAD,docs:JF_ENHANCE_DOCS};
 }
 function jfEnhanceProgress(id,value,label){
   const job=mediaProgressJobs.get(id);
