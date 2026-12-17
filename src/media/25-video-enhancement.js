@@ -34,7 +34,9 @@ function jfEnhanceClock(meta){
 
 function jfEnhancePtsExpression(pts){
   const step=(pts.at(-1)-pts[0])/(pts.length-1);
-  if(pts.every((p,i)=>Math.abs(p-pts[0]-i*step)<=1))return `${pts[0]}+N*${step.toFixed(9)}`;
+  if(Number.isInteger(step)&&pts.every((p,i)=>p===pts[0]+i*step))return `${pts[0]}+N*${step}`;
+  // Even 60fps alternates 16666/16667 microseconds. Preserve the exact
+  // integer timeline instead of fitting a fractional slope that FFmpeg truncates.
   function branch(lo,hi){
     if(lo===hi)return String(pts[lo]);
     const mid=(lo+hi)>>1;

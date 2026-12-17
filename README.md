@@ -4,7 +4,9 @@
 >
 > Immersion first, tools second. A local-first media, reading and note-taking workspace.
 
-**当前版本：v7.189 / Current version: v7.189** · 持续迭代 / Actively evolving
+**当前版本：v7.190 / Current version: v7.190** · 持续迭代 / Actively evolving
+
+**v7.190 · AI 增强精确时间戳**：非整数微秒帧间距采用逐帧精确时间戳映射，消除线性拟合后的微秒级取整误差。
 
 **v7.189 · AI 视频增强时间轴兼容**：预处理使用准确恒定采样时钟并验证帧数，输出恢复原始时间戳与末帧时长，避免 FFmpeg 帧率冲突及最后一帧时长损失；新增 CFR/VFR 集成回归。
 

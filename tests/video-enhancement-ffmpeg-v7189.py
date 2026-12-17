@@ -47,7 +47,8 @@ print('frame=60/60 (100%)',flush=True)
                     result=ctx.post('/api/video-enhance',data={'key':item['key'],'mode':'2x','strength':'natural','jobId':os.urandom(16).hex()})
                     data=result.json();assert result.ok and data.get('ok'),data
                     output=lib/data['item']['originalName'];assert output.is_file(),str(output)
-                    a,b=probe(src),probe(output);assert pts(a)==pts(b),(len(pts(a)),len(pts(b)))
+                    a,b=probe(src),probe(output);pa,pb=pts(a),pts(b)
+                    assert pa==pb,(len(pa),len(pb),[(i,x,y) for i,(x,y) in enumerate(zip(pa,pb)) if x!=y][:8])
                     assert (b['streams'][0]['width'],b['streams'][0]['height'])==(320,180)
                     assert abs(float(a['format']['duration'])-float(b['format']['duration']))<.02
                     assert sha(src)==before
