@@ -218,7 +218,9 @@ function jfEnhanceFrameParser(total,accept){
     const lines=(tail+String(chunk)).split(/[\r\n]/);
     tail=lines.pop().slice(-2048);
     for(const line of lines){
-      for(const m of line.matchAll(/\bframe=\s*(\d+)\s*\/\s*(\d+)(?!\d)/g)){
+      // Video2X emits CR + ESC[K before its progress counter.
+      const clean=line.replace(/\x1b\[[0-?]*[ -/]*[@-~]/g,'');
+      for(const m of clean.matchAll(/\bframe=\s*(\d+)\s*\/\s*(\d+)(?!\d)/g)){
         const n=Number(m[1]),d=Number(m[2]);
         // Video2X estimates its own denominator from duration/rate; exact total comes from our preflight.
         if(Number.isSafeInteger(d)&&d>=0&&Number.isSafeInteger(n)&&n>=0&&n<=total)accept(n);
