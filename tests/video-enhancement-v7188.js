@@ -1,0 +1,11 @@
+const assert=require('node:assert/strict'),vm=require('node:vm'),fs=require('node:fs');
+const c=vm.createContext({});vm.runInContext(fs.readFileSync('src/media/25-video-enhancement.js','utf8'),c);
+assert.equal(vm.runInContext("(()=>{const p=jfEnhancePlan(640,360);return p.w===1280&&p.h===720&&p.aiW===640&&p.mix===.65})()",c),true,'enhancement 1');
+assert.equal(vm.runInContext("(()=>{const p=jfEnhancePlan(1216,2160,'auto');return p.w===1216&&p.h===2160&&p.aiH===1440&&p.aiW%2===0})()",c),true,'enhancement 2');
+assert.equal(vm.runInContext("(()=>{const p=jfEnhancePlan(1920,1080,'4x','strong');return p.w===4096&&p.h===2304&&p.mix===.9})()",c),true,'enhancement 3');
+assert.equal(vm.runInContext("(()=>{const m={streams:[{codec_type:'video',avg_frame_rate:'60000/1001'}],format:{start_time:'0'},frames:[{best_effort_timestamp_time:'0.000000'},{best_effort_timestamp_time:'0.016683'},{best_effort_timestamp_time:'0.033367'}]};const c=jfEnhanceClock(m);return c.rate.num===60000&&c.pts[2]===33367&&jfEnhancePtsExpression(c.pts).includes('N*')})()",c),true,'enhancement 4');
+assert.equal(vm.runInContext("(()=>jfEnhancePtsExpression([0,17000,40000,60000]).includes('if(lte(N,'))()",c),true,'enhancement 5');
+assert.equal(vm.runInContext("(()=>{try{jfEnhanceClock({streams:[{codec_type:'video',avg_frame_rate:'60/1'}],frames:[{best_effort_timestamp_time:'0'},{best_effort_timestamp_time:'0'}]});return false}catch{return true}})()",c),true,'enhancement 6');
+assert.equal(vm.runInContext("(()=>{const f=jfEnhanceBlendFilter(jfEnhancePlan(640,360),{rate:{num:60,den:1},pts:[0,17000,40000]},'transpose=clock');return f.includes('transpose=clock,scale=1280:720')&&f.includes('A*0.35+B*0.65')&&f.includes('if(lte(N,')})()",c),true,'enhancement 7');
+assert.equal(vm.runInContext("(()=>{try{jfEnhancePlan(5000,1000);return false}catch{return true}})()",c),true,'enhancement 8');
+console.log('PASS 8 enhancement plan and timestamp cases');

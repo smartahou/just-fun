@@ -21,6 +21,7 @@ jobs:
       - name: Continuous chapter semantics and reading regressions
         run: |
           npm run test:audio-enhancement
+          npm run test:video-enhancement
           npm run test:portrait-motion
           npm run test:pip-queue
           npm run test:library-preference

@@ -1,0 +1,18 @@
+# 本地 AI 视频增强（v7.188）
+
+## 安装
+
+从 https://github.com/k4yt3x/video2x/releases/download/6.4.0/video2x-windows-amd64.zip 下载官方 Windows CLI 压缩包（约197 MB），解压完整目录（包括 DLL 和 models）到 `%LOCALAPPDATA%\\Programs\\video2x`，或 Just Fun 程序同级 `tools/video2x`。不需要 Qt GUI，也不需要 Python。可通过服务器启动环境变量 `JF_VIDEO2X_PATH` 指定可信本地可执行文件绝对路径。Linux 可从官方 release 获取 AppImage，将其放在 PATH 中并命名为 video2x，授予执行权限。仅检测 6.4.x，FFmpeg/FFprobe 也需已安装，Intel/AMD/NVIDIA Vulkan 驱动需正常。不会从网页自动下载或执行程序；用户从官方来源安装后重新检测。
+
+## 处理方式
+
+Real-ESRGAN `realesrgan-plus` 4× 真实图像复原模型，经 Video2X 的 ncnn/Vulkan 推理。最高内部输入长边1440，输出最长边4096，较高清素材混合原片防止牺牲原始细节。自然 65%/强力 90% AI 混合，智能模式最长边≤1280时默认2×，否则保持原尺寸。两次无损 FFV1 中间处理；最终 H.264 CRF16 medium，保留所有帧并重建源时间戳，AAC 原轨直接复制，其他音轨转AAC。只保存第一条音轨，与现有竖屏导出一致。原文件不改、输出另存，支持进度取消和结果对比。模型逐帧处理，不是多帧网络，仍可能有时序闪烁；不能保证还原真实五官或消除严重运动模糊。暂限SDR、方形像素、1–120 FPS、最多3分钟及14400帧；超出明确报错。没有以普通滤镜冒充AI。真正的时序去模糊（RVRT/VRT等）仍待可部署硬件验证。
+
+## 参考
+
+- Real-ESRGAN, ICCVW 2021: https://arxiv.org/abs/2107.10833
+- https://github.com/xinntao/Real-ESRGAN
+- https://github.com/k4yt3x/video2x/tree/6.4.0
+- https://docs.video2x.org/running/command-line.html
+
+Video2X AGPL-3.0 作为独立进程由用户自行安装；Just Fun 不复制或分发其二进制、模型或源码。

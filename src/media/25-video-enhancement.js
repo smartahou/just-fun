@@ -1,0 +1,183 @@
+function jfEnhancePlan(w,h,mode='auto',strength='natural'){
+  if(!Number.isInteger(w)||!Number.isInteger(h)||w<32||h<32||Math.max(w,h)>4096)throw Error('暂支持宽高 32–4096 的短视频');
+  if(!['auto','native','2x','4x'].includes(mode)||!['natural','strong'].includes(strength))throw Error('增强参数无效');
+  const long=Math.max(w,h),even=n=>Math.max(2,Math.round(n/2)*2);
+  const requested=mode==='auto'?(long<=1280?2:1):mode==='native'?1:Number(mode[0]);
+  const factor=Math.min(requested,Math.max(1,4096/long)),modelFactor=Math.min(1,1440/long);
+  return {w:even(w*factor),h:even(h*factor),aiW:even(w*modelFactor),aiH:even(h*modelFactor),mix:strength==='strong'?.90:.65,model:'realesrgan-plus',requested,factor};
+}
+
+function jfEnhanceRate(rate){
+  const m=String(rate||'').match(/^(\d+)\/(\d+)$/);
+  if(!m)throw Error('无法识别原始帧率');
+  const num=Number(m[1]),den=Number(m[2]),fps=num/den;
+  if(!Number.isSafeInteger(num)||!Number.isSafeInteger(den)||num>1000000||den>1000000||!Number.isFinite(fps)||fps<1||fps>120)throw Error('暂支持 1–120 FPS 视频');
+  return {num,den,fps};
+}
+
+function jfEnhanceClock(meta){
+  const video=meta.streams.find(s=>s.codec_type==='video');
+  if(!video)throw Error('视频流不存在');
+  const rate=jfEnhanceRate(video.avg_frame_rate!=='0/0'?video.avg_frame_rate:video.r_frame_rate);
+  const frames=meta.frames||[],start=Number(meta.format?.start_time)||0;
+  if(frames.length<2||frames.length>14400)throw Error('仅支持 2–14400 帧的短视频');
+  const pts=frames.map(f=>Math.round((Number(f.best_effort_timestamp_time)-start)*1e6));
+  if(pts.some((x,i)=>!Number.isSafeInteger(x)||x< -2000||(i&&x<=pts[i-1])))throw Error('原视频时间戳不连续或无效，未进行增强');
+  if(pts[0]<0){const shift=-pts[0];for(let i=0;i<pts.length;i++)pts[i]+=shift;}
+  if((pts.at(-1)-pts[0])/1e6>180)throw Error('当前版本支持最长 3 分钟视频');
+  return {rate,pts};
+}
+
+function jfEnhancePtsExpression(pts){
+  const step=(pts.at(-1)-pts[0])/(pts.length-1);
+  if(pts.every((p,i)=>Math.abs(p-pts[0]-i*step)<=1))return `${pts[0]}+N*${step.toFixed(9)}`;
+  function branch(lo,hi){
+    if(lo===hi)return String(pts[lo]);
+    const mid=(lo+hi)>>1;
+    return `if(lte(N,${mid}),${branch(lo,mid)},${branch(mid+1,hi)})`;
+  }
+  return branch(0,pts.length-1);
+}
+
+function jfEnhanceBlendFilter(plan,clock,rotate=''){
+  const {w,h,mix}=plan,{num,den}=clock.rate;
+  const common=`scale=${w}:${h}:flags=lanczos,setsar=1,format=yuv444p,settb=1/${num},setpts=N*${den}`;
+  const suffix=`blend=all_expr='A*${(1-mix).toFixed(2)}+B*${mix.toFixed(2)}':shortest=1,settb=1/1000000,setpts='${jfEnhancePtsExpression(clock.pts)}',format=yuv420p[out]`;
+  return `[0:v:0]${rotate?rotate+',':''}${common}[original];[1:v:0]${common}[enhanced];[original][enhanced]${suffix}`;
+}
+/* Explicit local, externally installed Video2X 6.4.x CLI. No shell, no
+ * downloading/executing arbitrary URLs, no silent fake AI fallback. */
+const JF_ENHANCE_DOWNLOAD='https://github.com/k4yt3x/video2x/releases/download/6.4.0/video2x-windows-amd64.zip';
+const JF_ENHANCE_DOCS='https://docs.video2x.org/installing/windows.html';
+const jfEnhanceJobs=new Set();
+let jfEnhanceEngineCache=null;
+function jfEnhanceFindEngine(){
+  const name=process.platform==='win32'?'video2x.exe':'video2x';
+  const app=path.dirname(path.resolve(process.argv[1]||'.'));
+  const dirs=[path.join(app,'tools','video2x'),path.join(app,'..','tools','video2x')];
+  if(process.env.LOCALAPPDATA)dirs.push(path.join(process.env.LOCALAPPDATA,'Programs','video2x'));
+  if(process.env.ProgramFiles)dirs.push(path.join(process.env.ProgramFiles,'Video2X'));
+  if(process.platform!=='win32')dirs.push(path.join(os.homedir(),'.local','bin'));
+  for(const dir of (process.env.PATH||'').split(path.delimiter))if(dir&&path.isAbsolute(dir))dirs.push(dir);
+  const candidates=[...(process.env.JF_VIDEO2X_PATH&&path.isAbsolute(process.env.JF_VIDEO2X_PATH)?[process.env.JF_VIDEO2X_PATH]:[]),...dirs.flatMap(d=>[path.join(d,name),path.join(d,'video2x-windows-amd64',name),path.join(d,'bin',name)])];
+  for(const file of [...new Set(candidates)]){
+    try{
+      const stat=fs.statSync(file);if(!stat.isFile())continue;
+      const stamp=file+'|'+stat.size+'|'+stat.mtimeMs;
+      if(jfEnhanceEngineCache?.stamp===stamp)return jfEnhanceEngineCache.engine;
+      const result=spawnSync(file,['--version'],{cwd:path.dirname(file),windowsHide:true,encoding:'utf8',timeout:5000,maxBuffer:128*1024});
+      const version=String(result.stdout||'')+' '+String(result.stderr||'');
+      if(result.status!==0||!/Video2X version 6\.4\./i.test(version))continue;
+      const engine={file,version:version.match(/6\.4\.\d+/)?.[0]||'6.4'};
+      jfEnhanceEngineCache={stamp,engine};return engine;
+    }catch{}
+  }
+  jfEnhanceEngineCache=null;return null;
+}
+function jfEnhanceStatus(){
+  const engine=jfEnhanceFindEngine();
+  return {available:!!engine&&HAS_FFMPEG&&HAS_FFPROBE,version:engine?.version||'',ffmpeg:HAS_FFMPEG&&HAS_FFPROBE,busy:jfEnhanceJobs.size>0,download:JF_ENHANCE_DOWNLOAD,docs:JF_ENHANCE_DOCS};
+}
+function jfEnhanceProgress(id,value,label){
+  const job=mediaProgressJobs.get(id);
+  if(!job||job.status!=='running')return;
+  job.percent=Math.max(job.percent||0,Math.min(98,Math.round(value)));if(label)job.label=label;job.updated=Date.now();
+}
+async function jfEnhanceProbe(file,id=null,withFrames=false){
+  const args=['-v','error'];
+  if(withFrames)args.push('-select_streams','v:0','-show_frames','-show_entries','frame=best_effort_timestamp_time:stream=index,codec_type,codec_name,width,height,pix_fmt,sample_aspect_ratio,avg_frame_rate,r_frame_rate,start_time,duration,color_transfer,color_primaries,color_space:stream_side_data=rotation:format=start_time,duration');
+  else args.push('-show_streams','-show_format');
+  const result=await runCommand('ffprobe',[...args,'-of','json',file],{stdio:['ignore','pipe','pipe'],captureStdout:true,progressId:id});
+  return JSON.parse(result.stdout);
+}
+function jfEnhanceCheckFrames(expected,actual){
+  if(expected.length!==actual.length)throw Error('AI 输出帧数不一致，已取消保存');
+  const base=expected[0],out=actual[0];
+  for(let i=0;i<expected.length;i++)if(Math.abs((expected[i]-base)-(actual[i]-out))>2000)throw Error('AI 输出时间戳不一致，已取消保存');
+}
+async function jfEnhancePublish(temp,item,plan,settings,engineVersion){
+  const stat=fs.statSync(temp);
+  let name;
+  do{name=HASH_ENABLED?makeManagedName((item.originalName||item.title||item.key)+'-AI',stat):uniqueVisibleName(targetDir,safeGeneratedFilename((item.title||'视频')+' - AI增强.mp4'));}
+  while(fs.existsSync(path.join(targetDir,name))||catalog.items.some(x=>x.managedName===name));
+  const final=path.join(targetDir,name),title=(item.title||'视频')+' · AI增强';
+  const out={key:hashKey(HASH_ENABLED?name:'root/'+name),managedName:name,originalName:HASH_ENABLED?title+'.mp4':name,originalExt:'.mp4',kind:'video',mime:'video/mp4',relativeDir:'root',title,creator:item.creator||'',rating:Number(item.rating||0),tags:Array.isArray(item.tags)?item.tags.slice():[],rotation:0,seamlessClipLoop:item.seamlessClipLoop===true,enhancementSourceKey:item.key,enhancementModel:'Real-ESRGAN',enhancementEngineVersion:engineVersion,enhancementSettings:{...settings,width:plan.w,height:plan.h,modelInputWidth:plan.aiW,modelInputHeight:plan.aiH},cover:'',coverTime:0,duration:0,durationText:'',width:0,height:0,resolution:'',codec:'',size:stat.size,sizeText:formatBytes(stat.size),importedAt:new Date().toISOString(),modifiedTimeMs:stat.mtimeMs,modifiedAt:new Date(stat.mtimeMs).toISOString(),fingerprint:stat.size+'-'+Math.floor(stat.mtimeMs),state:'ready'};
+  try{
+    fs.renameSync(temp,final);Object.assign(out,await probeVideo(final));
+    if(!NO_SCREENSHOT&&out.duration)await writeCover(out,out.duration*.35);
+    catalog.items.push(out);
+    try{saveCatalog();}catch(e){catalog.items=catalog.items.filter(x=>x!==out);throw e;}
+    return out;
+  }catch(e){try{removeCover(out);}catch{}try{fs.rmSync(final,{force:true});}catch{}throw e;}
+}
+async function jfEnhanceVideo(key,settings,id){
+  const item=requiredVideo(key),engine=jfEnhanceFindEngine();
+  if(!engine||!HAS_FFPROBE)throw Error('请先安装 Video2X 6.4 CLI、FFmpeg 和 FFprobe');
+  if(jfHlsIsPlaylist(item))throw Error('暂不支持直接增强 HLS，请先转换为本地视频');
+  if(jfEnhanceJobs.size)throw Error('已有 AI 增强任务正在运行');
+  if(Number(item.duration)>180.5)throw Error('当前版本支持最长 3 分钟视频');
+  jfEnhanceJobs.add(key);
+  let dir=null;
+  try{
+    assertMediaNotCancelled(id);
+    const source=managedPath(item),sourceStat=fs.statSync(source);
+    jfEnhanceProgress(id,1,'AI 视频增强 · 检查视频');
+    const sourceMeta=await jfEnhanceProbe(source,id),meta=await jfEnhanceProbe(source,id,true);
+    const v=meta.streams.find(x=>x.codec_type==='video'),audio=sourceMeta.streams.find(x=>x.codec_type==='audio');
+    const clock=jfEnhanceClock(meta),{num,den,fps}=clock.rate;
+    const duration=Math.max(1,(clock.pts.at(-1)-clock.pts[0])/1e6+1/fps);
+    if(!v||!['yuv420p','yuvj420p','yuv422p','yuvj422p','yuv444p','yuvj444p','nv12','rgb24','bgr24','gbrp'].includes(v.pix_fmt)||['smpte2084','arib-std-b67'].includes(v.color_transfer)||v.color_primaries==='bt2020')throw Error('暂不支持 HDR、广色域或高位深视频，避免错误转换颜色');
+    if(v.sample_aspect_ratio&&!['1:1','0:1','N/A'].includes(v.sample_aspect_ratio))throw Error('暂不支持非方形像素视频');
+    const matrix=Number(v.side_data_list?.find(x=>Number.isFinite(x.rotation))?.rotation||0);
+    const extra=Number(item.rotation||0),rotation=((matrix+extra)%360+360)%360;
+    if(![0,90,180,270].includes(rotation)||![0,90,180,270].includes(extra))throw Error('暂不支持非直角旋转');
+    const swap=rotation===90||rotation===270,plan=jfEnhancePlan(swap?v.height:v.width,swap?v.width:v.height,settings.mode,settings.strength);
+    const rotate=({90:'transpose=clock',180:'hflip,vflip',270:'transpose=cclock'})[extra]||'';
+    // Bounded lossless work area: estimate raw worst-case intermediates;
+    // fail early rather than exhausting the media drive.
+    dir=fs.mkdtempSync(path.join(CACHE_DIR,'.jf-enhance-'));
+    const pre=path.join(dir,'input.mkv'),enh=path.join(dir,'enhanced.mkv'),out=path.join(dir,'result.mp4'),script=path.join(dir,'blend.ffscript');
+    if(typeof fs.statfsSync==='function'){
+      const disk=fs.statfsSync(dir),free=Number(disk.bavail)*Number(disk.bsize);
+      // Lossless FFV1 typically compresses well; reserve a conservative 0.35 bytes/pixel.
+      const need=Math.max(512*1024*1024,clock.pts.length*plan.aiW*plan.aiH*16*.35);
+      if(free<need)throw Error('临时磁盘空间不足，建议先清理 '+Math.ceil(need/1073741824)+' GB 空间');
+    }
+    // Video2X internally uses a frame index clock. Supply every source frame
+    // at a rational constant cadence, then restore its original PTS at export.
+    const preFilter=(rotate?rotate+',':'')+`scale=${plan.aiW}:${plan.aiH}:flags=lanczos,setsar=1,settb=1/${num},setpts=N*${den}`;
+    jfEnhanceProgress(id,3,'AI 视频增强 · 准备无损帧');
+    await runCommand('ffmpeg',['-hide_banner','-loglevel','error','-nostdin','-y','-i',source,'-map','0:v:0','-an','-sn','-dn','-vf',preFilter,'-r',num+'/'+den,'-fps_mode','passthrough','-c:v','ffv1','-pix_fmt','yuv444p','-metadata:s:v:0','rotate=0',pre],{stdio:['ignore','ignore','pipe'],progressId:id,progressDuration:duration,progressTotal:duration*6.5});
+    assertMediaNotCancelled(id);jfEnhanceProgress(id,16,'AI 视频增强 · 神经网络推理');
+    let carry='';
+    await runCommand(engine.file,['-i',pre,'-o',enh,'-p','realesrgan','--realesrgan-model',plan.model,'-s','4','-c','ffv1','--pix-fmt','yuv444p','--no-copy-streams'],{
+      cwd:path.dirname(engine.file),stdio:['ignore','pipe','pipe'],progressId:id,onStdout:chunk=>{
+        carry=(carry+chunk).slice(-1024);const matches=[...carry.matchAll(/frame=(\d+)\/(\d+)/g)],m=matches.at(-1);
+        if(m&&Number(m[2])>0)jfEnhanceProgress(id,16+68*Math.min(1,Number(m[1])/Number(m[2])));
+      }
+    });
+    assertMediaNotCancelled(id);
+    const actual=await jfEnhanceProbe(enh,id,true);
+    const ev=actual.streams.find(x=>x.codec_type==='video');
+    if(!ev||ev.width!==plan.aiW*4||ev.height!==plan.aiH*4||actual.frames?.length!==clock.pts.length)throw Error('AI 模型输出尺寸或帧数不符，未保存结果');
+    jfEnhanceProgress(id,85,'AI 视频增强 · 高画质合成');
+    fs.writeFileSync(script,jfEnhanceBlendFilter(plan,clock,rotate),'utf8');
+    const colorArgs=[];
+    for(const [flag,value] of [['-colorspace',v.color_space],['-color_primaries',v.color_primaries],['-color_trc',v.color_transfer]])if(value&&!['unknown','reserved','unspecified','gbr'].includes(value))colorArgs.push(flag,value);
+    await runCommand('ffmpeg',['-hide_banner','-loglevel','error','-nostdin','-y','-i',source,'-i',enh,'-filter_complex_script',script,'-map','[out]','-map','0:a:0?','-sn','-dn',...jfVideoExportH264Args(),'-enc_time_base','1:1000000','-pix_fmt','yuv420p',...colorArgs,'-c:a',audio?.codec_name==='aac'?'copy':'aac',...(audio?.codec_name==='aac'?[]:['-b:a','256k']),'-metadata:s:v:0','rotate=0','-movflags','+faststart',out],{stdio:['ignore','ignore','pipe'],progressId:id,progressDuration:duration,progressBase:duration*5.5,progressTotal:duration*6.5});
+    assertMediaNotCancelled(id);
+    const check=await jfEnhanceProbe(out,id,true),resultClock=jfEnhanceClock(check),resultMeta=await jfEnhanceProbe(out,id);
+    jfEnhanceCheckFrames(clock.pts,resultClock.pts);
+    const resultV=resultMeta.streams.find(x=>x.codec_type==='video'),resultA=resultMeta.streams.find(x=>x.codec_type==='audio');
+    if(resultV.width!==plan.w||resultV.height!==plan.h||!!audio!==!!resultA)throw Error('增强结果流信息不匹配');
+    const beforeDuration=Number(sourceMeta.format.duration),afterDuration=Number(resultMeta.format.duration);
+    if(Number.isFinite(beforeDuration)&&Number.isFinite(afterDuration)&&Math.abs(beforeDuration-afterDuration)>Math.max(.12,2/fps))throw Error('增强结果时长异常，未保存');
+    if(audio&&resultA){
+      const prior=Number(audio.start_time||0)-Number(v.start_time||0),next=Number(resultA.start_time||0)-Number(resultV.start_time||0);
+      if(Math.abs(prior-next)>Math.max(.08,2/fps))throw Error('音画时间偏移异常，未保存');
+    }
+    const stat=fs.statSync(source);if(stat.size!==sourceStat.size||stat.mtimeMs!==sourceStat.mtimeMs)throw Error('原视频在处理期间发生变化，未保存');
+    assertMediaNotCancelled(id);jfEnhanceProgress(id,98,'AI 视频增强 · 保存结果');
+    return await jfEnhancePublish(out,item,plan,settings,engine.version);
+  }finally{jfEnhanceJobs.delete(key);if(dir)try{fs.rmSync(dir,{recursive:true,force:true});}catch{}}
+}

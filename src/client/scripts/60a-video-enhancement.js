@@ -1,0 +1,46 @@
+
+let jfEnhancePending=false;
+function jfEnhanceCompare(original,result){
+  const {d,body}=jfPrefDialog('AI 增强 · 原片对比');
+  d.classList.add('jfEnhanceCompare');const note=document.createElement('p');note.textContent='同时间播放对比 · 左原片 / 右增强版 · 默认静音';body.append(note);
+  const stage=document.createElement('div');stage.className='jfEnhanceStage';const videos=[];
+  for(const [label,item] of [['原片',original],['增强版',result]]){
+    const col=document.createElement('section'),title=document.createElement('span'),v=document.createElement('video');
+    title.textContent=label+' · '+(item.resolution||'');v.src=item.videoUrl||item.mediaUrl;v.muted=true;v.playsInline=true;v.preload='metadata';v.controls=videos.length===0;v.dataset.independentVolume='1';
+    col.append(title,v);stage.append(col);videos.push(v);
+  }
+  body.append(stage);
+  const [a,b]=videos;
+  const sync=()=>{if(b.readyState>=1&&Math.abs(a.currentTime-b.currentTime)>.12)try{b.currentTime=a.currentTime;}catch{}};
+  a.addEventListener('play',()=>{sync();b.play().catch(()=>{});});
+  a.addEventListener('pause',()=>b.pause());a.addEventListener('seeking',sync);a.addEventListener('timeupdate',sync);a.addEventListener('ratechange',()=>{b.playbackRate=a.playbackRate;});
+  d.addEventListener('close',()=>{a.pause();b.pause();},{once:true});
+}
+async function jfOpenVideoEnhancement(item,button){
+  if(!item||item.kind!=='video'||jfEnhancePending)return;
+  const {d,body}=jfPrefDialog('AI 视频增强');d.classList.add('jfEnhanceDialog');
+  body.innerHTML='<p class="jfEnhanceIntro">Real-ESRGAN 本地神经网络复原 · 原文件保留</p>'+
+    '<div class="jfEnhanceStatus" role="status">正在检查本机 AI 引擎…</div>'+
+    '<div class="jfEnhanceSetup" hidden><p>首次使用需要安装 Video2X 6.4 CLI。下载官方免安装压缩包，解压到 Just Fun 程序同级的 tools/video2x，或 Windows 的 %LOCALAPPDATA%\\Programs\\video2x。</p><div class="jfEnhanceButtons"><a href="https://github.com/k4yt3x/video2x/releases/download/6.4.0/video2x-windows-amd64.zip" target="_blank" rel="noopener noreferrer">官方 Windows 下载</a><a href="https://docs.video2x.org/installing/windows.html" target="_blank" rel="noopener noreferrer">安装说明</a><button type="button" data-refresh>重新检测</button></div></div>'+
+    '<label class="jfEnhanceField"><span>输出尺寸</span><select data-mode><option value="auto">智能 · 低清放大 / 高清原尺寸</option><option value="native">保持原尺寸 · 修复细节</option><option value="2x">2 倍放大（最长边不超过 4096）</option><option value="4x">4 倍放大（最长边不超过 4096）</option></select></label>'+
+    '<label class="jfEnhanceField"><span>复原强度</span><select data-strength><option value="natural">自然 · 保留原片纹理</option><option value="strong">强力 · 更多 AI 细节</option></select></label>'+
+    '<p class="jfEnhanceNote">使用真实 AI 模型增强低清、压缩损伤与轻微模糊。模型可能重建并非真实的细节；不插帧，不改变播放速度，不等于专用多帧去模糊。高分辨率素材限制模型内部尺寸并混合原片。适合最长 3 分钟的 SDR 视频。</p>'+
+    '<div class="jfEnhanceButtons"><button type="button" data-start disabled>开始增强</button></div>';
+  const status=body.querySelector('.jfEnhanceStatus'),setup=body.querySelector('.jfEnhanceSetup'),start=body.querySelector('[data-start]');
+  const refresh=async()=>{start.disabled=true;status.textContent='正在检查本机 AI 引擎…';try{const s=await fetch('/api/video-enhance/status',{cache:'no-store'}).then(r=>r.json());if(!d.open)return;setup.hidden=!!s.available;start.disabled=!s.available||s.busy;status.textContent=s.available?(s.busy?'已有任务正在处理':'Video2X '+s.version+' · Real-ESRGAN 已就绪'):s.ffmpeg?'尚未检测到 Video2X 6.4 CLI':'需要 FFmpeg 和 FFprobe';}catch(e){if(d.open)status.textContent='检测失败：'+e.message;}};
+  body.querySelector('[data-refresh]').onclick=refresh;
+  start.onclick=async()=>{
+    if(start.disabled||jfEnhancePending)return;
+    const mode=body.querySelector('[data-mode]').value,strength=body.querySelector('[data-strength]').value;
+    jfEnhancePending=true;if(button)button.disabled=true;d.close();
+    const task=jfStartMediaProgress('AI 视频增强');let ok=false;
+    try{const data=await mediaPost('/api/video-enhance',{key:item.key,mode,strength,jobId:task.id});ok=true;await load();jfEnhanceCompare(item,data.item);}
+    catch(e){alert('AI 增强未完成：'+e.message);}
+    finally{task.done(ok);jfEnhancePending=false;if(button?.isConnected)button.disabled=false;}
+  };
+  refresh();
+}
+document.getElementById('feedVideoEnhance')?.addEventListener('click',()=>{
+  const item=allItems.find(x=>x.key===currentFeedKey);
+  if(item)jfOpenVideoEnhancement(item,document.getElementById('feedVideoEnhance'));
+});

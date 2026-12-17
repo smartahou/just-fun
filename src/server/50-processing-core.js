@@ -29,7 +29,7 @@ function beginMediaProgress(id,label){
   for(const [key,job] of mediaProgressJobs){
     if(!['running','cancelling'].includes(job.status) && (Date.now()-job.updated>120000 || mediaProgressJobs.size>48))mediaProgressJobs.delete(key);
   }
-  mediaProgressJobs.set(id,{label,status:'running',percent:null,updated:Date.now(),cancellable:label==='兼容转码',cancelRequested:false,child:null});
+  mediaProgressJobs.set(id,{label,status:'running',percent:null,updated:Date.now(),cancellable:['兼容转码','AI 视频增强'].includes(label),cancelRequested:false,child:null});
 }
 function finishMediaProgress(id,error){
   const job=mediaProgressJobs.get(id);
@@ -78,7 +78,7 @@ function runCommand(
       resolve,
       reject
     ) => {
-      const {progressId,progressDuration,progressBase=0,progressTotal=0,timeoutMs=0,...spawnOptions}=options;
+      const {progressId,progressDuration,progressBase=0,progressTotal=0,timeoutMs=0,captureStdout=false,onStdout=null,...spawnOptions}=options;
       // out_time is a processed presentation timestamp, not bytes written.
       assertMediaNotCancelled(progressId);
       const ffmpegArgs=progressId && mediaProgressJobs.has(progressId) && command==='ffmpeg'
@@ -106,7 +106,11 @@ function runCommand(
         if(progressJob?.cancelRequested)reject(new Error('用户已取消转码'));
         else if (error) reject(error); else resolve(result);
       };
-      let progressBuffer='';
+      let progressBuffer='',stdout='',stdoutOverflow=false;
+      if(child.stdout)child.stdout.on('data',chunk=>{
+        if(captureStdout){if(stdout.length+chunk.length>32*1024*1024){stdoutOverflow=true;try{child.kill('SIGKILL');}catch{}}else stdout+=chunk.toString();}
+        if(onStdout)try{onStdout(chunk.toString());}catch{}
+      });
 
       let stderr =
         '';
@@ -138,7 +142,8 @@ function runCommand(
 
       child.on('close',code=>{
         if (timedOut) finish(new Error(`${command} 处理超时（${Math.ceil(timeoutMs/1000)} 秒），已中止；原文件未被修改`));
-        else if (code===0) finish(null,{code,stderr});
+        else if(stdoutOverflow)finish(Error('处理结果超过安全上限'));
+        else if (code===0) finish(null,{code,stderr,stdout});
         else finish(new Error(stderr.trim() || `${command} 退出码 ${code}`));
       });
     }

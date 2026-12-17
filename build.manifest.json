@@ -26,6 +26,7 @@
     "src/media/10-frames.js",
     "src/shared/portrait-motion.js",
     "src/media/20-audio-and-transcoding.js",
+    "src/media/25-video-enhancement.js",
     "src/media/30-ai-preparation.js",
     "src/media/40-ai-learning.js",
     "src/media/50-ai-transcription.js",
@@ -50,7 +51,8 @@
     "src/client/styles/42-paper-aging.css",
     "src/client/styles/43-library-preference.css",
     "src/client/styles/44-pip.css",
-    "src/client/styles/45-portrait-motion.css"
+    "src/client/styles/45-portrait-motion.css",
+    "src/client/styles/46-video-enhancement.css"
   ],
   "scripts": [
     "src/client/scripts/00-state-and-api.js",
@@ -63,6 +65,7 @@
     "src/client/scripts/40-library-cards.js",
     "src/client/scripts/50-video-playback.js",
     "src/client/scripts/60-video-tools.js",
+    "src/client/scripts/60a-video-enhancement.js",
     "src/client/scripts/70-multi-window.js",
     "src/client/scripts/80-library-actions.js",
     "src/client/scripts/99e-library-preference.js",
