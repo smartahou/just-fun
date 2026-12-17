@@ -39,6 +39,7 @@ function syncUnifiedTiles() {
     const check=el.querySelector('.mediaTileCheck');
     if(check)check.setAttribute('aria-pressed',String(mediaSelectedKeys.has(key)));
   });
+  if(typeof jfPrefPaintDragging==='function')jfPrefPaintDragging(document.querySelector('#grid'));
   syncUnifiedControls();
 }
 function setUnifiedSelectMode(active) {
@@ -241,10 +242,11 @@ document.querySelector('#grid').addEventListener('dragstart',event=>{
   event.dataTransfer.setData('text/plain','douyin-media:'+unifiedDragKeys.join(','));
   document.body.classList.add('unifiedDragging');
 });
-document.querySelector('#grid').addEventListener('dragend',()=>{
+function jfClearUnifiedDrag(){
   unifiedDragKeys=[];document.body.classList.remove('unifiedDragging');
   document.querySelectorAll('.unifiedDropTarget').forEach(el=>el.classList.remove('unifiedDropTarget'));
-});
+}
+document.querySelector('#grid').addEventListener('dragend',jfClearUnifiedDrag);
 for(const selector of ['#folderTiles','#assetFolders']){
   const root=document.querySelector(selector);
   root.addEventListener('dragover',event=>{

@@ -4,7 +4,9 @@
 >
 > Immersion first, tools second. A local-first media, reading and note-taking workspace.
 
-**当前版本：v7.192 / Current version: v7.192** · 持续迭代 / Actively evolving
+**当前版本：v7.193 / Current version: v7.193** · 持续迭代 / Actively evolving
+
+**v7.193 · 多选视频整组拖拽排序**：偏好排序模式下拖动已选视频，将选择组按原排名连续插入目标前后；保留选择及滚动位置，文件夹批量移动仍可用。
 
 **v7.192 · AI 引擎一键安装**：服务器本机 Windows 可按需下载经实测 SHA-256 固定的官方 Video2X 6.4.0 CLI，校验完整性、隔离解压并检测后再发布；保留手动安装方式。
 

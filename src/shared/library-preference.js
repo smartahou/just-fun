@@ -95,3 +95,42 @@ function jfPreferenceTop(items,entries,moved,now=Date.now()){
  if(id(first)===moved)return entries;
  const old=entries[moved];return {...entries,[moved]:{...old,score:jfPreferenceScore(first.preference,now)+24,at:now,count:old?.count||0,manualAt:now}};
 }
+
+function jfPreferenceMoveGroup(items,entries,moved,target,side,now=Date.now()){
+  if(!Array.isArray(moved)||!moved.length||moved.length>499||new Set(moved).size!==moved.length||moved.includes(target)||!['before','after'].includes(side))throw Error('无效排序位置');
+  if(moved.length===1)return jfPreferenceMove(items,entries,moved[0],target,side,now);
+  const id=x=>x.key||x.id,selected=new Set(moved);
+  const ordered=items.map(x=>({...x,preference:entries[id(x)]||null})).sort((a,b)=>jfPreferenceOrder(a,b,now));
+  const group=ordered.filter(x=>selected.has(id(x))),remaining=ordered.filter(x=>!selected.has(id(x)));
+  const anchor=remaining.findIndex(x=>id(x)===target);
+  if(group.length!==moved.length||anchor<0)throw Error('资源已不存在');
+  const to=anchor+(side==='after'?1:0),next=[...remaining.slice(0,to),...group,...remaining.slice(to)];
+  if(next.every((x,i)=>id(x)===id(ordered[i])))return entries;
+  const scores=new Map();let prev=Infinity;
+  for(const x of remaining){
+    const score=x.preference?jfPreferenceScore(x.preference,now):(Number.isFinite(prev)?prev-1:0);
+    const adjusted=Math.min(score,prev-Math.max(.0001,Math.abs(prev===Infinity?0:prev)*1e-12));
+    scores.set(id(x),adjusted);prev=adjusted;
+  }
+  const upper=to>0?scores.get(id(remaining[to-1])):null,lower=to<remaining.length?scores.get(id(remaining[to])):null;
+  const n=group.length;
+  // If the insertion gap is tiny, widen it by shifting the following
+  // scores, preserving their relative order and existing vote counts.
+  if(upper!==null&&lower!==null&&upper-lower<(n+1)*.0001){
+    const shift=(n+1)*.0001-(upper-lower);
+    for(let i=to;i<remaining.length;i++){const key=id(remaining[i]);scores.set(key,scores.get(key)-shift);}
+  }
+  const lo=to<remaining.length?scores.get(id(remaining[to])):null;
+  group.forEach((x,i)=>{
+    const score=upper===null?(lo??0)+24*(n-i):lo===null?upper-24*(i+1):upper-(upper-lo)*(i+1)/(n+1);
+    scores.set(id(x),score);
+  });
+  const result={...entries};let lastRanked=to+n-1;
+  for(let i=0;i<next.length;i++)if(next[i].preference)lastRanked=Math.max(lastRanked,i);
+  for(let i=0;i<=lastRanked;i++){
+    const key=id(next[i]),old=entries[key],value=scores.get(key);
+    if(selected.has(key)||!old||jfPreferenceScore(old,now)!==value)
+      result[key]={...old,score:value,at:now,count:old?.count||0,...(selected.has(key)?{manualAt:now}:{})};
+  }
+  return result;
+}

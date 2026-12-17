@@ -61,6 +61,29 @@ def main():
                 page.evaluate("jfTestDragSource.dispatchEvent(new DragEvent('dragend',{bubbles:true}))")
                 assert page.evaluate("jfPrefDrag===null && jfPrefDragFrame===0")
                 print('PASS edge scrolling and pinned virtual source',flush=True)
+                # Exercise actual selection and capture handlers with a synthetic catalog.
+                # The HTTP response uses the shared production ranking function; real persistence
+                # is tested separately by the server-side API regression.
+                page.route('**/api/library-preference',lambda route:route.fulfill(status=200,json=page.evaluate('b=>({ok:true,entries:jfPreferenceMoveGroup(allItems.filter(x=>x.kind===b.kind),Object.fromEntries(allItems.filter(x=>x.preference).map(x=>[x.key,x.preference])),b.moved,b.target,b.side)})',route.request.post_data_json)))
+                group=page.evaluate("""()=>{
+                    const cards=[...document.querySelectorAll('#grid [data-media-key]')].filter(el=>{const r=el.getBoundingClientRect();return r.top>80&&r.bottom<innerHeight;});
+                    if(cards.length<3)throw Error('not enough visible cards');
+                    const [target,source,other]=cards;
+                    setUnifiedSelectMode(true);toggleUnifiedSelection(other.dataset.mediaKey);toggleUnifiedSelection(source.dataset.mediaKey);
+                    const transfer=new DataTransfer();source.dispatchEvent(new DragEvent('dragstart',{bubbles:true,cancelable:true,dataTransfer:transfer}));
+                    const keys=jfPrefDrag.keys.slice(),r=target.getBoundingClientRect(),x=r.left+2,y=r.top+2;
+                    if(keys.length!==2||!source.classList.contains('jfPrefDragging')||!other.classList.contains('jfPrefDragging'))throw Error('group selection not captured');
+                    if(jfPrefDestination(jfPrefDrag,other,x,y)!==null)throw Error('selected target accepted');
+                    const expected=currentRenderedItems.filter(i=>keys.includes(i.key)).map(i=>i.key);
+                    target.dispatchEvent(new DragEvent('drop',{bubbles:true,cancelable:true,dataTransfer:transfer,clientX:x,clientY:y}));
+                    return {expected,target:target.dataset.mediaKey,y:window.scrollY};
+                }""")
+                page.wait_for_function('!jfPrefReordering&&jfPrefDrag===null')
+                assert page.evaluate('g=>{const keys=currentRenderedItems.map(x=>x.key),i=keys.indexOf(g.target);return keys.slice(i-2,i).join()===g.expected.join()&&g.expected.every(k=>mediaSelectedKeys.has(k))}',group)
+                assert abs(page.evaluate('window.scrollY')-group['y'])<=2
+                assert page.evaluate('unifiedDragKeys.length===0&&!document.querySelector(".jfPrefDragCount")')
+                setmode=page.evaluate('setUnifiedSelectMode(false)')
+                print('PASS group drag, order, selection and scroll',flush=True)
                 page.evaluate("allItems=allItems.slice(0,2);render()")
                 assert page.evaluate("Math.abs(window.scrollY-Math.max(0,document.documentElement.scrollHeight-innerHeight))")<=2,'shortened list clamps to bottom'
                 page.evaluate("""()=>{

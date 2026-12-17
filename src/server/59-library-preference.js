@@ -53,10 +53,12 @@ async function jfPrefMutate(body){
     return {ok:true,entries};
   }
   if(action==='reorder'){
-    await jfPrefTargets(kind,[body.moved,body.target]);
+    const moved=Array.isArray(body.moved)?body.moved:[body.moved];
+    if(Array.isArray(body.moved)&&kind!=='video')throw Error('批量排序仅支持视频');
+    await jfPrefTargets(kind,[...moved,body.target]);
     if(!['before','after'].includes(body.side))throw Error('无效排序位置');
     const source=kind==='books'?(await jfListBooks()).books:catalog.items.filter(x=>x.state==='ready'&&itemMediaKind(x)===kind&&!jfHlsChildKeys.has(x.key));
-    const group=jfPrefGroup(kind),entries=jfPreferenceMove(source,group.entries,body.moved,body.target,body.side);
+    const group=jfPrefGroup(kind),entries=jfPreferenceMoveGroup(source,group.entries||{},moved,body.target,body.side);
     if(entries!==group.entries)jfPrefSave({...jfPrefData(),[kind]:{...group,entries,last:null}});
     return {ok:true,entries};
   }

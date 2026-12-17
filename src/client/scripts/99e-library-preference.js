@@ -43,7 +43,7 @@ function jfPrefRenderBar(kind){
   controls.append(jfPrefButton('开始对决',()=>jfPrefDuel(kind)),sort,jfPrefButton('管理标签',()=>jfPrefManage(kind)));
   if(list.length)controls.append(jfPrefButton(jfPrefAny[kind]?'任意满足':'同时满足',()=>{jfPrefAny[kind]=!jfPrefAny[kind];jfPrefRefresh(kind);}),jfPrefButton('清除筛选',()=>{list.length=0;jfPrefRefresh(kind);}));
   if(jfPrefSort[kind]){
-    const hint=document.createElement('span');hint.className='jfPrefDragHint';hint.textContent='拖动调整排名 · ↑ 一键置顶';controls.append(hint);
+    const hint=document.createElement('span');hint.className='jfPrefDragHint';hint.textContent=kind==='video'?'拖动调整排名 · 多选后整组拖动 · ↑ 一键置顶':'拖动调整排名 · ↑ 一键置顶';controls.append(hint);
   }
   bar.append(controls);
   const chips=document.createElement('div');chips.className='jfPrefChips';
@@ -194,7 +194,7 @@ async function jfPrefCommitOrder(kind,moved,target=null,side=null){
   try{
     const response=await jfPrefPost(target?{action:'reorder',kind,moved,target,side}:{action:'top',kind,moved});
     for(const item of jfPrefItems(kind))item.preference=response.entries[jfPrefId(item)]||null;
-    jfPrefRefresh(kind);unifiedToast(target?'偏好排名已调整':'已移到偏好排名第一');
+    jfPrefRefresh(kind);unifiedToast(target?(Array.isArray(moved)&&moved.length>1?'已移动 '+moved.length+' 个视频的排名':'偏好排名已调整'):'已移到偏好排名第一');
   }catch(e){unifiedToast('排序失败：'+e.message);}
   finally{jfPrefReordering=false;}
 }
@@ -209,7 +209,7 @@ function jfPrefStopAutoScroll(){
   jfPrefDragFrame=0;jfPrefDragPoint=null;jfPrefDragTime=0;jfPrefDragRemainder=0;
 }
 function jfPrefFinishDrag(){
-  const drag=jfPrefDrag;jfPrefDrag=null;jfPrefStopAutoScroll();jfPrefClearDrop();
+  const drag=jfPrefDrag;jfPrefDrag=null;drag?.badge?.remove();jfPrefStopAutoScroll();jfPrefClearDrop();
   if(drag?.kind==='video'&&jfCoverVirtualState){
     jfCoverVirtualState.dragPin=null;
     jfPaintVideoWindow(true);
@@ -219,7 +219,7 @@ function jfPrefFinishDrag(){
 function jfPrefDestination(drag,target,x,y){
   if(!drag||!target||!drag.root.contains(target)||!jfPrefSort[drag.kind])return null;
   const tile=jfPrefDragTile(drag.root,target);
-  if(!tile||jfPrefDragKey(tile)===drag.key)return null;
+  if(!tile||(drag.keys||[drag.key]).includes(jfPrefDragKey(tile)))return null;
   const rect=tile.getBoundingClientRect();
   const vertical=rect.width>=rect.height*2||window.innerWidth<500;
   return {tile,target:jfPrefDragKey(tile),side:(vertical?y<rect.top+rect.height/2:x<rect.left+rect.width/2)?'before':'after'};
@@ -268,9 +268,17 @@ document.addEventListener('dragleave',event=>{
 },true);
 document.addEventListener('drop',event=>{
   if(jfPrefDrag&&!jfPrefDrag.root.contains(event.target)){
+    const folder=event.target.closest?.('#folderTiles [data-open-folder],#assetFolders [data-open-folder]');
+    const canMove=folder&&unifiedDragKeys.length&&unifiedFolderOptions().some(x=>x.relativeDir===folder.dataset.openFolder);
     event.preventDefault();jfPrefFinishDrag();
+    if(!canMove)jfClearUnifiedDrag();
   }
 },true);
+function jfPrefPaintDragging(root){
+  const drag=jfPrefDrag;if(!drag||drag.root!==root)return;
+  const keys=new Set(drag.keys||[drag.key]);
+  root.querySelectorAll(root.id==='jfBooksGrid'?'[data-jf-book-rank]':'[data-media-key]').forEach(el=>el.classList.toggle('jfPrefDragging',keys.has(jfPrefDragKey(el))));
+}
 function jfPrefClearDrop(){
   document.querySelectorAll('.jfPrefDropBefore,.jfPrefDropAfter,.jfPrefDragging').forEach(el=>el.classList.remove('jfPrefDropBefore','jfPrefDropAfter','jfPrefDragging'));
 }
@@ -290,14 +298,28 @@ for(const root of [document.getElementById('grid'),document.getElementById('jfBo
   for(const name of ['click','dblclick','keydown'])root.addEventListener(name,topAction,true);
   root.addEventListener('dragstart',event=>{
     const kind=jfPrefDragKind(root),tile=jfPrefDragTile(root,event.target);
-    if(!jfPrefSort[kind]||!tile||mediaSelectMode&&kind!=='books')return;
+    if(!jfPrefSort[kind]||!tile||mediaSelectMode&&kind!=='books'&&kind!=='video')return;
+    const key=jfPrefDragKey(tile);
+    // Unselected cards retain the existing file-drag behavior during multiselect.
+    if(kind==='video'&&mediaSelectMode&&!mediaSelectedKeys.has(key))return;
     if(jfPrefReordering){event.preventDefault();return;}
     if(event.target.closest('input,textarea,select,[data-jf-edit-tags],[data-jf-pref-top],[data-media-more],.jfBookTagButton,.jfBookTileRemove,.iconBtn,.ratingStar')){event.preventDefault();event.stopImmediatePropagation();return;}
     event.stopImmediatePropagation();
-    jfPrefDrag={kind,key:jfPrefDragKey(tile),root};
+    const keys=kind==='video'&&mediaSelectMode?[...mediaSelectedKeys].filter(k=>allItems.some(x=>x.kind==='video'&&x.key===k)):[key];
+    if(keys.length>499){event.preventDefault();unifiedToast('一次最多移动 499 个视频，请分批选择');return;}
+    jfPrefDrag={kind,key,keys,root};
     event.dataTransfer.effectAllowed='move';
-    event.dataTransfer.setData('text/plain','justfun-preference:'+jfPrefDrag.key);
-    tile.classList.add('jfPrefDragging');
+    event.dataTransfer.setData('text/plain','justfun-preference:'+keys.join(','));
+    if(kind==='video'&&mediaSelectMode){
+      // Existing folder drop targets can still accept the same selected group.
+      unifiedDragKeys=keys.slice();document.body.classList.add('unifiedDragging');
+    }
+    jfPrefPaintDragging(root);
+    if(keys.length>1){
+      const badge=document.createElement('div');badge.className='jfPrefDragCount';badge.textContent=keys.length+' 个视频';document.body.append(badge);
+      try{event.dataTransfer.setDragImage(badge,18,18);}catch{}
+      jfPrefDrag.badge=badge;
+    }
     if(kind==='video'&&jfCoverVirtualState){
       const row=tile.closest('[data-jf-virtual-row]');
       if(row)jfCoverVirtualState.dragPin=Number(row.dataset.jfVirtualRow);
@@ -320,12 +342,12 @@ for(const root of [document.getElementById('grid'),document.getElementById('jfBo
   root.addEventListener('drop',async event=>{
     if(!jfPrefDrag||jfPrefDrag.root!==root)return;
     event.preventDefault();event.stopImmediatePropagation();
-    const drag=jfPrefDrag,dest=destination(event);jfPrefFinishDrag();
+    const drag=jfPrefDrag,dest=destination(event);jfPrefFinishDrag();jfClearUnifiedDrag();
     if(!dest||jfPrefReordering)return;
-    await jfPrefCommitOrder(drag.kind,drag.key,dest.target,dest.side);
+    await jfPrefCommitOrder(drag.kind,drag.keys.length>1?drag.keys:drag.key,dest.target,dest.side);
   },true);
 }
-document.addEventListener('dragend',()=>{if(jfPrefDrag)jfPrefFinishDrag();else jfPrefStopAutoScroll();},true);
+document.addEventListener('dragend',()=>{if(jfPrefDrag)jfPrefFinishDrag();else jfPrefStopAutoScroll();jfClearUnifiedDrag();},true);
 jfPrefRenderBar(libraryMode);
 document.getElementById('jfBatchTags').onclick=()=>jfPrefOpenTags(libraryMode,[...mediaSelectedKeys]);
 document.querySelectorAll('#sortRatingBtn,#sortMtimeBtn,#assetFolders').forEach(el=>el.addEventListener('click',e=>{if(el.id==='assetFolders'&&!e.target.closest('#fileSort'))return;if(jfPrefSort[libraryMode]){jfPrefSort[libraryMode]=false;jfPrefRefresh(libraryMode);}}));
