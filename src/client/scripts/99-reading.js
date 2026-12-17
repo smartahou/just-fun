@@ -33,6 +33,7 @@ let jfDeskPrefs={font:18,theme:'dark',side:22,family:'serif'};
 // v7.69 · A print serif is the native reading default. Prefer a true
 // Chinese Song/Ming face; no remote font fetch and no font-synthesis trickery.
 const jfReadFamilyMap={
+  qiji:"'JustFun Qiji','JustFun Book Serif CN','Source Han Serif SC','Noto Serif CJK SC','Noto Serif SC','Songti SC',STSong,'SimSun',serif",
   serif:"'JustFun Book Serif CN','Source Han Serif SC','Noto Serif CJK SC','Noto Serif SC','Songti SC',STSong,'SimSun',serif",
   sans:"'Noto Sans SC','Microsoft YaHei',sans-serif",
   kai:"'Kaiti SC','KaiTi','STKaiti',serif",
@@ -44,8 +45,21 @@ const jfReadFamilyMap={
 // document.fonts.ready alone does not necessarily request a hidden heading face.
 const jfDeskBookFontVersion='SourceHanSerifCN-1.000R-GBK-7.110';
 let jfDeskBookFontPromise=null,jfDeskBookFontsReady=false;
+const jfDeskQijiFontVersion='qiji-0.0.4-core';
+let jfDeskQijiFontPromise=null;
+function jfDeskEnsureQijiFont(){
+  if(!jfDeskQijiFontPromise){
+    jfDeskQijiFontPromise=Promise.resolve().then(()=>document.fonts.load('400 18px "JustFun Qiji"','天地玄黃宇宙洪荒')).then(faces=>{
+      const ready=faces.length>0&&faces.every(face=>face.status==='loaded');
+      if(!ready)console.warn('[JustFun] 齐伋体未加载，保留思源宋体回退');
+      return ready;
+    }).catch(error=>{console.warn('[JustFun] 齐伋体加载失败，保留思源宋体回退',error);return false;});
+  }
+  return jfDeskQijiFontPromise;
+}
 async function jfDeskEnsureBookFonts(){
-  if(jfDeskPrefs.family!=='serif')return true;
+  const qiji=jfDeskPrefs.family==='qiji';
+  if(jfDeskPrefs.family!=='serif'&&!qiji)return true;
   if(!document.fonts?.load)return false;
   if(!jfDeskBookFontPromise){
     jfDeskBookFontPromise=(async()=>{
@@ -63,6 +77,10 @@ async function jfDeskEnsureBookFonts(){
       jfDeskBookFontsReady=false;
       return false;
     });
+  }
+  if(qiji){
+    const ready=await Promise.all([jfDeskBookFontPromise,jfDeskEnsureQijiFont()]);
+    return ready.every(Boolean);
   }
   return jfDeskBookFontPromise;
 }
@@ -161,7 +179,7 @@ function jfApplyTextReadingPrefs(){
   jfReadText.style.fontSize=jfDeskFont+'px';
   jfReadText.style.setProperty('--jf-read-side',jfDeskPrefs.side+'px');
   jfReadText.style.fontFamily=jfReadFamilyMap[jfDeskPrefs.family]||jfReadFamilyMap.serif;
-  if(jfDeskPrefs.family==='serif')void jfDeskEnsureBookFonts();
+  if(jfDeskPrefs.family==='serif'||jfDeskPrefs.family==='qiji')void jfDeskEnsureBookFonts();
   document.getElementById('jfReadFamily').value=jfDeskPrefs.family;
   document.getElementById('jfReadSide').value=String(jfDeskPrefs.side);
   document.getElementById('jfReadSideValue').textContent=jfDeskPrefs.side+'px';
@@ -2193,7 +2211,7 @@ async function jfDeskMeasureBook(geo){
 }
 
 function jfDeskLayoutSignature(geo){
-  return [jfDeskBook?.id||'',jfDeskFolioCacheRevision,jfDeskBookFontVersion,jfDeskPrefs.font,jfDeskPrefs.family,jfDeskPrefs.side,
+  return [jfDeskBook?.id||'',jfDeskFolioCacheRevision,jfDeskBookFontVersion,jfDeskPrefs.font,jfDeskPrefs.family,jfDeskQijiFontVersion,jfDeskPrefs.side,
           geo.pageW,geo.pageH,geo.innerW,geo.innerH].join('|');
 }
 // Real EPUBs often place a picture in an image-only paragraph and its short

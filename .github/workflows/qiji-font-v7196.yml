@@ -1,0 +1,43 @@
+name: Qiji v7.196 verified asset and reader regression
+on:
+  push:
+    branches: [qiji-v7196-verify]
+  workflow_dispatch:
+permissions:
+  contents: write
+jobs:
+  verify:
+    if: github.ref == 'refs/heads/qiji-v7196-verify'
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "24"
+          cache: npm
+      - name: Materialize exact font and dependencies
+        run: |
+          python3 scripts/materialize-qiji-font-v7196.py
+          npm ci --no-audit --no-fund
+      - name: Verify reader and build
+        run: |
+          node --check src/client/scripts/99-reading.js
+          node --check scripts/build.js
+          npm run test:qiji-font
+          npm run test:book-font
+          npm run test:reading-controls
+          npm run test:reader-paginator-measure
+          npm run test:reading-boundary
+          npm run test:reading-progress
+          npm run build
+          node --check dist/douyin.js
+      - name: Commit verified offline font to candidate branch only
+        run: |
+          node -e "const fs=require('fs');const r=require('./dist/build-report.json');if(r.embeddedQijiFont.sha256!=='46acdf7646e19ced2317f90fc2941bf628323917b4e261fa55798fd351788b7b')throw Error('Missing font');fs.appendFileSync('GOVERNANCE-CHECKPOINT-v7.196.md','\\n- GitHub Actions 实际通过：test:qiji-font、test:book-font、test:reading-controls、test:reader-paginator-measure、test:reading-boundary、test:reading-progress、完整构建与 Node 语法检查。sourceSha256：'+r.sourceSha256+'\\n')"
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add assets/fonts/qiji/qiji.woff2 GOVERNANCE-CHECKPOINT-v7.196.md
+          if git diff --cached --quiet; then exit 0; fi
+          git commit -m "assets: verified Qiji 0.0.4 offline WOFF2 and reader build"
+          git push origin HEAD:qiji-v7196-verify

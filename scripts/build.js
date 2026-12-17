@@ -127,8 +127,22 @@ function bundleBookFonts(){
   return {css,fonts,sourceVersion:metadata.source_tag};
 }
 
+// v7.196: original Qiji core, verified offline; missing glyphs use embedded Song serif.
+function bundleQijiFont(){
+  const folder='assets/fonts/qiji';
+  const meta=JSON.parse(read(folder+'/manifest.json'));
+  const raw=fs.readFileSync(path.join(root,folder,'qiji.woff2'));
+  const license=read(folder+'/OFL-1.1.txt');
+  if(meta.sha256!=='46acdf7646e19ced2317f90fc2941bf628323917b4e261fa55798fd351788b7b'||meta.source_tag!=='0.0.4'||meta.bytes!==5070552||raw.length!==meta.bytes||
+     raw.toString('ascii',0,4)!=='wOF2'||hash(raw)!==meta.sha256||
+     !license.includes('SIL OPEN FONT LICENSE')||license.includes('*/'))
+    throw Error('Invalid Qiji font asset or license');
+  return {css:'/*\n'+license+'\n*/\n@font-face{font-family:"JustFun Qiji";font-style:normal;font-weight:400;font-display:block;src:url("data:font/woff2;base64,'+raw.toString('base64')+'") format("woff2");}\n',metadata:meta};
+}
 function build() {
   const bookFontBundle=bundleBookFonts();
+  const qijiFontBundle=bundleQijiFont();
+  bookFontBundle.css+=qijiFontBundle.css;
   const style = bookFontBundle.css+manifest.styles.map(read).join('');
   // These exact original WebPs are bundled into the offline HTML, NOT fetched
   // from the network. Verify every byte against the user's supplied manifest.
@@ -382,6 +396,7 @@ function build() {
     cssBytes:Buffer.byteLength(style), cssSha256:hash(style),
     files:manifest.server.length+manifest.styles.length+manifest.scripts.length+2,
     embeddedBookFonts:bookFontBundle.fonts,bookFontSourceVersion:bookFontBundle.sourceVersion,
+    embeddedQijiFont:qijiFontBundle.metadata,
     paperTextures:paperUrls.length,paperTextureAssetsSha256:paperAssetHashes,
     paperRuntimeAssetSha256:paperRuntimeHashes,paperRuntimeBytes,
     paperStackStates:stackMeta.progress_states.length,paperStackAssetsSha256:stackAssetHashes,

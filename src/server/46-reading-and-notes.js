@@ -388,7 +388,7 @@ function jfReadingUpdate(body){
     if(!prefs||typeof prefs!=='object'||!Number.isSafeInteger(prefs.font)||prefs.font<13||prefs.font>28||
        !['dark','paper'].includes(prefs.theme))throw jfReaderError(400,'阅读设置参数无效');
     if(prefs.side!==undefined&&(!Number.isSafeInteger(prefs.side)||prefs.side<6||prefs.side>100))throw jfReaderError(400,'阅读边距无效');
-    if(prefs.family!==undefined&&!['serif','sans','kai','mono'].includes(prefs.family))throw jfReaderError(400,'阅读字体无效');
+    if(prefs.family!==undefined&&!['serif','sans','kai','mono','qiji'].includes(prefs.family))throw jfReaderError(400,'阅读字体无效');
     d.preferences={font:prefs.font,theme:prefs.theme,side:prefs.side===undefined?22:prefs.side,family:prefs.family||'serif'};
   } else if(body.action==='delete-note'){
     const id=String(body.id||'');

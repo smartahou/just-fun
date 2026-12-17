@@ -4,7 +4,9 @@
 >
 > Immersion first, tools second. A local-first media, reading and note-taking workspace.
 
-**当前版本：v7.195 / Current version: v7.195** · 持续迭代 / Actively evolving
+**当前版本：v7.196 / Current version: v7.196** · 持续迭代 / Actively evolving
+
+**v7.196 · 古籍刻本字体候选**：齐伋体核心字库原样嵌入，缺字回退思源宋体，保留原默认字体，复用分页及位置锚点。
 
 **v7.195 · 动态跟踪丢失暂停**：短暂遮挡允许连续性恢复，出画或持续丢失停止分析，自动定位首次丢失画面，提供重新选人或保持最后取景；后续重新标记保留已确认的固定取景区间。
 

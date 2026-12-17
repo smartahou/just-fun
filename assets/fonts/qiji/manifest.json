@@ -1,0 +1,10 @@
+{
+  "source_tag": "0.0.4",
+  "source": "https://github.com/LingDong-/qiji-font/releases/download/0.0.4/qiji.woff2",
+  "license": "SIL OFL 1.1",
+  "bytes": 5070552,
+  "sha256": "46acdf7646e19ced2317f90fc2941bf628323917b4e261fa55798fd351788b7b",
+  "filename": "qiji.woff2",
+  "license_file": "OFL-1.1.txt",
+  "hash_note": "SHA-256 from user-supplied WOFF2; official release size matches, verify upstream bytes before materialization."
+}
