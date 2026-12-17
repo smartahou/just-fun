@@ -210,3 +210,44 @@ function jfVisionPlanJerk(samples,ratio,maxPoints=1700){
 }
 
 function jfVisionJerkMetrics(points){let jump=0,jerkEnergy=0,previous=0;for(let i=0;i+1<points.length;i++){const a=points[i],b=points[i+1],h=b.t-a.t,d=b.x-a.x,m0=a.v*h,m1=b.v*h,c2=3*d-2*m0-m1,c3=-2*d+m0+m1,start=2*c2/h**2,end=(2*c2+6*c3)/h**2;if(i)jump=Math.max(jump,Math.abs(start-previous));previous=end;jerkEnergy+=(6*c3/h**3)**2*h;}return {jump,jerkEnergy};}
+
+function jfVisionObserve(scan,candidates,t){
+  const last=scan.box,predicted=jfVisionPredictBox(last,scan.prior,t);
+  let choice=jfVisionChoose(candidates,predicted,scan.seed);
+  if(!last)return {choice,lost:!choice,missingSince:null};
+  const center=b=>({x:b.x+b.w/2,y:b.y+b.h/2});
+  const p=center(last),q=predicted?center(predicted):p;
+  const outward=(p.x<.12&&q.x<p.x-.008)||(p.x>.88&&q.x>p.x+.008)||(p.y<.10&&q.y<p.y-.008)||(p.y>.90&&q.y>p.y+.008);
+  const outside=outward&&(q.x<0||q.x>1||q.y<0||q.y>1);
+  if(choice&&(scan.missingSince!=null||outward)){
+    const c=center(choice);
+    const dist=Math.hypot(c.x-q.x,c.y-q.y),size=Math.abs(Math.log(choice.w/last.w));
+    // After a gap or near an outward-moving edge, require a much tighter
+    // spatial match. This is not biometric re-identification.
+    if(outside||dist>Math.max(.045,Math.min(.10,last.w*.55))||size>Math.log(2.2))choice=null;
+  }
+  if(choice)return {choice,lost:false,missingSince:null};
+  const missingSince=scan.missingSince??t;
+  const grace=Math.max(.65,Math.min(1.2,scan.step*1.5));
+  return {choice:null,missingSince,lost:outside||outward||t-scan.lastSeen>=grace};
+}
+
+function jfVisionHoldTrack(points,time){
+  if(!points.length)return [];
+  const out=points.map(p=>({...p})),last=out.at(-1),t=Math.round(time*1000)/1000;
+  last.v=0;
+  if(t>last.t)out.push({t,x:last.x,v:0,anchor:true});
+  return out;
+}
+
+function jfVisionResumePrefix(points,start,holdFrom){
+  const t=Math.round(start*1000)/1000;
+  const prefix=points.filter(p=>p.t<t-.0005).map(p=>({...p}));
+  // Keep the confirmed stationary interval intact, rather than interpolating
+  // from the previous subject across the entire gap to the new subject.
+  if(holdFrom!=null&&t>holdFrom&&prefix.length){
+    const last=prefix.at(-1),end=t-.001;
+    if(end>last.t)prefix.push({t:end,x:last.x,v:0,anchor:true});
+  }
+  return prefix;
+}

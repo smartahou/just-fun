@@ -6,3 +6,5 @@
 .portraitMaskLeft{transform-origin:left center}.portraitMaskRight{transform-origin:right center}
 .portraitVerticalCrop .portraitSelection{box-shadow:0 0 0 200vmax rgba(0,0,0,.57),inset 0 0 0 1px #ffffff50}
 .portraitPicking{cursor:crosshair!important}.portraitMotionBar{gap:5px;margin:0 0 6px}.portraitMotionInfo{margin-left:auto}
+
+.portraitMotionBar .portraitKeepPosition{border-color:#91b8ed;color:#eaf4ff;background:#365374}.portraitMotionBar .portraitKeepPosition:hover{background:#46658d}

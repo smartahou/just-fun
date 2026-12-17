@@ -47,3 +47,15 @@ assert.equal(vm.runInContext("(()=>{const q=jfVisionPlanJerk(Array.from({length:
 assert.equal(vm.runInContext("(()=>{const q=jfVisionPlanJerk([{t:1.213,x:.4},{t:1.4,x:.6}],.32);return q.length===1&&q[0].t===1.213&&q[0].v===0})()",c),true,'jerk 9');
 assert.equal(vm.runInContext("(()=>{const p=jfVisionPlanJerk(Array.from({length:60},(_,i)=>({t:i*.1,x:.4+.12*Math.sin(i*.1)})),.32);const q=jfPortraitNormalizeTrack(p,'cinematic');return q.every(p=>Number.isFinite(p.v)&&Math.abs(jfPortraitXAt(q,p.t,'cinematic')-p.x)<1e-7)&&jfPortraitExpression(q,'cinematic').includes('clip(')})()",c),true,'cinematic export curve');
 console.log('PASS 10 jerk / export cases');
+
+assert.equal(vm.runInContext("(()=>{const s={box:{x:.4,y:.3,w:.12,h:.2,t:1},prior:{x:.39,y:.3,w:.12,h:.2,t:.8},lastSeen:1,step:.1};const a=jfVisionObserve(s,[],1.2);return !a.lost&&a.missingSince===1.2})()",c),true,'target loss 1');
+assert.equal(vm.runInContext("(()=>{const s={box:{x:.4,y:.3,w:.12,h:.2,t:1},lastSeen:1,step:.1,missingSince:1.2};const a=jfVisionObserve(s,[],1.8);return a.lost&&a.missingSince===1.2})()",c),true,'target loss 2');
+assert.equal(vm.runInContext("(()=>{const s={box:{x:.91,y:.3,w:.09,h:.2,t:1},prior:{x:.84,y:.3,w:.09,h:.2,t:.8},lastSeen:1,step:.1};const a=jfVisionObserve(s,[],1.1);return a.lost})()",c),true,'target loss 3');
+assert.equal(vm.runInContext("(()=>{const s={box:{x:.91,y:.3,w:.09,h:.2,t:1},prior:{x:.84,y:.3,w:.09,h:.2,t:.8},lastSeen:1,step:.1};const a=jfVisionObserve(s,[{x:.79,y:.3,w:.09,h:.2,kind:'face'}],1.2);return a.lost&&!a.choice})()",c),true,'target loss 4');
+assert.equal(vm.runInContext("(()=>{const s={box:{x:.4,y:.3,w:.12,h:.2,t:1},lastSeen:1,step:.1,missingSince:1.1};const a=jfVisionObserve(s,[{x:.405,y:.3,w:.12,h:.2,kind:'pose'}],1.2);return !a.lost&&a.choice.kind==='pose'&&a.missingSince===null})()",c),true,'target loss 5');
+assert.equal(vm.runInContext("(()=>{const s={box:{x:.4,y:.3,w:.12,h:.2,t:1},lastSeen:1,step:.1,missingSince:1.1};return !jfVisionObserve(s,[{x:.53,y:.3,w:.12,h:.2,kind:'face'}],1.3).choice})()",c),true,'target loss 6');
+assert.equal(vm.runInContext("(()=>{const p=[{t:0,x:.3,v:0},{t:1,x:.7,v:.2}],q=jfVisionHoldTrack(p,1.2);return q.at(-1).x===.7&&q.at(-1).v===0&&q[1].v===0&&p[1].v===.2&&jfPortraitXAt(q,4,'cinematic')===.7})()",c),true,'target loss 7');
+assert.equal(vm.runInContext("(()=>{const p=[{t:0,x:.3,v:0},{t:1,x:.7,v:0}],q=jfVisionResumePrefix(p,4,1);q.push({t:4,x:.2,v:0});return q[2].t===3.999&&jfPortraitXAt(q,3,'cinematic')===.7&&jfPortraitXAt(q,4,'cinematic')===.2&&jfPortraitNormalizeTrack(q,'cinematic').length===4})()",c),true,'target loss 8');
+assert.equal(vm.runInContext("(()=>{const p=[{t:0,x:.3,v:0},{t:1,x:.7,v:0}],q=jfVisionResumePrefix(p,.5,1);return q.length===1&&q[0].t===0})()",c),true,'target loss 9');
+assert.equal(vm.runInContext("(()=>{const s={box:null,seed:{x:.1,y:.1,w:.1,h:.1},step:.1};return jfVisionObserve(s,[],0).lost})()",c),true,'target loss 10');
+console.log('PASS 10 target loss and hold/resume cases');

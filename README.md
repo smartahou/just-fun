@@ -4,7 +4,9 @@
 >
 > Immersion first, tools second. A local-first media, reading and note-taking workspace.
 
-**当前版本：v7.194 / Current version: v7.194** · 持续迭代 / Actively evolving
+**当前版本：v7.195 / Current version: v7.195** · 持续迭代 / Actively evolving
+
+**v7.195 · 动态跟踪丢失暂停**：短暂遮挡允许连续性恢复，出画或持续丢失停止分析，自动定位首次丢失画面，提供重新选人或保持最后取景；后续重新标记保留已确认的固定取景区间。
 
 **v7.194 · AI 引擎安装诊断**：显示真实启动退出码、进程异常及运行库修复入口；已校验并解压的安装包即使暂时无法启动也保留，修复后重新检测，无需重复下载。
 

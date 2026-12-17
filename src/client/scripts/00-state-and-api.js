@@ -435,7 +435,7 @@ function choosePortraitCrop(item, previewTime) {
     let motionMode='fixed',motionTrack=[],motionTarget=null,motionLastTime=-1,motionRecording=false,tracking=null,selectTarget=false,targetStart=null;
     let smoothTrack=null,lastSample=-Infinity,manualLive=false,dragRect=null,travelPixels=0,cropRatio=1,lastPaintX=NaN,lastMotionLabel='',lastManualTime=-1;
     let visionWorker=null,visionReady=false,visionInit=null,visionEpoch=0,visionRequest=0,visionPending=null;
-    let autoInterpolation='smooth',autoIncomplete=false;
+    let autoInterpolation='smooth',autoIncomplete=false,visionLoss=null,visionHoldFrom=null;
 
     const backdrop = document.createElement('div');
     backdrop.className = 'portraitDialogBack';
@@ -448,7 +448,7 @@ function choosePortraitCrop(item, previewTime) {
           '<h3>选择 9:16 竖屏画面</h3>' +
           '<p>移动白框选择保留的画面，视频不拉伸。</p>' +
         '</div><button class="portraitClose" type="button" aria-label="关闭">×</button></div>' +
-        '<div class="portraitMotionBar" role="group" aria-label="取景模式"><button type="button" data-motion="fixed" aria-pressed="true">固定画面</button><button type="button" data-motion="manual" aria-pressed="false">手动跟随</button><button type="button" data-motion="track" aria-pressed="false">自动跟踪</button><button type="button" class="portraitPickTarget" hidden>重新选人</button><button type="button" class="portraitResetMotion" hidden>重来</button><span class="portraitMotionInfo"></span></div>' +
+        '<div class="portraitMotionBar" role="group" aria-label="取景模式"><button type="button" data-motion="fixed" aria-pressed="true">固定画面</button><button type="button" data-motion="manual" aria-pressed="false">手动跟随</button><button type="button" data-motion="track" aria-pressed="false">自动跟踪</button><button type="button" class="portraitPickTarget" hidden>重新选人</button><button type="button" class="portraitKeepPosition" hidden>保持最后取景</button><button type="button" class="portraitResetMotion" hidden>重来</button><span class="portraitMotionInfo"></span></div>' +
         '<div class="portraitStage"><div class="portraitFrame">' +
           '<canvas aria-label="动态视频裁剪预览"></canvas>' +
           '<div class="portraitMask portraitMaskLeft"></div><div class="portraitMask portraitMaskRight"></div><div class="portraitSelection"></div><div class="portraitTrackingBox" hidden></div>' +
@@ -481,7 +481,7 @@ function choosePortraitCrop(item, previewTime) {
     const clock = backdrop.querySelector('.portraitClock');
     const soundButton = backdrop.querySelector('.portraitSound');
     const stage = backdrop.querySelector('.portraitStage');
-    const targetBox=backdrop.querySelector('.portraitTrackingBox'),motionInfo=backdrop.querySelector('.portraitMotionInfo'),pick=backdrop.querySelector('.portraitPickTarget'),reset=backdrop.querySelector('.portraitResetMotion');
+    const targetBox=backdrop.querySelector('.portraitTrackingBox'),motionInfo=backdrop.querySelector('.portraitMotionInfo'),pick=backdrop.querySelector('.portraitPickTarget'),keep=backdrop.querySelector('.portraitKeepPosition'),reset=backdrop.querySelector('.portraitResetMotion');
     const video = document.createElement('video');
     video.preload = 'auto';
     video.muted = true; // 后台原视频也可能带声音，避免自动播放时突发音量。
@@ -524,6 +524,7 @@ function choosePortraitCrop(item, previewTime) {
       if(!Number.isFinite(next))return;
       if(motionMode==='fixed'){cropX=next;paintCrop();return;}
       if(tracking){stopMotion();targetBox.hidden=true;}
+      visionLoss=null;visionHoldFrom=null;keep.hidden=true;
       if(autoInterpolation==='cinematic'){autoInterpolation='monotone';motionTrack=motionTrack.map(({t,x,anchor})=>({t,x,anchor}));smoothTrack=null;}
       const t=video.currentTime;
       if(!manualLive){recordMotion(t,cropX,true,true);lastManualTime=t;lastSample=-Infinity;}
@@ -573,6 +574,7 @@ function choosePortraitCrop(item, previewTime) {
       video.pause();stopMotion();selectTarget=false;targetStart=null;frame.classList.remove('portraitPicking');
       const fresh=motionMode==='fixed'||resetTrack;
       motionMode=mode;
+      visionLoss=null;visionHoldFrom=null;keep.hidden=true;
       if(mode!=='track'&&!visionReady)disposeVision();
       if(fresh&&mode!=='fixed'){motionTrack=[{t:0,x:cropX,anchor:true}];smoothTrack=null;autoInterpolation='smooth';autoIncomplete=false;video.currentTime=0;}
       for(const b of backdrop.querySelectorAll('[data-motion]'))b.setAttribute('aria-pressed',String(b.dataset.motion===mode));
@@ -587,6 +589,14 @@ function choosePortraitCrop(item, previewTime) {
     for(const b of backdrop.querySelectorAll('[data-motion]'))b.onclick=()=>{if(previewReady&&b.dataset.motion!==motionMode)setMode(b.dataset.motion);};
     reset.onclick=()=>setMode(motionMode,true);
     pick.onclick=armTarget;
+    function keepLostPosition(play=true){
+      if(!visionLoss)return;
+      visionLoss=null;autoIncomplete=false;selectTarget=false;targetStart=null;frame.classList.remove('portraitPicking');targetBox.hidden=true;keep.hidden=true;
+      motionLabel('保持最后取景 · 可重新选人');
+      help.textContent='后续保持最后取景位置。可在任意后续画面重新选人。';
+      if(play&&!video.ended)video.play().catch(()=>{});
+    }
+    keep.onclick=()=>keepLostPosition(true);
     function pointInFrame(event){
       const r=frame.getBoundingClientRect();
       return {x:Math.max(0,Math.min(1,(event.clientX-r.left)/r.width)),y:Math.max(0,Math.min(1,(event.clientY-r.top)/r.height))};
@@ -681,9 +691,9 @@ function choosePortraitCrop(item, previewTime) {
       });
     }
     function rebuildVisionTrack(scan){
-      const planned=jfVisionPlanJerk(scan.samples,cropWidth/imageWidth,Math.max(3,1795-scan.prefix.length));
+      let planned=jfVisionPlanJerk(scan.samples,cropWidth/imageWidth,Math.max(3,1795-scan.prefix.length));
       if(!planned.length)return;
-      if(scan.scanned>planned.at(-1).t+.001)planned.push({t:Math.round(scan.scanned*1000)/1000,x:planned.at(-1).x,v:0,anchor:true});
+      if(scan.lost||scan.scanned>planned.at(-1).t+.001)planned=jfVisionHoldTrack(planned,scan.scanned);
       motionTrack=scan.prefix.map(p=>({...p,v:p.v||0})).concat(planned);
       smoothTrack=motionTrack.map(({t,x,v})=>({t,x,v:v||0}));
     }
@@ -701,24 +711,40 @@ function choosePortraitCrop(item, previewTime) {
       updatePlayButton();motionLabel('分析完成 · 可回看');
     }
     function acceptVision(scan,m){
-      const predicted=jfVisionPredictBox(scan.box,scan.prior,m.t);
-      const choice=jfVisionChoose(m.candidates,predicted,scan.seed);
+      const observation=jfVisionObserve(scan,m.candidates,m.t),choice=observation.choice;
+      scan.missingSince=observation.missingSince;
       scan.recentGap=Math.max(m.t-scan.scanned,(scan.recentGap||0)*.72);
       scan.scanned=m.t;scan.count++;
       if(!choice){
-        if(!scan.box||m.t-scan.lastSeen>Math.max(1.2,scan.step*1.5))return false;
+        if(observation.lost)return false;
       }else{
         scan.prior=scan.box;scan.box={...choice,t:m.t};scan.lastSeen=m.t;
         scan.samples.push({t:m.t,x:choice.x+choice.w/2,box:choice});
       }
       syncVisionPlayback();return true;
     }
+    function pauseForVisionLoss(scan){
+      const lostAt=scan.missingSince??scan.scanned;
+      scan.lost=true;scan.scanned=scan.lastSeen;
+      cancelVisionScan();video.pause();tracking=null;targetBox.hidden=true;
+      autoIncomplete=true;visionHoldFrom=motionTrack.at(-1)?.t??scan.lastSeen;
+      visionLoss={at:lostAt};keep.hidden=false;
+      cropX=motionTrack.at(-1)?.x??cropX;paintCrop();
+      video.currentTime=Math.min(Math.max(0,scan.duration-.001),Math.max(0,lostAt));updateProgress();updatePlayButton();
+      help.textContent='目标在 '+formatTime(lostAt)+' 附近丢失，已暂停并保留此前运镜。可重新选人，或保持最后取景继续。';
+      motionLabel('目标丢失 · 等待选择');
+    }
     async function scanVision(scan){
       const signal=scan.controller.signal;
       try{
         const first=await inferVision(scan,canvas,scan.start,true);
         if(visionScan!==scan)return;
-        if(!acceptVision(scan,first))throw Error('未识别到框选的人物，请重新选人');
+        if(!acceptVision(scan,first)){
+          cancelVisionScan();tracking=null;targetBox.hidden=true;
+          help.textContent='未识别到框选的人物，请重新选人。此前轨迹保留。';
+          motionLabel('等待重新选人');keep.hidden=!visionLoss;return;
+        }
+        visionLoss=null;visionHoldFrom=null;keep.hidden=true;
         const decoder=document.createElement('video');scan.decoder=decoder;
         decoder.muted=true;decoder.playsInline=true;decoder.preload='auto';
         jfSetVideoSource(decoder,item.mediaUrl,item);
@@ -730,12 +756,7 @@ function choosePortraitCrop(item, previewTime) {
           const result=await inferVision(scan,decoder,t,false);
           if(visionScan!==scan)return;
           if(!acceptVision(scan,result)){
-            // Stop at the last reliable section, not at a guessed identity.
-            scan.scanned=scan.lastSeen;
-            cancelVisionScan();video.pause();autoIncomplete=true;
-            tracking=null;targetBox.hidden=true;
-            help.textContent='后续 '+formatTime(scan.lastSeen)+' 附近目标丢失。跳到该位置重新选人，或手动修正。';
-            motionLabel('跟踪中断 · 已保留分析结果');return;
+            pauseForVisionLoss(scan);return;
           }
           if(t>=scan.end-.0001)break;
           const slots=scan.budget-scan.count;
@@ -745,6 +766,9 @@ function choosePortraitCrop(item, previewTime) {
           await new Promise(resolve=>setTimeout(resolve,0));
         }
         if(visionScan!==scan)return;
+        // A missing target at the tail is still a lost target, even if the
+        // clip ends before the occlusion grace period expires.
+        if(scan.missingSince!=null){pauseForVisionLoss(scan);return;}
         scan.scanned=scan.duration;scan.complete=true;autoIncomplete=false;
         rebuildVisionTrack(scan);submit.disabled=false;
         cropX=jfPortraitXAt(playbackTrack(),video.currentTime,autoInterpolation);paintCrop();
@@ -766,10 +790,10 @@ function choosePortraitCrop(item, previewTime) {
         if(finished||motionMode!=='track'||epoch!==visionEpoch)return;
         const duration=video.duration,start=video.currentTime;
         if(!Number.isFinite(duration)||duration<=0)throw Error('无法读取视频时长');
-        const prefix=motionTrack.filter(p=>p.t<start-.001);
+        const prefix=jfVisionResumePrefix(motionTrack,start,visionHoldFrom);
         const budget=Math.max(30,Math.min(1750,1790-prefix.length));
         if(prefix.length>1750)throw Error('已有轨迹点太多，请重新录制');
-        const scan={seed,box:null,prior:null,samples:[],prefix,start,duration,end:Math.max(start,duration-.06),budget,baseStep:Math.max(.065,(duration-start)/budget),step:Math.max(.10,(duration-start)/Math.max(1,budget-1)),scanned:start,lastSeen:start,count:0,intent:true,buffering:true,complete:false,controller:new AbortController(),decoder:null};
+        const scan={seed,box:null,prior:null,samples:[],prefix,start,duration,end:Math.max(start,duration-.06),budget,baseStep:Math.max(.065,(duration-start)/budget),step:Math.max(.10,(duration-start)/Math.max(1,budget-1)),scanned:start,lastSeen:start,missingSince:null,count:0,intent:true,buffering:true,complete:false,controller:new AbortController(),decoder:null};
         visionScan=scan;tracking=scan;autoInterpolation='cinematic';smoothTrack=null;autoIncomplete=true;motionRecording=false;
         help.textContent='正在分析整段后续视频，完成后自动播放平滑运镜；可重新选人或取消。';
         motionLabel('正在提前分析');
@@ -838,6 +862,7 @@ function choosePortraitCrop(item, previewTime) {
       if(motionMode==='fixed'){finish(cropX);return;}
       if(visionScan&&!visionScan.complete)return;
       if(autoIncomplete&&motionMode==='track'&&!confirm('后续仍有未分析区间，将保持最后取景位置。仍然生成？'))return;
+      if(visionLoss)keepLostPosition(false);
       stopMotion();
       const track=jfPortraitNormalizeTrack(playbackTrack(),autoInterpolation);
       finish({cropX:track[0]?.x??cropX,cropTrack:track,cropInterpolation:autoInterpolation});
@@ -887,11 +912,12 @@ function choosePortraitCrop(item, previewTime) {
     }
 
     function updatePlayButton() {
-      playButton.textContent = video.paused ? (video.ended ? '↻ 重播' : visionScan?.intent&&!visionScan.complete?'取消自动播放':'▶ 播放') : 'Ⅱ 暂停';
+      playButton.textContent = video.paused ? (visionLoss&&!visionScan?'▶ 保持取景继续':video.ended ? '↻ 重播' : visionScan?.intent&&!visionScan.complete?'取消自动播放':'▶ 播放') : 'Ⅱ 暂停';
     }
 
     function togglePlayback() {
       if (!previewReady) return;
+      if(visionLoss&&!visionScan){keepLostPosition(true);return;}
       if(visionScan){
         const scan=visionScan;
         if(!scan.complete){scan.intent=!scan.intent;updatePlayButton();return;}
