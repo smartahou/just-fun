@@ -4,7 +4,9 @@
 >
 > Immersion first, tools second. A local-first media, reading and note-taking workspace.
 
-**当前版本：v7.200 / Current version: v7.200** · 持续迭代 / Actively evolving
+**当前版本：v7.201 / Current version: v7.201** · 持续迭代 / Actively evolving
+
+**v7.201 · AI 引擎退出诊断**：显示真实退出码、信号、关键 stdout/stderr 日志和片段位置，不把普通显卡能力日志当成根因。
 
 **v7.200 · 真实输出进度与断点候选**：独立低频 FFprobe 包计数，已验证16帧无损片段续作、原文件与模型指纹、显式清理断点；保留原模型及画质参数。
 

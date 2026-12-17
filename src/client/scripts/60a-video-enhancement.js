@@ -53,7 +53,7 @@ async function jfOpenVideoEnhancement(item,button){
     jfEnhancePending=true;if(button)button.disabled=true;d.close();
     const task=jfStartMediaProgress('AI 视频增强');let ok=false;
     try{const data=await mediaPost('/api/video-enhance',{key:item.key,mode,strength,profile,resume,jobId:task.id});ok=true;await load();jfEnhanceCompare(item,data.item);}
-    catch(e){alert('AI 增强未完成：'+e.message+(resume?'\n完整验证的断点会保留；相同设置可继续。':''));}
+    catch(e){alert('AI 增强未完成：'+e.message+(resume?'\n完整验证的断点会保留；相同设置可继续。可选择连续推理对照排查。':''));}
     finally{task.done(ok);jfEnhancePending=false;if(button?.isConnected)button.disabled=false;}
   };
   refresh();

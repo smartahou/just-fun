@@ -78,7 +78,7 @@ function runCommand(
       resolve,
       reject
     ) => {
-      const {progressId,progressDuration,progressBase=0,progressTotal=0,timeoutMs=0,captureStdout=false,onStdout=null,onStderr=null,...spawnOptions}=options;
+      const {progressId,progressDuration,progressBase=0,progressTotal=0,timeoutMs=0,captureStdout=false,onStdout=null,onStderr=null,diagnosticExit=false,...spawnOptions}=options;
       // out_time is a processed presentation timestamp, not bytes written.
       assertMediaNotCancelled(progressId);
       const ffmpegArgs=progressId && mediaProgressJobs.has(progressId) && command==='ffmpeg'
@@ -106,8 +106,9 @@ function runCommand(
         if(progressJob?.cancelRequested)reject(new Error('用户已取消转码'));
         else if (error) reject(error); else resolve(result);
       };
-      let progressBuffer='',stdout='',stdoutOverflow=false;
+      let progressBuffer='',stdout='',stdoutTail='',stdoutOverflow=false;
       if(child.stdout)child.stdout.on('data',chunk=>{
+        if(diagnosticExit)stdoutTail=(stdoutTail+chunk.toString()).slice(-16000);
         if(captureStdout){if(stdout.length+chunk.length>32*1024*1024){stdoutOverflow=true;try{child.kill('SIGKILL');}catch{}}else stdout+=chunk.toString();}
         if(onStdout)try{onStdout(chunk.toString());}catch{}
       });
@@ -141,11 +142,15 @@ function runCommand(
 
       child.on('error',error=>finish(error));
 
-      child.on('close',code=>{
+      child.on('close',(code,signal)=>{
         if (timedOut) finish(new Error(`${command} 处理超时（${Math.ceil(timeoutMs/1000)} 秒），已中止；原文件未被修改`));
         else if(stdoutOverflow)finish(Error('处理结果超过安全上限'));
         else if (code===0) finish(null,{code,stderr,stdout});
-        else finish(new Error(stderr.trim() || `${command} 退出码 ${code}`));
+        else {
+          const error=new Error(stderr.trim() || `${command} 退出码 ${code}`);
+          if(diagnosticExit){error.exitCode=code;error.exitSignal=signal;error.stdoutTail=stdoutTail;error.stderrTail=stderr;}
+          finish(error);
+        }
       });
     }
   );

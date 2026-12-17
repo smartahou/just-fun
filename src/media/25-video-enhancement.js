@@ -262,6 +262,18 @@ async function jfEnhanceProbeIntermediate(file,id){
 }
 // v7.200: packet evidence is independent of CLI progress. Never assign
 // the probe to the job's child slot (cancel must still target Video2X).
+function jfEnhanceFailureDiagnostic(error,context){
+  const code=error.exitCode,signal=error.exitSignal;
+  const hex=Number.isInteger(code)?'0x'+(code>>>0).toString(16).toUpperCase().padStart(8,'0'):'';
+  const reasons={'0xC0000005':'Windows 访问冲突（引擎或驱动内部异常）','0xC000001D':'非法 CPU 指令','0xC0000135':'缺少 DLL','0xC000007B':'DLL 或可执行文件格式不兼容','0xC0000409':'Windows 快速失败（需进一步检查）'};
+  const clean=s=>String(s||'').replace(/\x1b\[[0-?]*[ -/]*[@-~]/g,'').split(/[\r\n]+/).map(x=>x.trim()).filter(x=>x&&!/^frame=/.test(x));
+  const lines=[...clean(error.stdoutTail),...clean(error.stderrTail)];
+  const important=[...new Set(lines.filter(x=>/\[(error|critical|warning|warn)\]|\b(error|failed|fatal|exception|out of memory|vk_error|assertion)\b/i.test(x)))].slice(-8);
+  const detail=important.length?important:lines.slice(-6);
+  const prefix='Video2X 推理未完成 · '+context;
+  const exit=Number.isInteger(code)?'退出码 '+code+' ('+hex+')':signal?'退出信号 '+signal:'未取得退出码';
+  return [prefix,exit,reasons[hex]||'',important.length?'引擎报错：':detail.length?'最近日志（不一定是错误原因）：':'',...detail,!lines.length?String(error.message||error):''].filter(Boolean).join('\n').slice(0,6000);
+}
 function jfEnhanceOutputCount(meta,plan,total){
   const v=meta?.streams?.find(x=>x.codec_type==='video'),n=Number(v?.nb_read_packets);
   return v&&v.codec_name==='ffv1'&&v.width===plan.aiW*4&&v.height===plan.aiH*4&&Number.isSafeInteger(n)&&n>=0&&n<=total?n:null;
@@ -479,10 +491,11 @@ async function jfEnhanceVideo(key,settings,id){
       const stop=jfEnhanceMonitorOutput(output,plan,count,disk);
       try{
         await runCommand(engine.file,['-i',input,'-o',output,'-p','realesrgan','--realesrgan-model',plan.model,'-s','4','-c','ffv1','--pix-fmt','yuv444p','--no-copy-streams'],{
-          cwd:path.dirname(engine.file),stdio:['ignore','pipe','pipe'],progressId:id,
+          cwd:path.dirname(engine.file),stdio:['ignore','pipe','pipe'],progressId:id,diagnosticExit:true,
           onStdout:jfEnhanceFrameParser(count,cli),onStderr:jfEnhanceFrameParser(count,cli)
         });
-      }finally{await stop();}
+      }catch(error){assertMediaNotCancelled(id);throw Error(jfEnhanceFailureDiagnostic(error,'帧 '+(offset+1)+'–'+(offset+count)+' / '+total+' · '+(settings.resume?'断点模式':'连续模式')+' · 已验证 '+savedFrames+' 帧'));}
+      finally{await stop();}
     };
     publishStats();
     const tick=setInterval(publishStats,1000);tick.unref?.();
