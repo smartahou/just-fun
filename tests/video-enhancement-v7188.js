@@ -9,3 +9,7 @@ assert.equal(vm.runInContext("(()=>{try{jfEnhanceClock({streams:[{codec_type:'vi
 assert.equal(vm.runInContext("(()=>{const f=jfEnhanceBlendFilter(jfEnhancePlan(640,360),{rate:{num:60,den:1},pts:[0,17000,40000]},'transpose=clock');return f.includes('transpose=clock,scale=1280:720')&&f.includes('A*0.35+B*0.65')&&f.includes('if(lte(N,')})()",c),true,'enhancement 7');
 assert.equal(vm.runInContext("(()=>{try{jfEnhancePlan(5000,1000);return false}catch{return true}})()",c),true,'enhancement 8');
 console.log('PASS 8 enhancement plan and timestamp cases');
+
+assert.equal(vm.runInContext("jfEnhanceRate('60000000/1000000').num",c),60);
+assert.equal(vm.runInContext("jfEnhanceClock({streams:[{codec_type:'video',avg_frame_rate:'60/1'}],frames:[{best_effort_timestamp_time:'0'},{best_effort_timestamp_time:'.016667',duration_time:'.020000'}]}).lastDuration",c),20000);
+console.log('PASS rational rate and final-frame duration');

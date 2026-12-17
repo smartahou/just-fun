@@ -4,7 +4,9 @@
 >
 > Immersion first, tools second. A local-first media, reading and note-taking workspace.
 
-**当前版本：v7.188 / Current version: v7.188** · 持续迭代 / Actively evolving
+**当前版本：v7.189 / Current version: v7.189** · 持续迭代 / Actively evolving
+
+**v7.189 · AI 视频增强时间轴兼容**：预处理使用准确恒定采样时钟并验证帧数，输出恢复原始时间戳与末帧时长，避免 FFmpeg 帧率冲突及最后一帧时长损失；新增 CFR/VFR 集成回归。
 
 **v7.188 · 本地 AI 视频增强候选**：视频工具入口，Video2X 6.4 CLI / Real-ESRGAN 实际推理，智能尺寸/原尺寸/2×/4×、自然或强力混合、无损中间文件、源帧时间戳恢复、音轨检查、进度取消及原片对照。首次安装官方 CLI 后自动检测；无云端上传、无虚假 AI 回退。参见 `docs/AI-VIDEO-ENHANCEMENT.md`。
 

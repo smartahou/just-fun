@@ -85,6 +85,8 @@ jobs:
           test -n "$CHROME"
           sudo ln -sf "$CHROME" /usr/bin/chromium
           /usr/bin/chromium --version
+      - name: FFmpeg - AI enhancement integration (test-only model substitute)
+        run: python tests/video-enhancement-ffmpeg-v7189.py
       - name: FFmpeg - high quality portrait and A/B export
         run: python tests/video-export-quality-v7187.py
       - name: Real Chromium - audio enhancement and RNNoise

@@ -10,9 +10,10 @@ function jfEnhancePlan(w,h,mode='auto',strength='natural'){
 function jfEnhanceRate(rate){
   const m=String(rate||'').match(/^(\d+)\/(\d+)$/);
   if(!m)throw Error('无法识别原始帧率');
-  const num=Number(m[1]),den=Number(m[2]),fps=num/den;
-  if(!Number.isSafeInteger(num)||!Number.isSafeInteger(den)||num>1000000||den>1000000||!Number.isFinite(fps)||fps<1||fps>120)throw Error('暂支持 1–120 FPS 视频');
-  return {num,den,fps};
+  let num=Number(m[1]),den=Number(m[2]);const fps=num/den;
+  if(!Number.isSafeInteger(num)||!Number.isSafeInteger(den)||!Number.isFinite(fps)||fps<1||fps>120.01)throw Error('暂支持 1–120 FPS 视频');
+  if(num>1000000||den>1000000){den=1000;num=Math.round(fps*den);}
+  const gcd=(a,b)=>b?gcd(b,a%b):a,g=gcd(num,den);return {num:num/g,den:den/g,fps};
 }
 
 function jfEnhanceClock(meta){
@@ -25,7 +26,10 @@ function jfEnhanceClock(meta){
   if(pts.some((x,i)=>!Number.isSafeInteger(x)||x< -2000||(i&&x<=pts[i-1])))throw Error('原视频时间戳不连续或无效，未进行增强');
   if(pts[0]<0){const shift=-pts[0];for(let i=0;i<pts.length;i++)pts[i]+=shift;}
   if((pts.at(-1)-pts[0])/1e6>180)throw Error('当前版本支持最长 3 分钟视频');
-  return {rate,pts};
+  const endFrame=frames.at(-1),lastSeconds=Number(endFrame.duration_time||endFrame.pkt_duration_time);
+  const lastDuration=Number.isFinite(lastSeconds)&&lastSeconds>0?Math.round(lastSeconds*1e6):Math.round(1e6/rate.fps);
+  if(lastDuration<1||lastDuration>1000000)throw Error('末帧时长无效');
+  return {rate,pts,lastDuration};
 }
 
 function jfEnhancePtsExpression(pts){
@@ -85,7 +89,7 @@ function jfEnhanceProgress(id,value,label){
 }
 async function jfEnhanceProbe(file,id=null,withFrames=false){
   const args=['-v','error'];
-  if(withFrames)args.push('-select_streams','v:0','-show_frames','-show_entries','frame=best_effort_timestamp_time:stream=index,codec_type,codec_name,width,height,pix_fmt,sample_aspect_ratio,avg_frame_rate,r_frame_rate,start_time,duration,color_transfer,color_primaries,color_space:stream_side_data=rotation:format=start_time,duration');
+  if(withFrames)args.push('-select_streams','v:0','-show_frames','-show_entries','frame=best_effort_timestamp_time,duration_time,pkt_duration_time:stream=index,codec_type,codec_name,width,height,pix_fmt,sample_aspect_ratio,avg_frame_rate,r_frame_rate,start_time,duration,color_transfer,color_primaries,color_space:stream_side_data=rotation:format=start_time,duration');
   else args.push('-show_streams','-show_format');
   const result=await runCommand('ffprobe',[...args,'-of','json',file],{stdio:['ignore','pipe','pipe'],captureStdout:true,progressId:id});
   return JSON.parse(result.stdout);
@@ -125,7 +129,7 @@ async function jfEnhanceVideo(key,settings,id){
     const sourceMeta=await jfEnhanceProbe(source,id),meta=await jfEnhanceProbe(source,id,true);
     const v=meta.streams.find(x=>x.codec_type==='video'),audio=sourceMeta.streams.find(x=>x.codec_type==='audio');
     const clock=jfEnhanceClock(meta),{num,den,fps}=clock.rate;
-    const duration=Math.max(1,(clock.pts.at(-1)-clock.pts[0])/1e6+1/fps);
+    const duration=Math.max(1,(clock.pts.at(-1)-clock.pts[0]+clock.lastDuration)/1e6);
     if(!v||!['yuv420p','yuvj420p','yuv422p','yuvj422p','yuv444p','yuvj444p','nv12','rgb24','bgr24','gbrp'].includes(v.pix_fmt)||['smpte2084','arib-std-b67'].includes(v.color_transfer)||v.color_primaries==='bt2020')throw Error('暂不支持 HDR、广色域或高位深视频，避免错误转换颜色');
     if(v.sample_aspect_ratio&&!['1:1','0:1','N/A'].includes(v.sample_aspect_ratio))throw Error('暂不支持非方形像素视频');
     const matrix=Number(v.side_data_list?.find(x=>Number.isFinite(x.rotation))?.rotation||0);
@@ -139,15 +143,17 @@ async function jfEnhanceVideo(key,settings,id){
     const pre=path.join(dir,'input.mkv'),enh=path.join(dir,'enhanced.mkv'),out=path.join(dir,'result.mp4'),script=path.join(dir,'blend.ffscript');
     if(typeof fs.statfsSync==='function'){
       const disk=fs.statfsSync(dir),free=Number(disk.bavail)*Number(disk.bsize);
-      // Lossless FFV1 typically compresses well; reserve a conservative 0.35 bytes/pixel.
-      const need=Math.max(512*1024*1024,clock.pts.length*plan.aiW*plan.aiH*16*.35);
+      // Lossless FFV1 typically compresses well; reserve an estimated 0.65 bytes/pixel (actual compression varies).
+      const need=Math.max(512*1024*1024,clock.pts.length*plan.aiW*plan.aiH*16*.65);
       if(free<need)throw Error('临时磁盘空间不足，建议先清理 '+Math.ceil(need/1073741824)+' GB 空间');
     }
     // Video2X internally uses a frame index clock. Supply every source frame
     // at a rational constant cadence, then restore its original PTS at export.
     const preFilter=(rotate?rotate+',':'')+`scale=${plan.aiW}:${plan.aiH}:flags=lanczos,setsar=1,settb=1/${num},setpts=N*${den}`;
     jfEnhanceProgress(id,3,'AI 视频增强 · 准备无损帧');
-    await runCommand('ffmpeg',['-hide_banner','-loglevel','error','-nostdin','-y','-i',source,'-map','0:v:0','-an','-sn','-dn','-vf',preFilter,'-r',num+'/'+den,'-fps_mode','passthrough','-c:v','ffv1','-pix_fmt','yuv444p','-metadata:s:v:0','rotate=0',pre],{stdio:['ignore','ignore','pipe'],progressId:id,progressDuration:duration,progressTotal:duration*6.5});
+    await runCommand('ffmpeg',['-hide_banner','-loglevel','error','-nostdin','-y','-i',source,'-map','0:v:0','-an','-sn','-dn','-vf',preFilter,'-r',num+'/'+den,'-fps_mode','cfr','-c:v','ffv1','-pix_fmt','yuv444p','-metadata:s:v:0','rotate=0',pre],{stdio:['ignore','ignore','pipe'],progressId:id,progressDuration:duration,progressTotal:duration*6.5});
+    const prepared=await jfEnhanceProbe(pre,id,true);
+    if(prepared.frames?.length!==clock.pts.length)throw Error('预处理帧数不一致，未启动 AI 模型');
     assertMediaNotCancelled(id);jfEnhanceProgress(id,16,'AI 视频增强 · 神经网络推理');
     let carry='';
     await runCommand(engine.file,['-i',pre,'-o',enh,'-p','realesrgan','--realesrgan-model',plan.model,'-s','4','-c','ffv1','--pix-fmt','yuv444p','--no-copy-streams'],{
@@ -164,10 +170,11 @@ async function jfEnhanceVideo(key,settings,id){
     fs.writeFileSync(script,jfEnhanceBlendFilter(plan,clock,rotate),'utf8');
     const colorArgs=[];
     for(const [flag,value] of [['-colorspace',v.color_space],['-color_primaries',v.color_primaries],['-color_trc',v.color_transfer]])if(value&&!['unknown','reserved','unspecified','gbr'].includes(value))colorArgs.push(flag,value);
-    await runCommand('ffmpeg',['-hide_banner','-loglevel','error','-nostdin','-y','-i',source,'-i',enh,'-filter_complex_script',script,'-map','[out]','-map','0:a:0?','-sn','-dn',...jfVideoExportH264Args(),'-enc_time_base','1:1000000','-pix_fmt','yuv420p',...colorArgs,'-c:a',audio?.codec_name==='aac'?'copy':'aac',...(audio?.codec_name==='aac'?[]:['-b:a','256k']),'-metadata:s:v:0','rotate=0','-movflags','+faststart',out],{stdio:['ignore','ignore','pipe'],progressId:id,progressDuration:duration,progressBase:duration*5.5,progressTotal:duration*6.5});
+    await runCommand('ffmpeg',['-hide_banner','-loglevel','error','-nostdin','-y','-i',source,'-i',enh,'-filter_complex_script',script,'-map','[out]','-map','0:a:0?','-sn','-dn',...jfVideoExportH264Args(),'-bf','0','-enc_time_base','1:1000000','-bsf:v','setts=duration='+clock.lastDuration,'-pix_fmt','yuv420p',...colorArgs,'-c:a',audio?.codec_name==='aac'?'copy':'aac',...(audio?.codec_name==='aac'?[]:['-b:a','256k']),'-metadata:s:v:0','rotate=0','-movflags','+faststart',out],{stdio:['ignore','ignore','pipe'],progressId:id,progressDuration:duration,progressBase:duration*5.5,progressTotal:duration*6.5});
     assertMediaNotCancelled(id);
     const check=await jfEnhanceProbe(out,id,true),resultClock=jfEnhanceClock(check),resultMeta=await jfEnhanceProbe(out,id);
     jfEnhanceCheckFrames(clock.pts,resultClock.pts);
+    if(Math.abs(clock.lastDuration-resultClock.lastDuration)>2000)throw Error('增强结果末帧时长异常，未保存');
     const resultV=resultMeta.streams.find(x=>x.codec_type==='video'),resultA=resultMeta.streams.find(x=>x.codec_type==='audio');
     if(resultV.width!==plan.w||resultV.height!==plan.h||!!audio!==!!resultA)throw Error('增强结果流信息不匹配');
     const beforeDuration=Number(sourceMeta.format.duration),afterDuration=Number(resultMeta.format.duration);
