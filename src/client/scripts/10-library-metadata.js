@@ -10,7 +10,7 @@ function videoTextCard(item,stars){
   return '<article class="card mediaTile videoTextTile'+(mediaSelectedKeys.has(item.key)?' unifiedSelected':'')+'" data-key="'+key+'" data-media-key="'+key+'" data-favorite="'+(item.favorite?'true':'false')+'" tabindex="0" title="双击卡片播放">'+
     '<button type="button" class="mediaTileCheck" data-media-select="'+key+'" aria-label="选择视频">✓</button>'+
     '<div class="videoTextContent">'+
-      '<div class="videoTextHeading"><span class="titleText" data-key="'+key+'" title="'+title+'">'+title+'</span><button type="button" class="unifiedMore" data-media-more="'+key+'" aria-label="更多文件操作">⋯</button></div>'+
+      '<div class="videoTextHeading"><span class="titleText" data-key="'+key+'" title="'+title+'">'+title+'</span>'+jfPrefTopMarkup('video',item.key)+'<button type="button" class="unifiedMore" data-media-more="'+key+'" aria-label="更多文件操作">⋯</button></div>'+
       (author?'<div class="videoTextAuthor"><span class="creatorText" data-key="'+key+'" title="双击编辑作者：'+esc(author)+'">'+esc(author)+'</span>'+(item.creatorLink?'<a class="creatorLinkBtn" target="_blank" rel="noopener noreferrer" href="'+esc(item.creatorLink)+'" aria-label="作者链接">↗</a>':'')+'</div>':'')+
       '<div class="videoTextMeta">'+meta+'</div>'+
       '<div class="videoTextFoot"><div class="stars" data-key="'+key+'" data-rating="'+Number(item.rating||0)+'">'+stars+'<span class="ratingValue">'+Number(item.rating||0).toFixed(1)+'</span></div>'+
@@ -52,6 +52,7 @@ function card(item) {
   return `
   <article class="card mediaTile jfCoverTile${mediaSelectedKeys.has(item.key) ? ' unifiedSelected' : ''}" data-key="${esc(item.key)}" tabindex="0" data-media-key="${esc(item.key)}" data-orientation="${orientation}" style="--jf-video-ratio:${ratio}" data-favorite="${item.favorite ? 'true' : 'false'}">
     <button type="button" class="mediaTileCheck" data-media-select="${esc(item.key)}" aria-label="选择媒体">✓</button>
+    ${jfPrefTopMarkup('video',item.key)}
     <div class="coverWrap" data-feed-key="${esc(item.key)}">
       ${item.cover ? '<img class="cover" loading="lazy" decoding="async" src="' + esc(item.cover) + '">' : '<div class="empty">暂无封面</div>'}
       <div class="badges">

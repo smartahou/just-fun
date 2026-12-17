@@ -29,3 +29,10 @@ assert.equal(vm.runInContext("jfPreferenceEdgeSpeed(50,800)",c),-240);
 assert.equal(vm.runInContext("jfPreferenceEdgeSpeed(750,800)",c),240);
 assert.equal(vm.runInContext("jfPreferenceEdgeSpeed(-1,800)",c),0);
 console.log('PASS 6 drag edge speed cases');
+
+assert.equal(vm.runInContext("(()=>{const xs=['a','b','c'].map(key=>({key}));const old={};const e=jfPreferenceTop(xs,old,'c',100);return e.c.count===0&&e.c.score===24&&Object.keys(e).length===1&&xs.map(x=>({...x,preference:e[x.key]})).sort((a,b)=>jfPreferenceOrder(a,b,100)).map(x=>x.key).join('')==='cab'})()",c),true,'top 1');
+assert.equal(vm.runInContext("(()=>{const xs=['a','b','c'].map(key=>({key}));const old={a:{score:80,at:0,count:4},b:{score:5,at:100,count:3},c:{score:-5,at:100,count:2}};const e=jfPreferenceTop(xs,old,'c',100);return e.a===old.a&&e.b===old.b&&e.c.count===2&&e.c.manualAt===100&&jfPreferenceOrder({...xs[2],preference:e.c},{...xs[0],preference:e.a},100)<0})()",c),true,'top 2');
+assert.equal(vm.runInContext("(()=>{const xs=['a','b'].map(id=>({id}));const old={a:{score:3,at:100,count:1}};return jfPreferenceTop(xs,old,'a',100)===old&&jfPreferenceTop([{id:'a'}],old,'a',100)===old})()",c),true,'top 3');
+assert.equal(vm.runInContext("(()=>{const xs=['a','b','c'].map(key=>({key}));const old={a:{score:-80,at:100,count:1},b:{score:-90,at:100,count:1}};const e=jfPreferenceTop(xs,old,'c',100);return e.c.score===-56&&e.a===old.a&&jfPreferenceOrder({...xs[2],preference:e.c},{...xs[0],preference:e.a},100+90*86400000)<0})()",c),true,'top 4');
+assert.equal(vm.runInContext("(()=>{try{jfPreferenceTop([{key:'a'}],{},'z',100);return false}catch{return true}})()",c),true,'top 5');
+console.log('PASS 5 one-click top cases');

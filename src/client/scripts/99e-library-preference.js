@@ -5,6 +5,11 @@ const jfPrefAny={video:false,image:false,books:false};
 const jfPrefSort={video:false,image:false,books:false};
 const jfPrefRecent={video:[],image:[],books:[]};
 function jfPrefTagIcon(){return '<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 13.5 13.5 20a2 2 0 0 1-2.8 0L3 12.3V4h8.3L20 12a1 1 0 0 1 0 1.5Z"/><circle cx="7.5" cy="8" r="1"/></svg>';}
+function jfPrefTopMarkup(kind,key,span=false){
+  if(!jfPrefSort[kind])return '';
+  const tag=span?'span':'button',attrs=span?' role="button" tabindex="0"':' type="button"';
+  return '<'+tag+attrs+' class="jfPrefTop" draggable="false" data-jf-pref-top="'+esc(key)+'" title="移到该类型偏好排名第一" aria-label="置顶"><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 4h14M12 20V8m-5 5 5-5 5 5"/></svg></'+tag+'>';
+}
 function jfPrefId(item){return item.key||item.id;}
 function jfPrefItems(kind){return kind==='books'?jfBooks:allItems.filter(x=>x.kind===kind);}
 function jfPrefMatches(item,kind){return jfTagMatches(item.tags,jfPrefFilters[kind]||[],jfPrefAny[kind]);}
@@ -38,7 +43,7 @@ function jfPrefRenderBar(kind){
   controls.append(jfPrefButton('开始对决',()=>jfPrefDuel(kind)),sort,jfPrefButton('管理标签',()=>jfPrefManage(kind)));
   if(list.length)controls.append(jfPrefButton(jfPrefAny[kind]?'任意满足':'同时满足',()=>{jfPrefAny[kind]=!jfPrefAny[kind];jfPrefRefresh(kind);}),jfPrefButton('清除筛选',()=>{list.length=0;jfPrefRefresh(kind);}));
   if(jfPrefSort[kind]){
-    const hint=document.createElement('span');hint.className='jfPrefDragHint';hint.textContent='拖动卡片调整排名';controls.append(hint);
+    const hint=document.createElement('span');hint.className='jfPrefDragHint';hint.textContent='拖动调整排名 · ↑ 一键置顶';controls.append(hint);
   }
   bar.append(controls);
   const chips=document.createElement('div');chips.className='jfPrefChips';
@@ -183,6 +188,16 @@ function jfPrefDuel(kind){
 // Capture phase takes precedence over the existing folder-move drag only
 // while preference sorting is on. Other modes keep their existing behavior.
 let jfPrefDrag=null,jfPrefReordering=false;
+async function jfPrefCommitOrder(kind,moved,target=null,side=null){
+  if(jfPrefReordering||jfPrefDrag)return;
+  jfPrefReordering=true;
+  try{
+    const response=await jfPrefPost(target?{action:'reorder',kind,moved,target,side}:{action:'top',kind,moved});
+    for(const item of jfPrefItems(kind))item.preference=response.entries[jfPrefId(item)]||null;
+    jfPrefRefresh(kind);unifiedToast(target?'偏好排名已调整':'已移到偏好排名第一');
+  }catch(e){unifiedToast('排序失败：'+e.message);}
+  finally{jfPrefReordering=false;}
+}
 let jfPrefDragFrame=0,jfPrefDragPoint=null,jfPrefDragTime=0,jfPrefDragRemainder=0;
 let jfPrefDeferredRender=false;
 function jfPrefDeferWhileDragging(kind){
@@ -263,11 +278,21 @@ function jfPrefDragKind(root){return root.id==='jfBooksGrid'?'books':libraryMode
 function jfPrefDragTile(root,target){return target.closest(root.id==='jfBooksGrid'?'[data-jf-book-rank]':'[data-media-key]');}
 function jfPrefDragKey(tile){return tile.dataset.jfBookRank||tile.dataset.mediaKey;}
 for(const root of [document.getElementById('grid'),document.getElementById('jfBooksGrid')]){
+  const topAction=event=>{
+    const button=event.target.closest?.('[data-jf-pref-top]');if(!button||!root.contains(button))return;
+    if(event.type==='keydown'&&!['Enter',' '].includes(event.key))return;
+    event.preventDefault();event.stopImmediatePropagation();
+    if(event.type==='dblclick'||event.repeat)return;
+    const kind=jfPrefDragKind(root);
+    if(!jfPrefSort[kind]||mediaSelectMode&&kind!=='books')return;
+    void jfPrefCommitOrder(kind,button.dataset.jfPrefTop);
+  };
+  for(const name of ['click','dblclick','keydown'])root.addEventListener(name,topAction,true);
   root.addEventListener('dragstart',event=>{
     const kind=jfPrefDragKind(root),tile=jfPrefDragTile(root,event.target);
     if(!jfPrefSort[kind]||!tile||mediaSelectMode&&kind!=='books')return;
     if(jfPrefReordering){event.preventDefault();return;}
-    if(event.target.closest('input,textarea,select,[data-jf-edit-tags],[data-media-more],.jfBookTagButton,.jfBookTileRemove,.iconBtn,.ratingStar')){event.preventDefault();event.stopImmediatePropagation();return;}
+    if(event.target.closest('input,textarea,select,[data-jf-edit-tags],[data-jf-pref-top],[data-media-more],.jfBookTagButton,.jfBookTileRemove,.iconBtn,.ratingStar')){event.preventDefault();event.stopImmediatePropagation();return;}
     event.stopImmediatePropagation();
     jfPrefDrag={kind,key:jfPrefDragKey(tile),root};
     event.dataTransfer.effectAllowed='move';
@@ -297,13 +322,7 @@ for(const root of [document.getElementById('grid'),document.getElementById('jfBo
     event.preventDefault();event.stopImmediatePropagation();
     const drag=jfPrefDrag,dest=destination(event);jfPrefFinishDrag();
     if(!dest||jfPrefReordering)return;
-    jfPrefReordering=true;
-    try{
-      const response=await jfPrefPost({action:'reorder',kind:drag.kind,moved:drag.key,target:dest.target,side:dest.side});
-      for(const item of jfPrefItems(drag.kind))item.preference=response.entries[jfPrefId(item)]||null;
-      jfPrefRefresh(drag.kind);unifiedToast('偏好排名已调整');
-    }catch(e){unifiedToast('排序失败：'+e.message);}
-    finally{jfPrefReordering=false;}
+    await jfPrefCommitOrder(drag.kind,drag.key,dest.target,dest.side);
   },true);
 }
 document.addEventListener('dragend',()=>{if(jfPrefDrag)jfPrefFinishDrag();else jfPrefStopAutoScroll();},true);

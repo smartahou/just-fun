@@ -90,6 +90,8 @@ jobs:
         run: python tests/pip-immersion-v7175.py
       - name: Real Chromium - library scroll preservation
         run: python tests/library-scroll-v7172.py
+      - name: Real Chromium - one-click preference top
+        run: python tests/library-preference-top-v7186.py
       - name: Real Chromium - library preference entry, tags and duel
         run: python tests/library-preference-v7168.py
       - name: LAN iPad mini - real HTTP access on private IPv4

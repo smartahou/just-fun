@@ -24,3 +24,6 @@
 #grid,#jfBooksGrid,#folderTiles,#assetFolders,#jfBooksFolders,#jfMediaPreference,#jfBooksPreference{overflow-anchor:none}
 
 .jfPrefDragHint{user-select:none}
+
+/* One-click rank promotion. Independent of file actions and visible only in preference mode. */
+.jfPrefTop{display:inline-flex;align-items:center;justify-content:center;flex:none;width:30px;height:30px;box-sizing:border-box;padding:0;border:1px solid #a9c4e166;border-radius:8px;color:#eef6ff;background:#162536d9;cursor:pointer;touch-action:manipulation;z-index:12;vertical-align:middle}.jfPrefTop:hover,.jfPrefTop:focus-visible{background:#547ba7;border-color:#a7ccfa;outline-offset:2px}.jfCoverTile,.pictureTile,.jfBookTileWrap{position:relative}.jfCoverTile>.jfPrefTop,.pictureTile>.jfPrefTop{position:absolute;top:7px;right:7px}.jfBookTileWrap>.jfPrefTop{margin:4px 0 0 5px;width:27px;height:27px}.videoTextHeading>.jfPrefTop{width:27px;height:27px}.photoSelecting .jfPrefTop,.unifiedSelected .jfPrefTop{visibility:hidden}

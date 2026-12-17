@@ -4,7 +4,9 @@
 >
 > Immersion first, tools second. A local-first media, reading and note-taking workspace.
 
-**当前版本：v7.185 / Current version: v7.185** · 持续迭代 / Actively evolving
+**当前版本：v7.186 / Current version: v7.186** · 持续迭代 / Actively evolving
+
+**v7.186 · 偏好排序一键置顶**：视频、图片和书籍卡片在偏好排序模式显示置顶按钮，移到该类型全局第一，保留其他资源顺序、星级及收藏，复用原有滚动位置保护。
 
 **v7.185 · 音频增强收尾**：增强面板同时提供播放音量和放大倍率，预设状态清晰；RNNoise 输入电平独立于播放音量，恢复监听电平后再进入共享DSP，噪声门尊重播放音量，补充低音量、seek及持久化回归。
 

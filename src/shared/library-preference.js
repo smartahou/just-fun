@@ -87,3 +87,11 @@ function jfPreferenceEdgeSpeed(y,height,edge=100,maxSpeed=960){
   const factor=y<edge?-(1-y/edge):y>height-edge?(1-(height-y)/edge):0;
   return Math.sign(factor)*factor*factor*maxSpeed;
 }
+
+function jfPreferenceTop(items,entries,moved,now=Date.now()){
+ const id=x=>x.key||x.id;let first=null,found=false;
+ for(const item of items){const key=id(item);if(key===moved)found=true;const ranked={...item,preference:entries[key]||null};if(!first||jfPreferenceOrder(ranked,first,now)<0)first=ranked;}
+ if(!found)throw Error('资源已不存在');
+ if(id(first)===moved)return entries;
+ const old=entries[moved];return {...entries,[moved]:{...old,score:jfPreferenceScore(first.preference,now)+24,at:now,count:old?.count||0,manualAt:now}};
+}
