@@ -26,6 +26,7 @@ async function jfOpenVideoEnhancement(item,button){
     '<label class="jfEnhanceField"><span>推理档位</span><select data-profile><option value="fast">快速 · 内部长边 ≤720</option><option value="balanced">均衡 · 内部长边 ≤960</option><option value="quality" selected>高画质 · 内部长边 ≤1440（原方案）</option><option value="extreme">极致画质 · 原始尺寸推理 / CRF 10</option></select></label>'+
     '<p class="jfEnhanceNote" data-profile-note>极致档不缩小 AI 输入，原片长边须≤2048，最终输出仍受4096限制；编码 CRF 10 / slow，可能非常慢且占用大量临时空间。快速档可能损失细节。</p>'+
     '<label class="jfEnhanceField"><span>复原强度</span><select data-strength><option value="natural">自然 · 保留原片纹理</option><option value="strong">强力 · 更多 AI 细节</option></select></label>'+
+    '<label class="jfEnhanceField"><span>长任务保护</span><select data-resume><option value="yes" selected>断点续作 · 每16帧保存</option><option value="no">连续推理 · 不保存断点</option></select></label><p class="jfEnhanceNote">续作保留已完整验证的无损片段；重启后对同一视频使用相同设置即可继续。片段初始化会增加开销；更多临时磁盘空间。</p><div class="jfEnhanceButtons"><button type="button" data-clear-checkpoint>清理此视频的断点</button></div>'+
     '<p class="jfEnhanceNote">使用真实 AI 模型增强低清、压缩损伤与轻微模糊。模型可能重建并非真实的细节；不插帧，不改变播放速度，不等于专用多帧去模糊。默认高画质保留原有复原方案，极致档保留原始输入像素并降低有损编码损失。适合最长 3 分钟的 SDR 视频。</p>'+
     '<div class="jfEnhanceButtons"><button type="button" data-start disabled>开始增强</button></div>';
   const status=body.querySelector('.jfEnhanceStatus'),setup=body.querySelector('.jfEnhanceSetup'),start=body.querySelector('[data-start]'),install=body.querySelector('[data-install]');
@@ -40,14 +41,19 @@ async function jfOpenVideoEnhancement(item,button){
     catch(e){alert('AI 引擎安装未完成：'+e.message+'\n请重新打开增强面板查看具体诊断；如有运行库问题，先安装或修复 VC++ x64。');}
     finally{task.done(ok);jfEnhancePending=false;}
   };
+  body.querySelector('[data-clear-checkpoint]').onclick=async()=>{
+    if(jfEnhancePending||!confirm('删除这个视频已完成的 AI 推理断点？不会删除原片或已导出的增强视频。'))return;
+    try{await mediaPost('/api/video-enhance/checkpoint/clear',{key:item.key});alert('已清理该视频的断点。');}
+    catch(e){alert('清理失败：'+e.message);}
+  };
   start.onclick=async()=>{
     if(start.disabled||jfEnhancePending)return;
-    const mode=body.querySelector('[data-mode]').value,strength=body.querySelector('[data-strength]').value,profile=body.querySelector('[data-profile]').value;
+    const mode=body.querySelector('[data-mode]').value,strength=body.querySelector('[data-strength]').value,profile=body.querySelector('[data-profile]').value,resume=body.querySelector('[data-resume]').value==='yes';
     if(profile==='extreme'&&!confirm('极致画质将使用原尺寸逐帧推理及 CRF 10 编码，可能占用大量磁盘和时间；不会自动降低画质。继续？'))return;
     jfEnhancePending=true;if(button)button.disabled=true;d.close();
     const task=jfStartMediaProgress('AI 视频增强');let ok=false;
-    try{const data=await mediaPost('/api/video-enhance',{key:item.key,mode,strength,profile,jobId:task.id});ok=true;await load();jfEnhanceCompare(item,data.item);}
-    catch(e){alert('AI 增强未完成：'+e.message);}
+    try{const data=await mediaPost('/api/video-enhance',{key:item.key,mode,strength,profile,resume,jobId:task.id});ok=true;await load();jfEnhanceCompare(item,data.item);}
+    catch(e){alert('AI 增强未完成：'+e.message+(resume?'\n完整验证的断点会保留；相同设置可继续。':''));}
     finally{task.done(ok);jfEnhancePending=false;if(button?.isConnected)button.disabled=false;}
   };
   refresh();

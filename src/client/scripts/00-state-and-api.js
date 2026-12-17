@@ -1063,7 +1063,7 @@ function jfEnhanceHUDBytes(n){
 }
 function jfRenderEnhanceHUD(el,i){
   if(!el.querySelector('[data-jf-stat]')){
-    el.innerHTML='<div class="jfInferenceMeta" data-jf-stat="meta"></div><div class="jfInferenceHero"><strong data-jf-stat="frames"></strong><span data-jf-stat="ratio"></span></div><div class="jfInferenceFilm" aria-hidden="true">'+Array.from({length:36},()=>'<i></i>').join('')+'</div><div class="jfInferenceGrid"><section><small>平均推理速度</small><b data-jf-stat="fps"></b></section><section><small>每帧耗时</small><b data-jf-stat="per"></b></section><section><small>推理已用</small><b data-jf-stat="elapsed"></b></section><section><small>预计推理剩余</small><b data-jf-stat="eta"></b></section></div><div class="jfInferenceChart"><small>最近 30 秒 · 实测 FPS</small><div data-jf-stat="spark" class="jfInferenceSpark" aria-hidden="true"></div></div><div class="jfInferenceFoot" data-jf-stat="position"></div><div class="jfInferenceFoot" data-jf-stat="pixels"></div><div class="jfInferenceFoot" data-jf-stat="disk"></div><div class="jfInferenceFoot" data-jf-stat="heartbeat"></div>';
+    el.innerHTML='<div class="jfInferenceMeta" data-jf-stat="meta"></div><div class="jfInferenceHero"><strong data-jf-stat="frames"></strong><span data-jf-stat="ratio"></span></div><div class="jfInferenceFilm" aria-hidden="true">'+Array.from({length:36},()=>'<i></i>').join('')+'</div><div class="jfInferenceGrid"><section><small>平均推理速度</small><b data-jf-stat="fps"></b></section><section><small>每帧耗时</small><b data-jf-stat="per"></b></section><section><small>推理已用</small><b data-jf-stat="elapsed"></b></section><section><small>预计推理剩余</small><b data-jf-stat="eta"></b></section></div><div class="jfInferenceChart"><small>最近 30 秒 · 实测 FPS</small><div data-jf-stat="spark" class="jfInferenceSpark" aria-hidden="true"></div></div><div class="jfInferenceFoot" data-jf-stat="position"></div><div class="jfInferenceFoot" data-jf-stat="pixels"></div><div class="jfInferenceFoot" data-jf-stat="disk"></div><div class="jfInferenceFoot" data-jf-stat="heartbeat"></div><div class="jfInferenceFoot" data-jf-stat="evidence"></div><div class="jfInferenceFoot" data-jf-stat="checkpoint"></div>';
   }
   const set=(k,v)=>{el.querySelector('[data-jf-stat="'+k+'"]').textContent=v;};
   const fraction=Math.max(0,Math.min(1,i.frames/Math.max(1,i.total)));
@@ -1077,6 +1077,8 @@ function jfRenderEnhanceHUD(el,i){
   set('position','原片进度 '+jfEnhanceHUDTime(i.sourceSeconds)+' / '+jfEnhanceHUDTime(i.sourceTotalSeconds));
   set('pixels','已处理模型输出像素 '+jfEnhanceHUDCount(i.processedPixels)+' / '+jfEnhanceHUDCount(i.totalPixels));
   set('disk','当前无损中间文件 '+jfEnhanceHUDBytes(i.intermediateBytes));
+  set('evidence','文件确认 '+(i.outputFrames??0)+' 帧 · 引擎报告 '+(i.cliFrames??0)+' 帧'+(i.counterSource==='output'?' · 使用文件计数兜底':''));
+  set('checkpoint',i.resumable?'已验证断点 '+i.savedFrames+' 帧 · 本次复用 '+i.reusedFrames+' 帧':'连续推理 · 未开启断点续作');
   set('heartbeat',i.frames===0?'等待首帧 · 已等待 '+jfEnhanceHUDTime(i.lastFrameSeconds):'距最近一次帧计数增长 '+i.lastFrameSeconds+' 秒（非故障判定）');
   const spark=el.querySelector('[data-jf-stat="spark"]'),samples=Array.isArray(i.samples)?i.samples.slice(-30):[];
   const max=Math.max(.01,...samples);
@@ -1101,7 +1103,7 @@ function jfStartMediaProgress(label){
 
   const cancel=panel.querySelector('.jfJobCancel');
   const cancellable=['优化视频兼容性','AI 视频增强','安装 AI 引擎'].includes(label);
-  const cancelLabel=label==='安装 AI 引擎'?'取消安装':label==='AI 视频增强'?'取消增强':'取消转码';
+  const cancelLabel=label==='安装 AI 引擎'?'取消安装':label==='AI 视频增强'?'取消 / 保留已完成断点':'取消转码';
   cancel.hidden=!cancellable;cancel.disabled=false;cancel.textContent=cancelLabel;
   cancel.onclick=cancellable?async()=>{
     if(closed||cancel.disabled)return;

@@ -1,6 +1,6 @@
 {
   "name": "just-fun",
-  "version": "7.199.0",
+  "version": "7.200.0",
   "private": true,
   "description": "Just Fun — local-first multimedia, reading, and notes workspace (human-led, AI-assisted)",
   "devDependencies": {
@@ -10,7 +10,7 @@
   "scripts": {
     "build": "node scripts/build.js",
     "test:audio-enhancement": "node tests/audio-enhancement-v7182.js",
-    "test:video-enhancement": "node tests/video-enhancement-v7188.js && node tests/video-enhancement-profiles-v7197.js && node tests/video-enhancement-extreme-v7198.js && node tests/video-enhancement-telemetry-v7199.js",
+    "test:video-enhancement": "node tests/video-enhancement-v7188.js && node tests/video-enhancement-profiles-v7197.js && node tests/video-enhancement-extreme-v7198.js && node tests/video-enhancement-telemetry-v7199.js && node tests/video-enhancement-resume-v7200.js",
     "test:portrait-motion": "node tests/portrait-motion-v7176.js && node tests/portrait-vision-v7178.js",
     "test:pip-queue": "node tests/pip-queue-v7174.js",
     "test:library-preference": "node tests/library-preference-v7166.js",

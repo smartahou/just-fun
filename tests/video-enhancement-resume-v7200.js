@@ -1,0 +1,18 @@
+'use strict';
+const assert=require('node:assert/strict'),fs=require('node:fs'),vm=require('node:vm'),path=require('node:path');
+const c=vm.createContext({path,CACHE_DIR:'/tmp/jf-cache'});vm.runInContext(fs.readFileSync('src/media/25-video-enhancement.js','utf8'),c);
+const run=s=>vm.runInContext(s,c);
+assert.equal(run("JSON.stringify(jfEnhanceChunkRanges(393).slice(-2))"),'[{"index":23,"start":368,"end":384},{"index":24,"start":384,"end":393}]');
+assert.equal(run("jfEnhanceChunkRanges(393).reduce((s,r)=>s+r.end-r.start,0)"),393);
+assert.throws(()=>run("jfEnhanceChunkRanges(393,0)"));
+assert.equal(run("jfEnhanceOutputCount({streams:[{codec_type:'video',codec_name:'ffv1',width:2304,height:4096,nb_read_packets:'32'}]},{aiW:576,aiH:1024},393)"),32);
+assert.equal(run("jfEnhanceOutputCount({streams:[{codec_type:'video',codec_name:'ffv1',width:2304,height:4096,nb_read_packets:'394'}]},{aiW:576,aiH:1024},393)"),null);
+assert.equal(run("jfEnhanceOutputCount({streams:[{codec_type:'video',codec_name:'h264',width:2304,height:4096,nb_read_packets:'32'}]},{aiW:576,aiH:1024},393)"),null);
+assert.equal(run("jfEnhanceOutputProbeDelay(120*1024**2)"),15000);
+assert.equal(run("jfEnhanceOutputProbeDelay(10*1024**3)"),120000);
+assert.throws(()=>run("jfEnhanceCheckpointRoot('../video')"));
+assert.equal(run("jfEnhanceCheckpointPaths('/tmp', {index:4}).video"),path.join('/tmp','chunk-0004.mkv'));
+const src=fs.readFileSync('src/media/25-video-enhancement.js','utf8'),ui=fs.readFileSync('src/client/scripts/60a-video-enhancement.js','utf8');
+assert(src.includes('captureStdout:true,timeoutMs:12000')&&src.includes('if(completed&&checkpointDir)')&&src.includes('jfEnhanceCheckFrames(clock.pts,resultClock.pts)'));
+assert(ui.includes('mode,strength,profile,resume,jobId')&&ui.includes('data-clear-checkpoint'));
+console.log('PASS output packet evidence, adaptive probe cadence, bounded chunk ranges, path and API guards');

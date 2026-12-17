@@ -4,7 +4,9 @@
 >
 > Immersion first, tools second. A local-first media, reading and note-taking workspace.
 
-**当前版本：v7.199 / Current version: v7.199** · 持续迭代 / Actively evolving
+**当前版本：v7.200 / Current version: v7.200** · 持续迭代 / Actively evolving
+
+**v7.200 · 真实输出进度与断点候选**：独立低频 FFprobe 包计数，已验证16帧无损片段续作、原文件与模型指纹、显式清理断点；保留原模型及画质参数。
 
 **v7.199 · AI 推理仪表盘候选**：真实帧计数、胶片式进度、30秒速度采样、每帧耗时、像素规模、实际临时文件大小；无损中间文件改为包数验证，避免重复解码，最终帧级验证与画质参数不变。
 

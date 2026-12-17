@@ -300,15 +300,19 @@ function startServer() {
             try{const result=await jfEnhanceInstall(body.jobId);finishMediaProgress(body.jobId);sendJson(res,{ok:true,...result,busy:false,installing:false});}
             catch(e){finishMediaProgress(body.jobId,e);sendJson(res,{ok:false,error:e.message},400);}return;
           }
+          if(url.pathname==='/api/video-enhance/checkpoint/clear'&&req.method==='POST'){
+            try{jfReadingCheckOrigin(req);const body=await parseBody(req);requiredVideo(body?.key);jfEnhanceCheckpointClear(body.key);sendJson(res,{ok:true});}
+            catch(e){sendJson(res,{ok:false,error:e.message},400);}return;
+          }
           if(url.pathname==='/api/video-enhance'&&req.method==='POST'){
             let body;
             try{jfReadingCheckOrigin(req);body=await parseBody(req);
               if(!/^[a-f0-9]{16}$/.test(String(body?.key||''))||!validProgressId(body.jobId)||!['auto','native','2x','4x'].includes(body.mode)||!['natural','strong'].includes(body.strength))throw Error('增强参数无效');
-              jfEnhanceProfile(body.profile);
+              jfEnhanceProfile(body.profile);if(body.resume!==undefined&&typeof body.resume!=='boolean')throw Error('断点参数无效');
               if(jfEnhanceJobs.size)throw Error('已有 AI 增强任务正在运行');
             }catch(e){sendJson(res,{ok:false,error:e.message},400);return;}
             beginMediaProgress(body.jobId,'AI 视频增强');
-            try{const item=await jfEnhanceVideo(body.key,{mode:body.mode,strength:body.strength,profile:jfEnhanceProfile(body.profile)},body.jobId);finishMediaProgress(body.jobId);sendJson(res,{ok:true,item:itemPublic(item)});}
+            try{const item=await jfEnhanceVideo(body.key,{mode:body.mode,strength:body.strength,profile:jfEnhanceProfile(body.profile),resume:body.resume===true},body.jobId);finishMediaProgress(body.jobId);sendJson(res,{ok:true,item:itemPublic(item)});}
             catch(e){finishMediaProgress(body.jobId,e);sendJson(res,{ok:false,error:e.message},400);}return;
           }
           if(url.pathname==='/api/video-transcode' && req.method==='POST'){

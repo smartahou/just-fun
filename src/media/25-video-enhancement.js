@@ -260,6 +260,119 @@ async function jfEnhanceProbeIntermediate(file,id){
   const result=await runCommand('ffprobe',['-v','error','-select_streams','v:0','-count_packets','-show_entries','stream=codec_type,codec_name,width,height,nb_read_packets','-of','json',file],{stdio:['ignore','pipe','pipe'],captureStdout:true,progressId:id});
   return JSON.parse(result.stdout);
 }
+// v7.200: packet evidence is independent of CLI progress. Never assign
+// the probe to the job's child slot (cancel must still target Video2X).
+function jfEnhanceOutputCount(meta,plan,total){
+  const v=meta?.streams?.find(x=>x.codec_type==='video'),n=Number(v?.nb_read_packets);
+  return v&&v.codec_name==='ffv1'&&v.width===plan.aiW*4&&v.height===plan.aiH*4&&Number.isSafeInteger(n)&&n>=0&&n<=total?n:null;
+}
+function jfEnhanceOutputProbeDelay(bytes){
+  return Math.max(15000,Math.min(120000,Math.ceil(bytes/(128*1024**2))*15000));
+}
+function jfEnhanceMonitorOutput(file,plan,total,accept){
+  let stopped=false,pending=null,lastSize=-1,lastProbe=0;
+  const poll=()=>{
+    if(stopped||pending)return;
+    let size;try{size=fs.statSync(file).size;}catch{return;}
+    if(!size||size===lastSize||Date.now()-lastProbe<jfEnhanceOutputProbeDelay(size))return;
+    lastSize=size;lastProbe=Date.now();
+    pending=runCommand('ffprobe',['-v','error','-select_streams','v:0','-count_packets','-show_entries','stream=codec_type,codec_name,width,height,nb_read_packets','-of','json',file],{stdio:['ignore','pipe','pipe'],captureStdout:true,timeoutMs:12000})
+      .then(r=>{if(stopped)return;const n=jfEnhanceOutputCount(JSON.parse(r.stdout),plan,total);if(n!==null)accept(n);else lastSize=-1;})
+      .catch(()=>{lastSize=-1;})
+      .finally(()=>{pending=null;});
+  };
+  const timer=setInterval(poll,3000);timer.unref?.();poll();
+  return async()=>{stopped=true;clearInterval(timer);if(pending)await pending;};
+}
+function jfEnhanceChunkRanges(total,size=16){
+  if(!Number.isSafeInteger(total)||total<1||total>14400||!Number.isSafeInteger(size)||size<1||size>64)throw Error('分段帧数无效');
+  return Array.from({length:Math.ceil(total/size)},(_,i)=>({index:i,start:i*size,end:Math.min(total,(i+1)*size)}));
+}
+async function jfEnhanceHashFile(file,id){
+  const hash=crypto.createHash('sha256');
+  for await(const bytes of fs.createReadStream(file)){assertMediaNotCancelled(id);hash.update(bytes);}
+  return hash.digest('hex');
+}
+function jfEnhanceCheckpointRoot(key){
+  if(!/^[a-f0-9]{16}$/.test(String(key)))throw Error('视频编号无效');
+  return path.join(CACHE_DIR,'.jf-ai-checkpoints',key);
+}
+function jfEnhanceCheckpointClear(key){
+  if(jfEnhanceJobs.size||jfEnhanceInstalling)throw Error('请先结束增强任务');
+  const root=jfEnhanceCheckpointRoot(key);
+  // Only our own deterministic cache path, never a media path from the client.
+  if(fs.existsSync(root))fs.rmSync(root,{recursive:true,force:true});
+}
+async function jfEnhanceCheckpointIdentity(source,engine,plan,clock,rotate,id){
+  const modelDir=path.join(path.dirname(engine.file),'models','realesrgan');
+  const modelFiles=['realesrgan-plus-x4.param','realesrgan-plus-x4.bin'].map(x=>path.join(modelDir,x));
+  // The resumable implementation is limited to an identifiable on-disk
+  // official engine/model layout; do not reuse unverifiable AppImage contents.
+  if(!modelFiles.every(x=>fs.existsSync(x)))throw Error('断点续作需可读取的 Video2X 模型目录；可关闭断点续作使用普通模式。');
+  const hashes=[];
+  for(const f of [source,engine.file,...modelFiles])hashes.push(await jfEnhanceHashFile(f,id));
+  const ff=await runCommand('ffmpeg',['-version'],{stdio:['ignore','pipe','pipe'],captureStdout:true,progressId:id});
+  const payload={revision:1,hashes,ffmpeg:ff.stdout.split(/\r?\n/)[0],plan,clock,rotate,engine:engine.version,chunkSize:16};
+  return crypto.createHash('sha256').update(JSON.stringify(payload)).digest('hex');
+}
+function jfEnhanceCheckpointPaths(root,range){
+  const stem='chunk-'+String(range.index).padStart(4,'0');
+  return {input:path.join(root,stem+'.input.mkv'),partial:path.join(root,stem+'.part.mkv'),video:path.join(root,stem+'.mkv'),meta:path.join(root,stem+'.json'),tempMeta:path.join(root,stem+'.json.tmp')};
+}
+async function jfEnhanceVerifyChunk(files,range,plan,id){
+  try{
+    const record=JSON.parse(fs.readFileSync(files.meta,'utf8'));
+    if(record.start!==range.start||record.end!==range.end||record.sha256!==await jfEnhanceHashFile(files.video,id))return false;
+    jfEnhanceAssertIntermediate(await jfEnhanceProbeIntermediate(files.video,id),plan.aiW*4,plan.aiH*4,range.end-range.start);
+    return true;
+  }catch(error){assertMediaNotCancelled(id);return false;}
+}
+function jfEnhanceCheckpointBytes(root){
+  let sum=0;
+  try{for(const e of fs.readdirSync(root,{withFileTypes:true}))if(e.isFile()&&e.name.endsWith('.mkv'))sum+=fs.statSync(path.join(root,e.name)).size;}catch{return null;}
+  return sum;
+}
+async function jfEnhanceProcessCheckpointed({source,pre,enh,engine,plan,clock,rotate,key,id,runInference,onResume,onCheckpoint,assertDisk}){
+  const root=jfEnhanceCheckpointRoot(key),identity=await jfEnhanceCheckpointIdentity(source,engine,plan,clock,rotate,id);
+  fs.mkdirSync(root,{recursive:true});
+  const dir=path.join(root,identity);
+  const other=fs.readdirSync(root).filter(x=>/^[a-f0-9]{64}$/.test(x)&&x!==identity);
+  if(other.length)throw Error('已有不同参数或模型的断点。请使用原参数继续，或在增强面板清理该视频断点后重试。');
+  fs.mkdirSync(dir,{recursive:true});
+  const ranges=jfEnhanceChunkRanges(clock.pts.length),ready=new Set(),{num,den}=clock.rate;
+  for(const range of ranges){
+    assertMediaNotCancelled(id);assertDisk();
+    const f=jfEnhanceCheckpointPaths(dir,range);
+    if(await jfEnhanceVerifyChunk(f,range,plan,id))ready.add(range.index);
+    else for(const x of Object.values(f))fs.rmSync(x,{force:true});
+  }
+  const reused=ranges.filter(r=>ready.has(r.index)).reduce((n,r)=>n+r.end-r.start,0);
+  onResume(reused,dir);
+  let done=reused;
+  for(const range of ranges){
+    if(ready.has(range.index))continue;
+    assertMediaNotCancelled(id);assertDisk();
+    const f=jfEnhanceCheckpointPaths(dir,range),count=range.end-range.start;
+    try{
+      await runCommand('ffmpeg',['-hide_banner','-loglevel','error','-nostdin','-y','-xerror','-i',pre,'-map','0:v:0','-an','-vf','trim=start_frame='+range.start+':end_frame='+range.end+',settb=1/'+num+',setpts=N*'+den,'-r',num+'/'+den,'-fps_mode','cfr','-c:v','ffv1','-pix_fmt','yuv444p',f.input],{stdio:['ignore','ignore','pipe'],progressId:id});
+      jfEnhanceAssertIntermediate(await jfEnhanceProbeIntermediate(f.input,id),plan.aiW,plan.aiH,count);
+      await runInference(f.input,f.partial,count,done);
+      assertMediaNotCancelled(id);assertDisk();
+      jfEnhanceAssertIntermediate(await jfEnhanceProbeIntermediate(f.partial,id),plan.aiW*4,plan.aiH*4,count);
+      const sha256=await jfEnhanceHashFile(f.partial,id);
+      fs.renameSync(f.partial,f.video);
+      fs.writeFileSync(f.tempMeta,JSON.stringify({start:range.start,end:range.end,sha256}),{flag:'wx'});
+      fs.renameSync(f.tempMeta,f.meta);
+      done+=count;onCheckpoint(done);
+    }finally{for(const x of [f.input,f.partial,f.tempMeta])try{fs.rmSync(x,{force:true});}catch{}}
+  }
+  // Fixed internally generated basenames; no user-controlled concat syntax.
+  const list=path.join(dir,'concat.ffconcat');
+  fs.writeFileSync(list,'ffconcat version 1.0\n'+ranges.map(r=>"file 'chunk-"+String(r.index).padStart(4,'0')+".mkv'").join('\n')+'\n','utf8');
+  await runCommand('ffmpeg',['-hide_banner','-loglevel','error','-nostdin','-y','-xerror','-f','concat','-safe','1','-i',list,'-map','0:v:0','-an','-c:v','copy',enh],{stdio:['ignore','ignore','pipe'],progressId:id});
+  jfEnhanceAssertIntermediate(await jfEnhanceProbeIntermediate(enh,id),plan.aiW*4,plan.aiH*4,clock.pts.length);
+  return dir;
+}
 async function jfEnhanceProbe(file,id=null,withFrames=false){
   const args=['-v','error'];
   if(withFrames)args.push('-select_streams','v:0','-show_frames','-show_entries','frame=best_effort_timestamp_time,duration_time,pkt_duration_time:stream=index,codec_type,codec_name,width,height,pix_fmt,sample_aspect_ratio,avg_frame_rate,r_frame_rate,start_time,duration,color_transfer,color_primaries,color_space:stream_side_data=rotation:format=start_time,duration');
@@ -294,7 +407,7 @@ async function jfEnhanceVideo(key,settings,id){
   if(jfEnhanceJobs.size||jfEnhanceInstalling)throw Error('已有 AI 增强或安装任务正在运行');
   if(Number(item.duration)>180.5)throw Error('当前版本支持最长 3 分钟视频');
   jfEnhanceJobs.add(key);
-  let dir=null,diskTimer=null,diskError=null;
+  let dir=null,diskTimer=null,diskError=null,checkpointDir=null,completed=false;
   try{
     assertMediaNotCancelled(id);
     const source=managedPath(item),sourceStat=fs.statSync(source);
@@ -314,14 +427,14 @@ async function jfEnhanceVideo(key,settings,id){
     // fail early rather than exhausting the media drive.
     dir=fs.mkdtempSync(path.join(CACHE_DIR,'.jf-enhance-'));
     const pre=path.join(dir,'input.mkv'),enh=path.join(dir,'enhanced.mkv'),out=path.join(dir,'result.mp4'),script=path.join(dir,'blend.ffscript');
-    const free=jfEnhanceFreeBytes(dir),need=jfEnhanceDiskEstimate(plan,clock.pts.length);
+    const free=jfEnhanceFreeBytes(dir),need=jfEnhanceDiskEstimate(plan,clock.pts.length)*(settings.resume?2:1);
     if(free!==null&&free<need)throw Error('临时磁盘可用空间不足：预计需要 '+Math.ceil(need/1073741824)+' GB（非精确上限），不会降低画质。');
-    if(plan.profile==='extreme'&&free!==null){
+    if((plan.profile==='extreme'||settings.resume)&&free!==null){
       const checkDisk=()=>{
         if(diskError)return;
         try{
           if(jfEnhanceFreeBytes(dir)>=2*1024**3)return;
-          diskError=Error('极致画质临时磁盘剩余不足 2 GiB，已停止处理并清理临时文件；原片保留。');
+          diskError=Error('AI 增强临时磁盘剩余不足 2 GiB，已停止处理；原片及已验证断点保留。');
         }catch(error){diskError=Error('无法继续核实临时磁盘空间：'+error.message);}
         const child=mediaProgressJobs.get(id)?.child;
         if(child)try{child.kill('SIGKILL');}catch{}
@@ -339,7 +452,7 @@ async function jfEnhanceVideo(key,settings,id){
     jfEnhanceAssertIntermediate(prepared,plan.aiW,plan.aiH,clock.pts.length);
     assertMediaNotCancelled(id);jfEnhanceProgress(id,16,'AI 视频增强 · 神经网络推理');
     const started=Date.now(),total=clock.pts.length,job=mediaProgressJobs.get(id);
-    let frames=0,lastFrameMs=0;
+    let frames=0,lastFrameMs=0,outputFrames=0,cliFrames=0,reusedFrames=0,savedFrames=0,checkpointRoot=null,rateStart=started;
     const history=[{ms:0,frames:0}];
     const publishStats=()=>{
       if(!job||job.status!=='running')return;
@@ -348,17 +461,37 @@ async function jfEnhanceVideo(key,settings,id){
         history.push({ms:elapsed,frames});
         if(history.length>31)history.shift();
       }
-      job.inference=jfEnhanceWorkStats(plan,clock,frames,elapsed,lastFrameMs,history,jfEnhanceWorkBytes([pre,enh]));
+      let bytes=jfEnhanceWorkBytes([pre,enh]);
+      if(checkpointRoot){const extra=jfEnhanceCheckpointBytes(checkpointRoot);bytes=bytes===null||extra===null?null:bytes+extra;}
+      const stats=jfEnhanceWorkStats(plan,clock,frames,elapsed,lastFrameMs,history,bytes);
+      const work=jfEnhanceInferenceStats(Math.max(0,frames-reusedFrames),total-reusedFrames,Date.now()-rateStart);
+      if(reusedFrames){stats.fps=work.fps;stats.etaSeconds=work.etaSeconds;stats.secondsPerFrame=frames>reusedFrames?(Date.now()-rateStart)/1000/(frames-reusedFrames):null;}
+      job.inference={...stats,outputFrames,cliFrames,reusedFrames,savedFrames,resumable:!!settings.resume,counterSource:outputFrames>cliFrames?'output':'cli'};
       jfEnhanceProgress(id,16+68*frames/total);
     };
-    const accept=n=>{if(n>frames){frames=n;lastFrameMs=Date.now()-started;}};
+    const accept=(n,kind)=>{
+      if(kind==='output')outputFrames=Math.max(outputFrames,n);
+      else cliFrames=Math.max(cliFrames,n);
+      if(n>frames){frames=n;lastFrameMs=Date.now()-started;}
+    };
+    const runInference=async(input,output,count,offset)=>{
+      const cli=n=>accept(offset+n,'cli'),disk=n=>accept(offset+n,'output');
+      const stop=jfEnhanceMonitorOutput(output,plan,count,disk);
+      try{
+        await runCommand(engine.file,['-i',input,'-o',output,'-p','realesrgan','--realesrgan-model',plan.model,'-s','4','-c','ffv1','--pix-fmt','yuv444p','--no-copy-streams'],{
+          cwd:path.dirname(engine.file),stdio:['ignore','pipe','pipe'],progressId:id,
+          onStdout:jfEnhanceFrameParser(count,cli),onStderr:jfEnhanceFrameParser(count,cli)
+        });
+      }finally{await stop();}
+    };
     publishStats();
     const tick=setInterval(publishStats,1000);tick.unref?.();
     try{
-      await runCommand(engine.file,['-i',pre,'-o',enh,'-p','realesrgan','--realesrgan-model',plan.model,'-s','4','-c','ffv1','--pix-fmt','yuv444p','--no-copy-streams'],{
-        cwd:path.dirname(engine.file),stdio:['ignore','pipe','pipe'],progressId:id,
-        onStdout:jfEnhanceFrameParser(total,accept),onStderr:jfEnhanceFrameParser(total,accept)
-      });
+      if(settings.resume){
+        checkpointDir=await jfEnhanceProcessCheckpointed({source,pre,enh,engine,plan,clock,rotate,key,id,runInference,assertDisk,
+          onResume:(n,root)=>{checkpointRoot=root;reusedFrames=savedFrames=frames=outputFrames=cliFrames=n;rateStart=Date.now();lastFrameMs=rateStart-started;history.splice(0,history.length,{ms:lastFrameMs,frames:n});},
+          onCheckpoint:n=>{savedFrames=n;accept(n,'output');}});
+      }else await runInference(pre,enh,total,0);
     }finally{clearInterval(tick);if(job)delete job.inference;}
     assertMediaNotCancelled(id);
     assertDisk();
@@ -386,6 +519,6 @@ async function jfEnhanceVideo(key,settings,id){
     assertDisk();
     if(diskTimer){clearInterval(diskTimer);diskTimer=null;}
     assertMediaNotCancelled(id);jfEnhanceProgress(id,98,'AI 视频增强 · 保存结果');
-    return await jfEnhancePublish(out,item,plan,settings,engine.version);
-  }catch(error){throw diskError||error;}finally{if(diskTimer)clearInterval(diskTimer);jfEnhanceJobs.delete(key);if(dir)try{fs.rmSync(dir,{recursive:true,force:true});}catch{}}
+    const result=await jfEnhancePublish(out,item,plan,settings,engine.version);completed=true;return result;
+  }catch(error){throw diskError||error;}finally{if(diskTimer)clearInterval(diskTimer);jfEnhanceJobs.delete(key);if(dir)try{fs.rmSync(dir,{recursive:true,force:true});}catch{}if(completed&&checkpointDir)try{fs.rmSync(checkpointDir,{recursive:true,force:true});}catch{}}
 }
