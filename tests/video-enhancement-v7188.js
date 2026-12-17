@@ -15,3 +15,10 @@ assert.equal(vm.runInContext("jfEnhanceClock({streams:[{codec_type:'video',avg_f
 console.log('PASS rational rate and final-frame duration');
 
 assert.equal(vm.runInContext("jfEnhancePtsExpression([0,20000,40000])",c),'0+N*20000');
+
+assert.equal(vm.runInContext("jfEnhancePackageValid(196989277,'0337b6dcae2bad2fd13e43fbdb73ef728d2f6289f37cc3617e87ac3a1a5cf793')",c),true);
+assert.equal(vm.runInContext("jfEnhancePackageValid(196989276,'0337b6dcae2bad2fd13e43fbdb73ef728d2f6289f37cc3617e87ac3a1a5cf793')",c),false);
+assert.equal(vm.runInContext("jfEnhancePackageValid(196989277,'invalid')",c),false);
+assert.equal(vm.runInContext("jfEnhanceLocalRequest({socket:{remoteAddress:'192.168.1.1'}})",c),false);
+assert.equal(vm.runInContext("jfEnhanceLocalRequest({socket:{remoteAddress:'::ffff:127.0.0.1'}})",c),true);
+console.log('PASS package hash and local installation guards');

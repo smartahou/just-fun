@@ -55,12 +55,92 @@ function jfEnhanceBlendFilter(plan,clock,rotate=''){
  * downloading/executing arbitrary URLs, no silent fake AI fallback. */
 const JF_ENHANCE_DOWNLOAD='https://github.com/k4yt3x/video2x/releases/download/6.4.0/video2x-windows-amd64.zip';
 const JF_ENHANCE_DOCS='https://docs.video2x.org/installing/windows.html';
+const JF_ENHANCE_PACKAGE_BYTES=196989277;
+const JF_ENHANCE_PACKAGE_SHA256='0337b6dcae2bad2fd13e43fbdb73ef728d2f6289f37cc3617e87ac3a1a5cf793';
+let jfEnhanceInstalling=false;
+function jfEnhanceInstallRoot(){
+  return process.platform==='win32'&&process.env.LOCALAPPDATA?path.join(process.env.LOCALAPPDATA,'JustFun','ai-engines','video2x'):null;
+}
+function jfEnhanceLocalRequest(req){
+  return ['127.0.0.1','::1','::ffff:127.0.0.1'].includes(String(req?.socket?.remoteAddress||''));
+}
+function jfEnhancePackageValid(size,sha){
+  return size===JF_ENHANCE_PACKAGE_BYTES&&sha===JF_ENHANCE_PACKAGE_SHA256;
+}
+async function jfEnhanceInstall(id){
+  const root=jfEnhanceInstallRoot();
+  if(!root)throw Error('自动安装暂支持 Windows，请参照官方安装说明');
+  if(jfEnhanceInstalling||jfEnhanceJobs.size)throw Error('已有安装或增强任务正在运行');
+  if(jfEnhanceFindEngine())return jfEnhanceStatus();
+  const target=path.join(root,'6.4.0');
+  if(fs.existsSync(target))throw Error('本地 AI 引擎目录已存在但检测失败，请检查或手动移除：'+target);
+  jfEnhanceInstalling=true;
+  let staging=null,handle=null,timer=null,committed=false;
+  const controller=new AbortController();
+  try{
+    assertMediaNotCancelled(id);
+    fs.mkdirSync(root,{recursive:true});
+    if(typeof fs.statfsSync==='function'){
+      const disk=fs.statfsSync(root);if(Number(disk.bavail)*Number(disk.bsize)<768*1024*1024)throw Error('安装 AI 引擎至少需要约 768 MB 可用空间');
+    }
+    staging=fs.mkdtempSync(path.join(root,'.install-'));
+    const zip=path.join(staging,'official.zip'),dest=path.join(staging,'engine');
+    fs.mkdirSync(dest);
+    timer=setInterval(()=>{if(mediaProgressJobs.get(id)?.cancelRequested)controller.abort();},500);timer.unref?.();
+    jfEnhanceProgress(id,1,'安装 AI 引擎 · 下载官方包');
+    const response=await fetch(JF_ENHANCE_DOWNLOAD,{redirect:'follow',signal:AbortSignal.any([controller.signal,AbortSignal.timeout(10*60*1000)])});
+    if(!response.ok||!response.body)throw Error('下载官方引擎失败：HTTP '+response.status);
+    const finalUrl=new URL(response.url);
+    if(finalUrl.protocol!=='https:'||!['github.com','release-assets.githubusercontent.com','objects.githubusercontent.com'].includes(finalUrl.hostname))throw Error('官方包下载地址异常');
+    const declared=Number(response.headers.get('content-length')||0);
+    if(declared&&declared!==JF_ENHANCE_PACKAGE_BYTES)throw Error('官方包大小与固定版本不符');
+    handle=await fs.promises.open(zip,'wx');
+    const hash=crypto.createHash('sha256');let size=0;
+    for await(const chunk of response.body){
+      assertMediaNotCancelled(id);size+=chunk.length;
+      if(size>JF_ENHANCE_PACKAGE_BYTES)throw Error('下载包大小超出限制');
+      const bytes=Buffer.from(chunk);hash.update(bytes);await handle.writeFile(bytes);
+      jfEnhanceProgress(id,2+80*size/JF_ENHANCE_PACKAGE_BYTES);
+    }
+    await handle.close();handle=null;
+    if(!jfEnhancePackageValid(size,hash.digest('hex')))throw Error('官方包 SHA-256 校验失败，已拒绝安装');
+    assertMediaNotCancelled(id);jfEnhanceProgress(id,85,'安装 AI 引擎 · 解压已校验包');
+    const powershell=path.join(process.env.SystemRoot||'C:\\Windows','System32','WindowsPowerShell','v1.0','powershell.exe');
+    // No interpolated commands or user-supplied paths. Exact official ZIP hash
+    // was checked before expansion. Reject paths escaping the staging directory.
+    const ps="$ErrorActionPreference='Stop'; Add-Type -AssemblyName System.IO.Compression.FileSystem; "+
+      "$root=[IO.Path]::GetFullPath($env:JF_VIDEO2X_DEST)+[IO.Path]::DirectorySeparatorChar; "+
+      "$archive=[IO.Compression.ZipFile]::OpenRead($env:JF_VIDEO2X_ZIP); try { "+
+      "foreach($entry in $archive.Entries){ $name=$entry.FullName; $full=[IO.Path]::GetFullPath([IO.Path]::Combine($root,$name)); "+
+      "if($name.Contains(':') -or -not $full.StartsWith($root,[StringComparison]::OrdinalIgnoreCase)){throw 'Unsafe archive entry'} } "+
+      "} finally {$archive.Dispose()}; [IO.Compression.ZipFile]::ExtractToDirectory($env:JF_VIDEO2X_ZIP,$env:JF_VIDEO2X_DEST)";
+    await runCommand(powershell,['-NoLogo','-NoProfile','-NonInteractive','-Command',ps],{stdio:['ignore','ignore','pipe'],progressId:id,env:{...process.env,JF_VIDEO2X_ZIP:zip,JF_VIDEO2X_DEST:dest}});
+    assertMediaNotCancelled(id);
+    for(const rel of ['video2x.exe','models/realesrgan/realesrgan-plus-x4.param','models/realesrgan/realesrgan-plus-x4.bin'])if(!fs.statSync(path.join(dest,rel)).isFile())throw Error('官方包文件结构不符');
+    jfEnhanceProgress(id,96,'安装 AI 引擎 · 验证');
+    const check=spawnSync(path.join(dest,'video2x.exe'),['--version'],{cwd:dest,encoding:'utf8',windowsHide:true,timeout:10000,maxBuffer:128*1024});
+    if(check.status!==0||!/Video2X version 6\\.4\\.0/i.test(String(check.stdout||'')+' '+String(check.stderr||'')))throw Error('引擎无法启动，可能需要 Visual C++ 运行库或更新系统');
+    assertMediaNotCancelled(id);
+    fs.writeFileSync(path.join(dest,'justfun-install.json'),JSON.stringify({version:'6.4.0',sha256:JF_ENHANCE_PACKAGE_SHA256,source:JF_ENHANCE_DOWNLOAD},null,2),'utf8');
+    fs.renameSync(dest,target);committed=true;jfEnhanceEngineCache=null;
+    const result=jfEnhanceStatus();if(!result.version)throw Error('已解压但未能检测引擎，请检查系统运行库');
+    return result;
+  }catch(e){
+    if(mediaProgressJobs.get(id)?.cancelRequested)throw Error('用户已取消安装');
+    throw e;
+  }finally{
+    if(timer)clearInterval(timer);controller.abort();if(handle)try{await handle.close();}catch{}
+    if(staging)try{fs.rmSync(staging,{recursive:true,force:true});}catch{}
+    jfEnhanceInstalling=false;
+  }
+}
 const jfEnhanceJobs=new Set();
 let jfEnhanceEngineCache=null;
 function jfEnhanceFindEngine(){
   const name=process.platform==='win32'?'video2x.exe':'video2x';
   const app=path.dirname(path.resolve(process.argv[1]||'.'));
   const dirs=[path.join(app,'tools','video2x'),path.join(app,'..','tools','video2x')];
+  if(jfEnhanceInstallRoot())dirs.unshift(path.join(jfEnhanceInstallRoot(),'6.4.0'));
   if(process.env.LOCALAPPDATA)dirs.push(path.join(process.env.LOCALAPPDATA,'Programs','video2x'));
   if(process.env.ProgramFiles)dirs.push(path.join(process.env.ProgramFiles,'Video2X'));
   if(process.platform!=='win32')dirs.push(path.join(os.homedir(),'.local','bin'));
@@ -82,7 +162,7 @@ function jfEnhanceFindEngine(){
 }
 function jfEnhanceStatus(){
   const engine=jfEnhanceFindEngine();
-  return {available:!!engine&&HAS_FFMPEG&&HAS_FFPROBE,version:engine?.version||'',ffmpeg:HAS_FFMPEG&&HAS_FFPROBE,busy:jfEnhanceJobs.size>0,download:JF_ENHANCE_DOWNLOAD,docs:JF_ENHANCE_DOCS};
+  return {available:!!engine&&HAS_FFMPEG&&HAS_FFPROBE,version:engine?.version||'',ffmpeg:HAS_FFMPEG&&HAS_FFPROBE,busy:jfEnhanceJobs.size>0||jfEnhanceInstalling,installing:jfEnhanceInstalling,autoInstall:!!jfEnhanceInstallRoot(),download:JF_ENHANCE_DOWNLOAD,docs:JF_ENHANCE_DOCS};
 }
 function jfEnhanceProgress(id,value,label){
   const job=mediaProgressJobs.get(id);
@@ -120,7 +200,7 @@ async function jfEnhanceVideo(key,settings,id){
   const item=requiredVideo(key),engine=jfEnhanceFindEngine();
   if(!engine||!HAS_FFPROBE)throw Error('请先安装 Video2X 6.4 CLI、FFmpeg 和 FFprobe');
   if(jfHlsIsPlaylist(item))throw Error('暂不支持直接增强 HLS，请先转换为本地视频');
-  if(jfEnhanceJobs.size)throw Error('已有 AI 增强任务正在运行');
+  if(jfEnhanceJobs.size||jfEnhanceInstalling)throw Error('已有 AI 增强或安装任务正在运行');
   if(Number(item.duration)>180.5)throw Error('当前版本支持最长 3 分钟视频');
   jfEnhanceJobs.add(key);
   let dir=null;

@@ -4,7 +4,9 @@
 >
 > Immersion first, tools second. A local-first media, reading and note-taking workspace.
 
-**当前版本：v7.191 / Current version: v7.191** · 持续迭代 / Actively evolving
+**当前版本：v7.192 / Current version: v7.192** · 持续迭代 / Actively evolving
+
+**v7.192 · AI 引擎一键安装**：服务器本机 Windows 可按需下载经实测 SHA-256 固定的官方 Video2X 6.4.0 CLI，校验完整性、隔离解压并检测后再发布；保留手动安装方式。
 
 **v7.191 · AI 上游引擎独立核验**：独立 CI 核验官方 Windows 包文件结构及 SHA-256，尝试在软件 Vulkan 上实际运行 Real-ESRGAN 合成视频，不把测试替代引擎视为模型通过。
 

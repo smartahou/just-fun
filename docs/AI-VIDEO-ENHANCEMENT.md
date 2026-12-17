@@ -1,8 +1,10 @@
-# 本地 AI 视频增强（v7.191）
+# 本地 AI 视频增强（v7.192）
 
 ## 安装
 
-从 https://github.com/k4yt3x/video2x/releases/download/6.4.0/video2x-windows-amd64.zip 下载官方 Windows CLI 压缩包（约197 MB），解压完整目录（包括 DLL 和 models）到 `%LOCALAPPDATA%\\Programs\\video2x`，或 Just Fun 程序同级 `tools/video2x`。不需要 Qt GUI，也不需要 Python。可通过服务器启动环境变量 `JF_VIDEO2X_PATH` 指定可信本地可执行文件绝对路径。Linux 可从官方 release 获取 AppImage，将其放在 PATH 中并命名为 video2x，授予执行权限。仅检测 6.4.x，FFmpeg/FFprobe 也需已安装，Intel/AMD/NVIDIA Vulkan 驱动需正常。不会从网页自动下载或执行程序；用户从官方来源安装后重新检测。
+Windows 服务器本机打开 AI 画质增强，点“一键安装 AI 引擎”并确认。下载约197 MB、解压约314 MB，校验固定 SHA-256 后安装到 `%LOCALAPPDATA%\\JustFun\\ai-engines\\video2x\\6.4.0`。支持取消、临时目录清理；不覆盖已有目录。局域网客户端不能触发可执行文件安装。若网络或 Visual C++ 运行库有问题，可手动安装。
+
+从 https://github.com/k4yt3x/video2x/releases/download/6.4.0/video2x-windows-amd64.zip 下载官方 Windows CLI 压缩包（约197 MB），解压完整目录（包括 DLL 和 models）到 `%LOCALAPPDATA%\\Programs\\video2x`，或 Just Fun 程序同级 `tools/video2x`。不需要 Qt GUI，也不需要 Python。可通过服务器启动环境变量 `JF_VIDEO2X_PATH` 指定可信本地可执行文件绝对路径。Linux 可从官方 release 获取 AppImage，将其放在 PATH 中并命名为 video2x，授予执行权限。仅检测 6.4.x，FFmpeg/FFprobe 也需已安装，Intel/AMD/NVIDIA Vulkan 驱动需正常。不会未经确认自动下载程序；安装只允许固定官方包及已核实的 SHA-256，用户也可手动安装后重新检测。
 
 ## 处理方式
 

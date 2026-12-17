@@ -29,7 +29,7 @@ function beginMediaProgress(id,label){
   for(const [key,job] of mediaProgressJobs){
     if(!['running','cancelling'].includes(job.status) && (Date.now()-job.updated>120000 || mediaProgressJobs.size>48))mediaProgressJobs.delete(key);
   }
-  mediaProgressJobs.set(id,{label,status:'running',percent:null,updated:Date.now(),cancellable:['兼容转码','AI 视频增强'].includes(label),cancelRequested:false,child:null});
+  mediaProgressJobs.set(id,{label,status:'running',percent:null,updated:Date.now(),cancellable:['兼容转码','AI 视频增强','安装 AI 引擎'].includes(label),cancelRequested:false,child:null});
 }
 function finishMediaProgress(id,error){
   const job=mediaProgressJobs.get(id);

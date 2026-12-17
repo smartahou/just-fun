@@ -1040,8 +1040,8 @@ function jfStartMediaProgress(label){
   const bar=panel.querySelector('.jfJobTrack i');
   percent.textContent='准备中…';bar.style.width='0%';
   const cancel=panel.querySelector('.jfJobCancel');
-  const cancellable=['优化视频兼容性','AI 视频增强'].includes(label);
-  const cancelLabel=label==='AI 视频增强'?'取消增强':'取消转码';
+  const cancellable=['优化视频兼容性','AI 视频增强','安装 AI 引擎'].includes(label);
+  const cancelLabel=label==='安装 AI 引擎'?'取消安装':label==='AI 视频增强'?'取消增强':'取消转码';
   cancel.hidden=!cancellable;cancel.disabled=false;cancel.textContent=cancelLabel;
   cancel.onclick=cancellable?async()=>{
     if(closed||cancel.disabled)return;
@@ -1059,7 +1059,7 @@ function jfStartMediaProgress(label){
       const response=await fetch('/api/media-progress?id='+encodeURIComponent(raw),{cache:'no-store'});
       const data=await response.json();
       if(!response.ok || !data.ok)return;
-      if(label==='AI 视频增强'&&data.label)panel.querySelector('.jfJobName').textContent=data.label;
+      if(['AI 视频增强','安装 AI 引擎'].includes(label)&&data.label)panel.querySelector('.jfJobName').textContent=data.label;
       if(data.status==='cancelling'||data.status==='cancelled')percent.textContent=data.status==='cancelling'?'取消中…':'已取消';
       else if(data.percent===null){percent.textContent='处理中…';}
       else{percent.textContent=data.status==='done'?'100%':data.percent+'%';bar.style.width=data.percent+'%';}

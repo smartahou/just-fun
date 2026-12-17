@@ -287,7 +287,18 @@ function startServer() {
             sendJson(res,{ok:true,status:'cancelling'});return;
           }
           if(url.pathname==='/api/video-enhance/status'&&req.method==='GET'){
-            try{jfReadingCheckOrigin(req);sendJson(res,{ok:true,...jfEnhanceStatus()});}catch(e){sendJson(res,{ok:false,error:e.message},400);}return;
+            try{jfReadingCheckOrigin(req);const status=jfEnhanceStatus();sendJson(res,{ok:true,...status,autoInstall:status.autoInstall&&jfEnhanceLocalRequest(req)});}catch(e){sendJson(res,{ok:false,error:e.message},400);}return;
+          }
+          if(url.pathname==='/api/video-enhance/install'&&req.method==='POST'){
+            let body;
+            try{
+              jfReadingCheckOrigin(req);if(!jfEnhanceLocalRequest(req))throw Error('请在服务器电脑的本地页面安装 AI 引擎');
+              body=await parseBody(req);if(!validProgressId(body?.jobId))throw Error('任务编号无效');
+              if(jfEnhanceInstalling||jfEnhanceJobs.size)throw Error('已有安装或增强任务正在运行');
+            }catch(e){sendJson(res,{ok:false,error:e.message},400);return;}
+            beginMediaProgress(body.jobId,'安装 AI 引擎');
+            try{const result=await jfEnhanceInstall(body.jobId);finishMediaProgress(body.jobId);sendJson(res,{ok:true,...result,busy:false,installing:false});}
+            catch(e){finishMediaProgress(body.jobId,e);sendJson(res,{ok:false,error:e.message},400);}return;
           }
           if(url.pathname==='/api/video-enhance'&&req.method==='POST'){
             let body;
