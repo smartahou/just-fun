@@ -4,7 +4,9 @@
 >
 > Immersion first, tools second. A local-first media, reading and note-taking workspace.
 
-**当前版本：v7.196 / Current version: v7.196** · 持续迭代 / Actively evolving
+**当前版本：v7.197 / Current version: v7.197** · 持续迭代 / Actively evolving
+
+**v7.197 · AI 增强推理档位候选**：快速/均衡/高画质内部尺寸预算，保持输出尺寸和逐帧时间轴；推理帧数、平均 FPS、已用时间及估计剩余时间。
 
 **v7.196 · 古籍刻本字体候选**：齐伋体核心字库原样嵌入，缺字回退思源宋体，保留原默认字体，复用分页及位置锚点。
 

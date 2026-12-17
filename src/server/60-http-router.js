@@ -304,10 +304,11 @@ function startServer() {
             let body;
             try{jfReadingCheckOrigin(req);body=await parseBody(req);
               if(!/^[a-f0-9]{16}$/.test(String(body?.key||''))||!validProgressId(body.jobId)||!['auto','native','2x','4x'].includes(body.mode)||!['natural','strong'].includes(body.strength))throw Error('增强参数无效');
+              jfEnhanceProfile(body.profile);
               if(jfEnhanceJobs.size)throw Error('已有 AI 增强任务正在运行');
             }catch(e){sendJson(res,{ok:false,error:e.message},400);return;}
             beginMediaProgress(body.jobId,'AI 视频增强');
-            try{const item=await jfEnhanceVideo(body.key,{mode:body.mode,strength:body.strength},body.jobId);finishMediaProgress(body.jobId);sendJson(res,{ok:true,item:itemPublic(item)});}
+            try{const item=await jfEnhanceVideo(body.key,{mode:body.mode,strength:body.strength,profile:jfEnhanceProfile(body.profile)},body.jobId);finishMediaProgress(body.jobId);sendJson(res,{ok:true,item:itemPublic(item)});}
             catch(e){finishMediaProgress(body.jobId,e);sendJson(res,{ok:false,error:e.message},400);}return;
           }
           if(url.pathname==='/api/video-transcode' && req.method==='POST'){
@@ -328,7 +329,7 @@ function startServer() {
             if(!validProgressId(id)){sendJson(res,{ok:false,error:'任务编号无效'},400);return;}
             const job=mediaProgressJobs.get(id);
             if(!job){sendJson(res,{ok:false,error:'任务不存在'},404);return;}
-            sendJson(res,{ok:true,status:job.status,percent:job.percent,label:job.label,cancellable:job.cancellable===true&&!job.cancelRequested});
+            sendJson(res,{ok:true,status:job.status,percent:job.percent,label:job.label,inference:job.inference||null,cancellable:job.cancellable===true&&!job.cancelRequested});
             return;
           }
           if(url.pathname.startsWith('/api/image-thumb/') && req.method==='GET') {

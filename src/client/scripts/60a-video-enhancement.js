@@ -23,6 +23,8 @@ async function jfOpenVideoEnhancement(item,button){
     '<div class="jfEnhanceStatus" role="status">正在检查本机 AI 引擎…</div>'+
     '<div class="jfEnhanceSetup" hidden><p>首次使用需安装官方 Video2X 6.4 引擎（约 197 MB）。在服务器电脑上可以一键安装，下载后自动校验 SHA-256；也可以手动解压。</p><div class="jfEnhanceButtons"><button type="button" data-install hidden>一键安装 AI 引擎</button><a href="https://github.com/k4yt3x/video2x/releases/download/6.4.0/video2x-windows-amd64.zip" target="_blank" rel="noopener noreferrer">官方 Windows 下载</a><a href="https://aka.ms/vc14/vc_redist.x64.exe" target="_blank" rel="noopener noreferrer">微软 VC++ x64 运行库</a><a href="https://docs.video2x.org/installing/windows.html" target="_blank" rel="noopener noreferrer">安装说明</a><button type="button" data-refresh>重新检测</button></div></div>'+
     '<label class="jfEnhanceField"><span>输出尺寸</span><select data-mode><option value="auto">智能 · 低清放大 / 高清原尺寸</option><option value="native">保持原尺寸 · 修复细节</option><option value="2x">2 倍放大（最长边不超过 4096）</option><option value="4x">4 倍放大（最长边不超过 4096）</option></select></label>'+
+    '<label class="jfEnhanceField"><span>推理档位</span><select data-profile><option value="fast">快速 · 内部长边 ≤720</option><option value="balanced" selected>均衡 · 内部长边 ≤960（推荐核显）</option><option value="quality">高画质 · 内部长边 ≤1440（原方案）</option></select></label>'+
+    '<p class="jfEnhanceNote" data-profile-note>降低内部尺寸可减少计算与临时文件体积，输出尺寸不变；可能损失细节。低清原片小于上限时不会因档位而改变速度。</p>'+
     '<label class="jfEnhanceField"><span>复原强度</span><select data-strength><option value="natural">自然 · 保留原片纹理</option><option value="strong">强力 · 更多 AI 细节</option></select></label>'+
     '<p class="jfEnhanceNote">使用真实 AI 模型增强低清、压缩损伤与轻微模糊。模型可能重建并非真实的细节；不插帧，不改变播放速度，不等于专用多帧去模糊。高分辨率素材限制模型内部尺寸并混合原片。适合最长 3 分钟的 SDR 视频。</p>'+
     '<div class="jfEnhanceButtons"><button type="button" data-start disabled>开始增强</button></div>';
@@ -40,10 +42,10 @@ async function jfOpenVideoEnhancement(item,button){
   };
   start.onclick=async()=>{
     if(start.disabled||jfEnhancePending)return;
-    const mode=body.querySelector('[data-mode]').value,strength=body.querySelector('[data-strength]').value;
+    const mode=body.querySelector('[data-mode]').value,strength=body.querySelector('[data-strength]').value,profile=body.querySelector('[data-profile]').value;
     jfEnhancePending=true;if(button)button.disabled=true;d.close();
     const task=jfStartMediaProgress('AI 视频增强');let ok=false;
-    try{const data=await mediaPost('/api/video-enhance',{key:item.key,mode,strength,jobId:task.id});ok=true;await load();jfEnhanceCompare(item,data.item);}
+    try{const data=await mediaPost('/api/video-enhance',{key:item.key,mode,strength,profile,jobId:task.id});ok=true;await load();jfEnhanceCompare(item,data.item);}
     catch(e){alert('AI 增强未完成：'+e.message);}
     finally{task.done(ok);jfEnhancePending=false;if(button?.isConnected)button.disabled=false;}
   };

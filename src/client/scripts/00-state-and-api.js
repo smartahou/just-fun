@@ -1057,7 +1057,7 @@ function jfStartMediaProgress(label){
   if(!panel){
     panel=document.createElement('div');panel.id='jfMediaJobHUD';
     panel.setAttribute('role','status');panel.setAttribute('aria-live','polite');
-    panel.innerHTML='<div class="jfJobLine"><span class="jfJobName"></span><span class="jfJobPercent">处理中…</span></div><div class="jfJobTrack"><i></i></div><button type="button" class="jfJobCancel" hidden>取消转码</button>';
+    panel.innerHTML='<div class="jfJobLine"><span class="jfJobName"></span><span class="jfJobPercent">处理中…</span></div><div class="jfJobTrack"><i></i></div><div class="jfJobInference" hidden></div><button type="button" class="jfJobCancel" hidden>取消转码</button>';
     document.body.appendChild(panel);
   }
   panel.hidden=false;
@@ -1065,6 +1065,9 @@ function jfStartMediaProgress(label){
   const percent=panel.querySelector('.jfJobPercent');
   const bar=panel.querySelector('.jfJobTrack i');
   percent.textContent='准备中…';bar.style.width='0%';
+  const inference=panel.querySelector('.jfJobInference');
+  inference.hidden=true;inference.textContent='';
+  const timeText=s=>{const n=Math.max(0,Math.floor(s));return (n>=3600?Math.floor(n/3600)+'小时':'')+Math.floor(n%3600/60)+'分'+n%60+'秒';};
   const cancel=panel.querySelector('.jfJobCancel');
   const cancellable=['优化视频兼容性','AI 视频增强','安装 AI 引擎'].includes(label);
   const cancelLabel=label==='安装 AI 引擎'?'取消安装':label==='AI 视频增强'?'取消增强':'取消转码';
@@ -1086,6 +1089,11 @@ function jfStartMediaProgress(label){
       const data=await response.json();
       if(!response.ok || !data.ok)return;
       if(['AI 视频增强','安装 AI 引擎'].includes(label)&&data.label)panel.querySelector('.jfJobName').textContent=data.label;
+      if(label==='AI 视频增强'&&data.inference&&data.status==='running'){
+        const i=data.inference;
+        inference.hidden=false;
+        inference.textContent=i.backend+' · '+i.width+'×'+i.height+'\n'+i.frames+'/'+i.total+' 帧 · '+(i.fps===null?'测速中':i.fps.toFixed(2)+' FPS')+' · 已用 '+timeText(i.elapsedSeconds)+(i.etaSeconds===null?'':' · 推理剩余约 '+timeText(i.etaSeconds));
+      }else if(label==='AI 视频增强'){inference.hidden=true;inference.textContent='';}
       if(data.status==='cancelling'||data.status==='cancelled')percent.textContent=data.status==='cancelling'?'取消中…':'已取消';
       else if(data.percent===null){percent.textContent='处理中…';}
       else{percent.textContent=data.status==='done'?'100%':data.percent+'%';bar.style.width=data.percent+'%';}
@@ -1094,6 +1102,7 @@ function jfStartMediaProgress(label){
   },450);
   return {id:raw,done(success){
     closed=true;clearInterval(timer);jfRunningJobs.delete(raw);
+    if(label==='AI 视频增强'){inference.hidden=true;inference.textContent='';}
     if(cancel.onclick)cancel.onclick=null;cancel.hidden=true;
     if(!jfRunningJobs.size){
       if(cancelled){percent.textContent='已取消';}

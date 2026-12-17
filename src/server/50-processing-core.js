@@ -78,7 +78,7 @@ function runCommand(
       resolve,
       reject
     ) => {
-      const {progressId,progressDuration,progressBase=0,progressTotal=0,timeoutMs=0,captureStdout=false,onStdout=null,...spawnOptions}=options;
+      const {progressId,progressDuration,progressBase=0,progressTotal=0,timeoutMs=0,captureStdout=false,onStdout=null,onStderr=null,...spawnOptions}=options;
       // out_time is a processed presentation timestamp, not bytes written.
       assertMediaNotCancelled(progressId);
       const ffmpegArgs=progressId && mediaProgressJobs.has(progressId) && command==='ffmpeg'
@@ -121,6 +121,7 @@ function runCommand(
           chunk => {
             const output=chunk.toString();
             stderr=(stderr+output).slice(-16000);
+            if(onStderr)try{onStderr(output);}catch{}
             if(progressId && progressDuration>0){
               progressBuffer+=output;
               const lines=progressBuffer.split(String.fromCharCode(10));

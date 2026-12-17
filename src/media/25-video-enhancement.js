@@ -1,10 +1,17 @@
-function jfEnhancePlan(w,h,mode='auto',strength='natural'){
+const JF_ENHANCE_PROFILES=Object.freeze({fast:720,balanced:960,quality:1440});
+function jfEnhanceProfile(value){
+  if(value===undefined)return 'quality'; // existing callers keep the previous quality
+  if(typeof value!=='string'||!Object.hasOwn(JF_ENHANCE_PROFILES,value))throw Error('推理档位无效');
+  return value;
+}
+function jfEnhancePlan(w,h,mode='auto',strength='natural',profile='quality'){
   if(!Number.isInteger(w)||!Number.isInteger(h)||w<32||h<32||Math.max(w,h)>4096)throw Error('暂支持宽高 32–4096 的短视频');
   if(!['auto','native','2x','4x'].includes(mode)||!['natural','strong'].includes(strength))throw Error('增强参数无效');
   const long=Math.max(w,h),even=n=>Math.max(2,Math.round(n/2)*2);
   const requested=mode==='auto'?(long<=1280?2:1):mode==='native'?1:Number(mode[0]);
-  const factor=Math.min(requested,Math.max(1,4096/long)),modelFactor=Math.min(1,1440/long);
-  return {w:even(w*factor),h:even(h*factor),aiW:even(w*modelFactor),aiH:even(h*modelFactor),mix:strength==='strong'?.90:.65,model:'realesrgan-plus',requested,factor};
+  profile=jfEnhanceProfile(profile);
+  const factor=Math.min(requested,Math.max(1,4096/long)),modelFactor=Math.min(1,JF_ENHANCE_PROFILES[profile]/long);
+  return {w:even(w*factor),h:even(h*factor),aiW:even(w*modelFactor),aiH:even(h*modelFactor),mix:strength==='strong'?.90:.65,model:'realesrgan-plus',profile,requested,factor};
 }
 
 function jfEnhanceRate(rate){
@@ -187,6 +194,25 @@ function jfEnhanceProgress(id,value,label){
   if(!job||job.status!=='running')return;
   job.percent=Math.max(job.percent||0,Math.min(98,Math.round(value)));if(label)job.label=label;job.updated=Date.now();
 }
+// Strict, bounded, chunk-safe progress parser. A line/CR must terminate a
+// counter; a partial denominator cannot falsely report 100%.
+function jfEnhanceFrameParser(total,accept){
+  let tail='';
+  return chunk=>{
+    const lines=(tail+String(chunk)).split(/[\r\n]/);
+    tail=lines.pop().slice(-2048);
+    for(const line of lines){
+      for(const m of line.matchAll(/\bframe=\s*(\d+)\s*\/\s*(\d+)(?!\d)/g)){
+        const n=Number(m[1]),d=Number(m[2]);
+        if(d===total&&Number.isSafeInteger(n)&&n>=0&&n<=total)accept(n);
+      }
+    }
+  };
+}
+function jfEnhanceInferenceStats(frames,total,elapsedMs){
+  const elapsed=Math.max(0,elapsedMs/1000),fps=elapsed>=2&&frames>0?frames/elapsed:null;
+  return {frames,total,elapsedSeconds:Math.floor(elapsed),fps:fps===null?null:Math.round(fps*100)/100,etaSeconds:fps&&frames>=3?Math.ceil((total-frames)/fps):null};
+}
 async function jfEnhanceProbe(file,id=null,withFrames=false){
   const args=['-v','error'];
   if(withFrames)args.push('-select_streams','v:0','-show_frames','-show_entries','frame=best_effort_timestamp_time,duration_time,pkt_duration_time:stream=index,codec_type,codec_name,width,height,pix_fmt,sample_aspect_ratio,avg_frame_rate,r_frame_rate,start_time,duration,color_transfer,color_primaries,color_space:stream_side_data=rotation:format=start_time,duration');
@@ -205,7 +231,7 @@ async function jfEnhancePublish(temp,item,plan,settings,engineVersion){
   do{name=HASH_ENABLED?makeManagedName((item.originalName||item.title||item.key)+'-AI',stat):uniqueVisibleName(targetDir,safeGeneratedFilename((item.title||'视频')+' - AI增强.mp4'));}
   while(fs.existsSync(path.join(targetDir,name))||catalog.items.some(x=>x.managedName===name));
   const final=path.join(targetDir,name),title=(item.title||'视频')+' · AI增强';
-  const out={key:hashKey(HASH_ENABLED?name:'root/'+name),managedName:name,originalName:HASH_ENABLED?title+'.mp4':name,originalExt:'.mp4',kind:'video',mime:'video/mp4',relativeDir:'root',title,creator:item.creator||'',rating:Number(item.rating||0),tags:Array.isArray(item.tags)?item.tags.slice():[],rotation:0,seamlessClipLoop:item.seamlessClipLoop===true,enhancementSourceKey:item.key,enhancementModel:'Real-ESRGAN',enhancementEngineVersion:engineVersion,enhancementSettings:{...settings,width:plan.w,height:plan.h,modelInputWidth:plan.aiW,modelInputHeight:plan.aiH},cover:'',coverTime:0,duration:0,durationText:'',width:0,height:0,resolution:'',codec:'',size:stat.size,sizeText:formatBytes(stat.size),importedAt:new Date().toISOString(),modifiedTimeMs:stat.mtimeMs,modifiedAt:new Date(stat.mtimeMs).toISOString(),fingerprint:stat.size+'-'+Math.floor(stat.mtimeMs),state:'ready'};
+  const out={key:hashKey(HASH_ENABLED?name:'root/'+name),managedName:name,originalName:HASH_ENABLED?title+'.mp4':name,originalExt:'.mp4',kind:'video',mime:'video/mp4',relativeDir:'root',title,creator:item.creator||'',rating:Number(item.rating||0),tags:Array.isArray(item.tags)?item.tags.slice():[],rotation:0,seamlessClipLoop:item.seamlessClipLoop===true,enhancementSourceKey:item.key,enhancementModel:'Real-ESRGAN',enhancementEngineVersion:engineVersion,enhancementSettings:{...settings,width:plan.w,height:plan.h,modelInputWidth:plan.aiW,modelInputHeight:plan.aiH,profile:plan.profile},cover:'',coverTime:0,duration:0,durationText:'',width:0,height:0,resolution:'',codec:'',size:stat.size,sizeText:formatBytes(stat.size),importedAt:new Date().toISOString(),modifiedTimeMs:stat.mtimeMs,modifiedAt:new Date(stat.mtimeMs).toISOString(),fingerprint:stat.size+'-'+Math.floor(stat.mtimeMs),state:'ready'};
   try{
     fs.renameSync(temp,final);Object.assign(out,await probeVideo(final));
     if(!NO_SCREENSHOT&&out.duration)await writeCover(out,out.duration*.35);
@@ -235,7 +261,7 @@ async function jfEnhanceVideo(key,settings,id){
     const matrix=Number(v.side_data_list?.find(x=>Number.isFinite(x.rotation))?.rotation||0);
     const extra=Number(item.rotation||0),rotation=((matrix+extra)%360+360)%360;
     if(![0,90,180,270].includes(rotation)||![0,90,180,270].includes(extra))throw Error('暂不支持非直角旋转');
-    const swap=rotation===90||rotation===270,plan=jfEnhancePlan(swap?v.height:v.width,swap?v.width:v.height,settings.mode,settings.strength);
+    const swap=rotation===90||rotation===270,plan=jfEnhancePlan(swap?v.height:v.width,swap?v.width:v.height,settings.mode,settings.strength,settings.profile);
     const rotate=({90:'transpose=clock',180:'hflip,vflip',270:'transpose=cclock'})[extra]||'';
     // Bounded lossless work area: estimate raw worst-case intermediates;
     // fail early rather than exhausting the media drive.
@@ -255,13 +281,22 @@ async function jfEnhanceVideo(key,settings,id){
     const prepared=await jfEnhanceProbe(pre,id,true);
     if(prepared.frames?.length!==clock.pts.length)throw Error('预处理帧数不一致，未启动 AI 模型');
     assertMediaNotCancelled(id);jfEnhanceProgress(id,16,'AI 视频增强 · 神经网络推理');
-    let carry='';
-    await runCommand(engine.file,['-i',pre,'-o',enh,'-p','realesrgan','--realesrgan-model',plan.model,'-s','4','-c','ffv1','--pix-fmt','yuv444p','--no-copy-streams'],{
-      cwd:path.dirname(engine.file),stdio:['ignore','pipe','pipe'],progressId:id,onStdout:chunk=>{
-        carry=(carry+chunk).slice(-1024);const matches=[...carry.matchAll(/frame=(\d+)\/(\d+)/g)],m=matches.at(-1);
-        if(m&&Number(m[2])>0)jfEnhanceProgress(id,16+68*Math.min(1,Number(m[1])/Number(m[2])));
-      }
-    });
+    const started=Date.now(),total=clock.pts.length,job=mediaProgressJobs.get(id);
+    let frames=0;
+    const publishStats=()=>{
+      if(!job||job.status!=='running')return;
+      job.inference={...jfEnhanceInferenceStats(frames,total,Date.now()-started),width:plan.aiW,height:plan.aiH,profile:plan.profile,backend:'Vulkan / Real-ESRGAN'};
+      jfEnhanceProgress(id,16+68*frames/total);
+    };
+    const accept=n=>{if(n>frames){frames=n;publishStats();}};
+    publishStats();
+    const tick=setInterval(publishStats,1000);tick.unref?.();
+    try{
+      await runCommand(engine.file,['-i',pre,'-o',enh,'-p','realesrgan','--realesrgan-model',plan.model,'-s','4','-c','ffv1','--pix-fmt','yuv444p','--no-copy-streams'],{
+        cwd:path.dirname(engine.file),stdio:['ignore','pipe','pipe'],progressId:id,
+        onStdout:jfEnhanceFrameParser(total,accept),onStderr:jfEnhanceFrameParser(total,accept)
+      });
+    }finally{clearInterval(tick);if(job)delete job.inference;}
     assertMediaNotCancelled(id);
     const actual=await jfEnhanceProbe(enh,id,true);
     const ev=actual.streams.find(x=>x.codec_type==='video');
