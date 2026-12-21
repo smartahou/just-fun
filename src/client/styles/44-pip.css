@@ -6,3 +6,11 @@
 .jfPipPanel.jfPipImmersive video{width:100%;height:100%;min-height:0;flex:1 1 0%;border-radius:0!important;object-fit:contain}
 .jfPipPanel.jfPipImmersive .jfPipTitle,.jfPipPanel.jfPipImmersive .jfPipControls,.jfPipPanel.jfPipImmersive .jfPipStatus{display:none!important}
 .jfPipPanel.jfPipImmersive{cursor:none}
+
+/* v7.65 playback-rate slider, also used by the in-page dock (jfPipCSS is only
+   injected into the separate documentPictureInPicture window). */
+.jfPipRate{display:flex;align-items:center;gap:8px;font-size:11px;color:#9bacc0;padding:2px 2px 0}
+.jfPipRateCaption{flex:none;letter-spacing:.04em}
+.jfPipRateSlider{flex:1;min-width:70px;height:16px;margin:0;accent-color:#f4ce77;cursor:pointer}
+.jfPipRateValue{flex:none;min-width:46px;text-align:right;color:#edf3fb;font-variant-numeric:tabular-nums}
+.jfPipPanel.jfPipImmersive .jfPipRate{display:none!important}

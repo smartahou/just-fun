@@ -12,9 +12,13 @@ html,body{margin:0;background:#0c1119;color:#edf3fb;font:13px system-ui,sans-ser
 .jfPipControls button[aria-pressed=true]{color:#f4ce77;border-color:#f4ce7799}.jfPipControls button:disabled{opacity:.5;cursor:default}
 .jfPipControls button[hidden]{display:none!important}.jfPipStatus{font-size:11px;color:#9bacc0;min-height:0}.jfPipStatus:empty{display:none}
 .jfPipCounter{margin-left:auto;color:#99adc6;font-variant-numeric:tabular-nums}
+.jfPipRate{display:flex;align-items:center;gap:8px;font-size:11px;color:#9bacc0;padding:2px 2px 0}
+.jfPipRateCaption{flex:none;letter-spacing:.04em}
+.jfPipRateSlider{flex:1;min-width:70px;height:16px;margin:0;accent-color:#f4ce77;cursor:pointer}
+.jfPipRateValue{flex:none;min-width:46px;text-align:right;color:#edf3fb;font-variant-numeric:tabular-nums}
 .jfPipPanel.jfPipImmersive{padding:0!important;gap:0!important;background:#000!important}
 .jfPipPanel.jfPipImmersive video{width:100%;height:100%;min-height:0;flex:1 1 0%;border-radius:0!important;object-fit:contain}
-.jfPipPanel.jfPipImmersive .jfPipTitle,.jfPipPanel.jfPipImmersive .jfPipControls,.jfPipPanel.jfPipImmersive .jfPipStatus{display:none!important}
+.jfPipPanel.jfPipImmersive .jfPipTitle,.jfPipPanel.jfPipImmersive .jfPipControls,.jfPipPanel.jfPipImmersive .jfPipRate,.jfPipPanel.jfPipImmersive .jfPipStatus{display:none!important}
 .jfPipPanel.jfPipImmersive{cursor:none}
 `;
 // Only the video remains when the pointer leaves the content area. The
@@ -185,7 +189,32 @@ function jfPipBuild(queue,index,win){
   controls.append(prev,next,mode,favorite,rating,btn('音频',()=>jfAudioOpenPanel(video,'video'),'音频增强'));
   if(!win)controls.append(btn('画中画',()=>jfPipNative(s),'开启原生画中画'));
   controls.append(btn('×',()=>jfPipClose(s),'关闭小窗'),counter);
-  panel.append(video,title,controls,status);doc.body.append(panel);
+  // Playback rate: a slider from "frame" (slowest the browser can play, .0625x)
+  // to 2x. The mapping is exponential so the slow range keeps useful resolution;
+  // 1x sits around 80% of the track. The same video element is reused for every
+  // item in the queue, so the chosen rate survives a track change.
+  const RATE_FLOOR=0.0625,RATE_CEIL=2;
+  const rateRow=el('div','jfPipRate');
+  const rateCaption=el('span','jfPipRateCaption');rateCaption.textContent='倍速';
+  const rateSlider=el('input','jfPipRateSlider');
+  rateSlider.type='range';rateSlider.min='0';rateSlider.max='1000';rateSlider.step='1';
+  rateSlider.setAttribute('aria-label','播放倍速');
+  const rateValue=el('span','jfPipRateValue');
+  const rateOf=v=>RATE_FLOOR*Math.pow(RATE_CEIL/RATE_FLOOR,Number(v)/1000);
+  const posOf=r=>Math.round(1000*Math.log(r/RATE_FLOOR)/Math.log(RATE_CEIL/RATE_FLOOR));
+  const paintRate=()=>{const v=Number(rateSlider.value);rateValue.textContent=v<=0?'帧':rateOf(v).toFixed(2)+'×';};
+  const applyRate=()=>{
+    const v=Number(rateSlider.value);
+    const r=v<=0?RATE_FLOOR:rateOf(v);
+    try{video.playbackRate=r;video.defaultPlaybackRate=r;}catch{}
+    paintRate();
+  };
+  rateSlider.value=String(posOf(1));
+  try{const saved=Number(localStorage.getItem('jfPipRate'));if(Number.isFinite(saved)&&saved>=RATE_FLOOR&&saved<=RATE_CEIL)rateSlider.value=String(posOf(saved));}catch{}
+  rateSlider.addEventListener('input',()=>{applyRate();try{localStorage.setItem('jfPipRate',String(video.playbackRate));}catch{}});
+  applyRate();
+  rateRow.append(rateCaption,rateSlider,rateValue);
+  panel.append(video,title,controls,rateRow,status);doc.body.append(panel);
   jfPipInstallImmersion(s);
   video.addEventListener('ended',()=>jfPipStep(s,0));
   video.addEventListener('playing',()=>{if(jfPipSession===s){status.textContent='';jfAudioApply(video,'video');}});
