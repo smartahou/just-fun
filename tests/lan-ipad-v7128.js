@@ -61,25 +61,18 @@ assert.throws(()=>check(req('192.168.1.88','192.168.1.23:3865','http://192.168.1
 assert.throws(()=>originGuard(off)(req('127.0.0.1','192.168.1.23:3865','http://192.168.1.23:3865')));
 assert(router.includes('jfLanRequestAllowed(req,server.address()?.port||PORT)'), 'guard is first for every URL');
 assert(router.includes('server.listen(nextPort,HOST)'), 'all fallback ports honor bind address');
-assert(fs.readFileSync(path.join(root,'局域网启动.cmd'),'utf8').includes('start --lan'), 'Windows LAN launcher');
+assert(!fs.existsSync(path.join(root,'局域网启动.cmd')), 'LAN is command-line only');
 const normalLauncher=fs.readFileSync(path.join(root,'启动.cmd'),'utf8');
-assert(normalLauncher.includes('Choose 1 or 2')&&
-  normalLauncher.includes('start --lan')&&normalLauncher.includes('start %*')&&
-  normalLauncher.includes('goto lan')&&normalLauncher.includes('goto finish'),
-  'ASCII Windows launcher offers explicit iPad LAN opt-in without parsed blocks');
+assert.match(normalLauncher,/^node "scripts\\local-deploy-v723\.js" start %\*$/m,
+  'offline launcher passes all explicit arguments to the installed version');
+assert.doesNotMatch(normalLauncher,/set\s+\/p\b|\bchoice\b|\bLAN\b|iPad|JF_START_MODE/i,
+  'do not prompt for a mode or inject a LAN flag');
 const gitAttributes=fs.readFileSync(path.join(root,'.gitattributes'),'utf8');
 assert(/^\*\.cmd -text$/m.test(gitAttributes),
   'batch files must be byte-exact: CRLF stored in Git cannot be re-normalized');
-for(const cmdFile of ['启动.cmd','局域网启动.cmd']){
-  const cmd=fs.readFileSync(path.join(root,cmdFile),'utf8');
-  assert(cmd.includes('\r\n')&&!cmd.replace(/\r\n/g,'').includes('\n'),
-    'Windows launcher must contain committed CRLF without bare LF');
-  assert(!/[\u0080-\uffff]/.test(cmd),'launcher must contain ASCII-only command text');
-}
-assert(router.includes('iPad mini Safari 访问以下局域网地址')&&
-  router.includes('上方端口是实际监听端口')&&
-  router.includes('当前是【仅本机模式】'),
-  'startup must distinguish a usable LAN address from loopback');
+assert(normalLauncher.includes('\r\n')&&!normalLauncher.replace(/\r\n/g,'').includes('\n'),
+  'Windows launcher must contain committed CRLF without bare LF');
+assert(!/[\u0080-\uffff]/.test(normalLauncher),'launcher must contain ASCII-only command text');
 const css=fs.readFileSync(path.join(root,'src/client/styles/41-reading.css'),'utf8');
 assert(css.includes('v7.128 · iPad mini portrait')&&css.includes('orientation:portrait'));
 console.log('PASS v7.128: loopback default, LAN CIDR and DNS Host checks, same-origin, Windows launcher and iPad mini portrait');

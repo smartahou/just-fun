@@ -4,7 +4,9 @@
 >
 > Immersion first, tools second. A local-first media, reading and note-taking workspace.
 
-**当前版本：v7.203 / Current version: v7.203** · 持续迭代 / Actively evolving
+**当前版本：v7.204 / Current version: v7.204** · 持续迭代 / Actively evolving
+
+**v7.204 · 精简启动**　双击 `启动.cmd` 直接进入本机模式，按原流程输入媒体目录。已移除模式选择、独立的局域网启动脚本和日常启动时的 iPad 提示。需要跨设备访问时仍可手动传入 `--lan`。[查看验证记录](GOVERNANCE-CHECKPOINT-v7.204.md)。
 
 **v7.203 · EPUB 快速翻阅**　连续阅读快速滚到底部时自动接上后续章节，加载期间改变滚动方向也会按最终位置继续加载。纸书模式下快速翻页再往回翻，能回到刚读过的页面。减少短段落反复测量，保留中文标点和超长段落的分页规则。[查看验证记录](GOVERNANCE-CHECKPOINT-v7.203.md)。
 
@@ -176,11 +178,11 @@
 
 **v7.129 · 旧书选区与摘录工具条**：EPUB/TXT 原文选中不再出现刺眼蓝色高亮和白字，采用旧纸上的柔和青灰半透明选区及克制的浮动操作条（取消／标记／加入笔记）。纸书双页和连续模式统一定位原文章节锚点，标记沿用已有加密工作区，收藏后的标记通过 CSS Highlight 绘制，不向书页插入节点、不改变分页计数；再次选中同一段可取消标记。加入笔记复用现有摘录目标选择与原文关联。保留 iPad Safari 原生可拖动选区端点，不叠加假手柄。
 
-**v7.128.2 · Windows CMD 启动兼容性**：修复普通启动菜单的 Windows 批处理解析异常。两个 CMD 启动脚本的控制台命令改为简短 ASCII，规避不同 Windows 终端编码下的意外命令拆分，保留本机 / iPad 局域网二选一，以及实际 IP 和端口输出。
+**v7.128.2 · Windows CMD 启动兼容性**　启动脚本的控制台命令改为简短 ASCII，修复不同 Windows 终端编码下的批处理解析异常。
 
-**v7.128.1 · 局域网启动提示修正**：Windows「启动.cmd」增加本机 / iPad 局域网模式选择，默认仍为本机以保护私人媒体；「局域网启动.cmd」保持一键局域网。服务启动后突出打印实际局域网 IP 与自动协商后的真实端口；若选择本机模式，明确提示该地址不能用于 iPad，不再让用户误以为 127.0.0.1 可跨设备访问。
+**v7.128.1 · 局域网启动提示修正**　局域网模式显示实际 IP 和自动协商后的端口。模式菜单和独立启动入口已在 v7.204 移除。
 
-**v7.128 · iPad mini 竖屏局域网访问**：默认仍仅监听 127.0.0.1。主动使用 `--lan` 或 Windows「局域网启动.cmd」时，允许同一私有 IPv4 网段的设备通过电脑实际局域网 IP 和端口访问（默认 3865）；启动日志显示可用地址，拒绝其他网段和伪造 Host，阅读 API 的同源校验兼容局域网地址。iPad mini 竖屏保留单页模式并收紧阅读器工具栏，不改变旧书素材和分页引擎。**安全提醒：局域网模式不是账户隔离或公网服务，同网段设备可能访问媒体及管理接口；只在可信 Wi-Fi 使用，不要映射公网端口。**
+**v7.128 · iPad mini 竖屏局域网访问**　默认仅监听 127.0.0.1。主动使用 `--lan` 时，允许同一私有 IPv4 网段的设备通过电脑实际局域网 IP 和端口访问（默认 3865）。服务拒绝其他网段和伪造 Host，阅读 API 的同源校验兼容局域网地址。iPad mini 竖屏保留单页模式并收紧阅读器工具栏。
 
 **v7.127 · 漫画旧纸印刷还原**：恢复漫画扫描图在原版旧纸上的自然墨迹融入效果，不再出现高亮白色矩形贴图；扩大图片版心，仅对实际近纯白边缘进行小尺寸采样与均匀缩放，保留长宽比、内容与页序，禁止重编码和超出纸页的拉伸。扫描图不回退到耗时的 Canvas 去底；已有漫画独立分页与邻页预解码保持原状。
 
@@ -273,10 +275,12 @@ git clone https://github.com/smartahou/just-fun.git D:\JustFun
 | --- | --- |
 | **JustFun.cmd** | **日常唯一入口**：检查更新 → 隔离构建校验 → 安装 → 启动；更新失败时直接用现有版本启动 |
 | 更新.cmd | 只检查并更新，不启动（需要先关闭正在运行的程序）|
-| 启动.cmd | 纯离线启动，不联网检查 |
+| 启动.cmd | 跳过更新检查，直接启动已安装的本机运行版 |
 | 回退.cmd | 切换回上一份已验证的运行程序，不回滚用户数据 |
 
 首次运行直接双击 **JustFun.cmd**，按提示选择自己的媒体目录。重复双击不会打开第二个实例。详见 [本地部署使用说明](本地部署使用说明.md)。
+
+默认只监听本机 `127.0.0.1`。偶尔需要用 iPad 访问时，在工程目录的 PowerShell 运行 `.\启动.cmd --lan`，在 Safari 输入启动窗口打印的局域网地址和实际端口。仅在可信 Wi-Fi 下使用，同一私有网段的其他设备也能访问媒体和管理接口。不要配置公网端口转发。
 
 ## 模块化源码与构建
 
@@ -350,14 +354,6 @@ Just Fun is a **local-first personal workspace** for video, audio, pictures, boo
 
 **Uniform Hash policy:** Hash mode is one library-wide setting, independent of folder depth or other documents. All media in the root and nested folders use 32-character anonymous physical filenames; previously indexed original-name media are safely adopted with a write-ahead journal, preserving IDs and metadata. Nonmedia files and physical directory names are left untouched. Existing original-name media files may be renamed once on upgrade, so back up the library first. **Folder API contract:** The server explicitly returns `state: ready`, while the move picker also accepts older server responses without this field; nested folders are not silently filtered out. **Move targets:** Existing regular subfolders remain selectable even if empty, document-only, or vacated by a previous media move. Hidden caches, dependency folders and symlinks are excluded. **File operations:** Media in the library root, nested folders and data/ share the same operations. Explicit moves may target existing nested folders or managed data folders, with file-identity validation, no overwrite, rollback and per-file error reporting. H.264 compatibility encoding offers a real FFmpeg cancel action (medium preset, CRF 18), leaving source media unchanged. **Audio quality:** Video batch extraction preserves supported original audio packets via `-c:a copy`; other codecs are decoded and saved as FLAC without additional lossy compression. Original video files remain untouched. **Windows:** Clone the repository; run 更新.cmd (Update) once, then 启动.cmd (Start). 回退.cmd (Rollback) switches to a previous verified runtime without undoing user data. Git, compatible Node.js, FFmpeg/FFprobe and pinned PDF.js build assets are needed.
 
-
-### iPad mini / 局域网阅读
-
-1. Windows 首次使用先运行 `更新.cmd`，之后双击 `局域网启动.cmd`，或在普通 `启动.cmd` 中选择「2」（或命令 `node dist/douyin.js --lan --port=3865`）。启动后按原流程输入媒体目录。
-2. 电脑与 iPad mini 连接同一可信 Wi-Fi 或私有局域网，在 iPad 的 Safari 输入**启动窗口打印的完整地址**，如 `http://192.168.1.23:3865/`。端口被占用时应用会自动选择其他端口，以实际打印的为准。
-3. 若无法连接，检查电脑的 IP 是否变化、Wi-Fi 是否开启客户端隔离，以及 Windows 防火墙是否允许该端口从**专用网络**入站。不要在公用网络上开放，也不要配置路由器公网端口转发。
-
-普通 `启动.cmd` 的默认选项仍只开放电脑本机 `127.0.0.1`；菜单显示英文 `2 - iPad / LAN`，输入 `2` 则显式开启局域网模式。打开局域网访问会让同一私有网段的其他设备访问 Just Fun，不适合不可信网络。
 
 **Privacy:** Do not submit personal media, credentials, notes, cache databases, or real user paths. Optional AI features can send data to the third-party services you choose. This is not an Internet-hardened multi-user server.
 

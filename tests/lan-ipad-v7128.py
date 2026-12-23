@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""v7.128: an explicit LAN listener serves the same app on its actual local IP.
+"""Default startup only advertises loopback. Explicit LAN shows its actual IP.
 
 All files live in an isolated synthetic library. This never opens real media.
 """
@@ -31,6 +31,16 @@ def main():
         lib = root / 'library'
         lib.mkdir()
         (lib / 'safe-sample.txt').write_text('局域网测试', encoding='utf-8')
+        local_home = root / 'local-home'
+        proc, port, log = launch(ROOT / 'dist/douyin.js', lib, local_home)
+        try:
+            text = (local_home / 'server.log').read_text(encoding='utf-8', errors='replace')
+            assert f'Just Fun 已启动：http://127.0.0.1:{port}/' in text
+            assert not re.search(r'局域网|iPad|\bLAN\b', text, re.I), text
+            print('PASS default startup shows the loopback URL without LAN instructions', flush=True)
+        finally:
+            stop(proc, log)
+
         proc = log = None
         try:
             proc, port, log = launch(ROOT / 'dist/douyin.js', lib,
@@ -39,6 +49,7 @@ def main():
             assert status(local + '/manifest.webmanifest') == 200
             log_text = (root / 'home' / 'server.log').read_text(
                 encoding='utf-8', errors='replace')
+            assert '仅在可信私有网络使用' in log_text
             matches = re.findall(r'局域网访问：http://(\d+(?:\.\d+){3}):(\d+)/', log_text)
             assert matches, 'LAN startup must show a device-accessible IP'
             addresses = [address for address, printed_port in matches
