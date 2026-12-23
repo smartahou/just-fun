@@ -78,6 +78,7 @@ function jfBooksRenderView(){
     remove.title='删除书籍';remove.setAttribute('aria-label','删除书籍：'+book.title);remove.textContent='×';
     remove.addEventListener('click',async event=>{event.preventDefault();event.stopPropagation();await jfBooksConfirmDelete(book,remove);});
     const tags=jfPrefButton('标签',()=>jfPrefOpenTags('books',[book.id]));tags.className='jfBookTagButton';
+    tags.title='编辑标签';tags.setAttribute('aria-label','编辑标签：'+book.title);tags.innerHTML=jfPrefTagIcon();
     tileWrap.append(remove,tags);if(jfPrefSort.books){const rank=document.createElement('template');rank.innerHTML=jfPrefRankMarkup('books',book);tileWrap.append(rank.content);}frag.append(tileWrap);
   }
   grid.append(frag);
@@ -147,6 +148,9 @@ async function jfCloseBooks(){
   if(!document.body.classList.contains('jfBooksMode'))return true;
   // Failed note save must not let tab navigation hide unsaved text.
   if(!await jfDeskCloseReader())return false;
+  // Standalone notes stay open while jfNotesMode is set. Their panel is
+  // outside the bookshelf and would otherwise cover the next media tab.
+  jfNotesPanel.hidden=true;
   jfBooksHideDetail();clearInterval(jfBooksPoll);jfBooksPoll=null;++jfBooksEpoch;
   jfBooksRefreshQueued=false;
   document.body.classList.remove('jfBooksMode','jfNotesMode');jfBooksRoot.hidden=true;

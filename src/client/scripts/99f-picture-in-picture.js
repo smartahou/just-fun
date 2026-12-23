@@ -237,7 +237,13 @@ function jfPipBuild(queue,index,win,initialRate,ratio=jfPipRatio(null,queue[inde
     if(favorite.disabled||jfPipSession!==s)return;
     const item=jfPipFresh(jfPipCurrent(s)),value=!item.favorite;
     favorite.disabled=true;
-    try{await mediaPost('/api/media-favorite',{keys:[item.key],favorite:value});item.favorite=value;if(jfPipSession===s){jfPipPaint(s);render();}}
+    try{
+      await mediaPost('/api/media-favorite',{keys:[item.key],favorite:value});
+      // A library poll may replace allItems during either write. Reuse the
+      // captured key even when another video has since started playing.
+      jfPipFresh(item).favorite=value;
+      if(jfPipSession===s){jfPipPaint(s);render();}
+    }
     catch(e){if(jfPipSession===s)status.textContent='收藏失败：'+e.message;}
     finally{favorite.disabled=s.unavailable;}
   },'收藏');
@@ -248,7 +254,12 @@ function jfPipBuild(queue,index,win,initialRate,ratio=jfPipRatio(null,queue[inde
     if(jfPipSession!==s)return;
     const item=jfPipFresh(jfPipCurrent(s)),value=Number(rating.value);
     rating.disabled=true;
-    try{const response=await fetch('/api/update-rating',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({key:item.key,rating:value})});if(!response.ok)throw Error('保存失败');item.rating=value;if(jfPipSession===s){jfPipPaint(s);render();}}
+    try{
+      const response=await fetch('/api/update-rating',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({key:item.key,rating:value})});
+      if(!response.ok)throw Error('保存失败');
+      jfPipFresh(item).rating=value;
+      if(jfPipSession===s){jfPipPaint(s);render();}
+    }
     catch(e){if(jfPipSession===s){status.textContent='评分失败：'+e.message;jfPipPaint(s);}}
     finally{rating.disabled=s.unavailable;}
   });

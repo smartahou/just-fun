@@ -65,7 +65,10 @@ function toggleUnifiedSelection(key,shift=false) {
 // 影格 Studio 统一线性图标：与播放器工具栏同为 24px 视口、1.75px 描边。
 function studioIcon(name) {
   const paths={
-    multi:'<rect x="5" y="5" width="11" height="11" rx="2"/><path d="M9 9h10v10H9"/>',
+    multi:'<path d="M5.5 15a3 3 0 0 1-3-3V6a3 3 0 0 1 3-3H13a3 3 0 0 1 3 3"/><rect x="8" y="8.5" width="13.5" height="12" rx="3" fill="currentColor" fill-opacity=".15"/>',
+    more:'<g fill="currentColor" stroke="none"><circle cx="4.5" cy="12" r="2.15"/><circle cx="12" cy="12" r="2.15"/><circle cx="19.5" cy="12" r="2.15"/></g>',
+    grid:'<rect x="2.75" y="2.75" width="7.25" height="7.25" rx="2.15"/><rect x="14" y="2.75" width="7.25" height="7.25" rx="2.15"/><rect x="2.75" y="14" width="7.25" height="7.25" rx="2.15"/><rect x="14" y="14" width="7.25" height="7.25" rx="2.15"/>',
+    plus:'<path d="M4 12h16M12 4v16"/>',
     portrait:'<rect x="7" y="2.5" width="10" height="19" rx="2"/><path d="M11 18.5h2"/>',
     clips:'<rect x="4" y="3" width="16" height="18" rx="2"/><path d="M8 8h8M8 12h8M8 16h5"/>',
     link:'<path d="M10 14a5 5 0 0 0 7.1 0l2-2a5 5 0 0 0-7.1-7.1l-1 1M14 10a5 5 0 0 0-7.1 0l-2 2a5 5 0 0 0 7.1 7.1l1-1"/>',
@@ -75,13 +78,13 @@ function studioIcon(name) {
     minus:'<path d="M5 12h14"/>',
     image:'<rect x="3" y="4" width="18" height="16" rx="2"/><circle cx="8" cy="9" r="1.5"/><path d="m4 17 5-5 4 3 3-4 4 6"/>',
     audio:'<path d="M10 18V5l10-2v13"/><ellipse cx="7" cy="18" rx="3" ry="2"/><ellipse cx="17" cy="16" rx="3" ry="2"/>',
-    rename:'<path d="m4 16 12-12 4 4L8 20H4zM13 7l4 4"/>',
+    rename:'<path d="m4.4 15.2 11-11a3.1 3.1 0 0 1 4.4 4.4l-11 11L3 21zM13.5 6.1l4.4 4.4"/>',
     favorite:'<path d="m12 2 3 6.4 7 .9-5.1 4.9 1.2 7L12 18l-6.1 3.2 1.2-7L2 9.3l7-.9z"/>',
     export:'<path d="M12 3v13m-5-5 5 5 5-5M4 18v3h16v-3"/>',
     move:'<path d="M4 5h8l2 3h6v12H4zM10 14h7m-3-3 3 3-3 3"/>',
     select:'<rect x="4" y="4" width="16" height="16" rx="3"/><path d="m8 12 3 3 5-6"/>',
     delete:'<path d="M4 7h16M9 7V4h6v3M7 7l1 13h8l1-13M10 11v5M14 11v5"/>',
-    folder:'<path d="M3 6h7l2 2h9v11H3z"/>',
+    folder:'<path d="M2.5 11V6.5a2.5 2.5 0 0 1 2.5-2.5h4c2 0 2.3 2.5 4.5 2.5H19A2.5 2.5 0 0 1 21.5 9v2"/><rect x="2.5" y="10" width="19" height="10.5" rx="2.75" fill="currentColor" fill-opacity=".18"/>',
     repeat:'<path d="M3 8V5h12a5 5 0 0 1 5 5v1m-3-3 3 3 3-3M21 16v3H9a5 5 0 0 1-5-5v-1m3 3-3-3-3 3"/>',
     scissors:'<circle cx="6" cy="6" r="2.5"/><circle cx="6" cy="18" r="2.5"/><path d="m8 8 12 12M8 16 20 4"/>',
     volume:'<path d="M4 9v6h4l5 4V5L8 9zM17 9a4 4 0 0 1 0 6M19 6a8 8 0 0 1 0 12"/>',
@@ -704,7 +707,9 @@ document.querySelector('#photoSelectAll').onclick=()=>{
 document.querySelector('#photoDeleteSelected').onclick=()=>removePhotos([...photoSelectedKeys]);
 document.querySelector('#photoRatio').onclick=()=>{
   photoOriginalRatio=!photoOriginalRatio;
-  document.querySelector('#photoRatio .studioRatioLabel').textContent=photoOriginalRatio?'原比例':'方格';
+  const ratio=document.querySelector('#photoRatio');
+  ratio.setAttribute('aria-pressed',String(photoOriginalRatio));
+  ratio.title=photoOriginalRatio?'切换为方格布局':'切换为原比例布局';
   document.querySelector('#grid').classList.toggle('photoOriginalRatio',photoOriginalRatio);
 };
 try {const remembered=Number(localStorage.getItem('douyin-photo-cell-size'));if(remembered>=90&&remembered<=250)photoTileSize=remembered;}catch{}

@@ -324,7 +324,7 @@ function unifiedFolderTileHTML(dir) {
   const name=folderDisplayName(dir);
   return '<div class="unifiedFolderTile"><button type="button" data-open-folder="'+esc(dir)+'" class="folderEntry" title="打开 '+esc(name)+'">'+
     '<span class="studioFolderIcon" aria-hidden="true">'+studioIcon('folder')+'</span><span class="studioFolderName">'+esc(name)+'</span></button>'+
-    (allFolders.some(f=>f.relativeDir===dir&&!f.readOnly)?'<button type="button" class="unifiedFolderMore" data-folder-more="'+esc(dir)+'" aria-label="管理目录 '+esc(name)+'" title="目录操作">⋯</button>':'')+'</div>';
+    (allFolders.some(f=>f.relativeDir===dir&&!f.readOnly)?'<button type="button" class="unifiedFolderMore" data-folder-more="'+esc(dir)+'" aria-label="管理目录 '+esc(name)+'" title="目录操作">'+studioIcon('more')+'</button>':'')+'</div>';
 }
 // Esc collapses the expanded music player without pausing the audio.
 document.addEventListener('keydown',event=>{

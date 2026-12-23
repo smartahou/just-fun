@@ -264,7 +264,6 @@ function jfRenderLibraryView() {
   videoToggle.hidden=!isVideo;
   videoToggle.setAttribute('aria-pressed',String(videoViewMode==='text'));
   videoToggle.title=videoViewMode==='text'?'切换为封面视图':'切换为纯文字视图';
-  videoToggle.innerHTML=videoViewMode==='text'?'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="M5 6h14M5 12h14M5 18h14"/></svg>':'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="m5 16 5-5 4 4 3-3 4 4"/><circle cx="16" cy="9" r="1"/></svg>';
   document.querySelector('#assetFolders').style.display = 'flex';
   document.querySelector('#folderTiles').style.display = 'flex';
   document.querySelector('#folderContext').style.display = 'block';

@@ -98,6 +98,11 @@ function updateSortButtons() {
     button.hidden = mode === 'preference' ? !supportsPreference : !standard;
     button.classList.toggle('active', mode === selected);
     button.setAttribute('aria-pressed', String(mode === selected));
+    if (mode !== 'preference') {
+      const direction = mode === selected ? sortDirection : '';
+      button.dataset.direction = direction;
+      button.title = button.getAttribute('aria-label') + (direction ? (direction === 'asc' ? ' · 升序' : ' · 降序') : '');
+    }
   }
 }
 

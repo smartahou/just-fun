@@ -1416,20 +1416,20 @@ function jfFeedInteriorMarkup(item) {
                 ) +
                 '></video>' +
                 '<div class="jfTimeline" role="group" aria-label="视频播放时间轴">' +
-  '<button type="button" class="jfTimelinePlay" aria-label="播放或暂停" title="播放 / 暂停">'+'<svg viewBox="0 0 24 24" aria-hidden="true" focusable="false" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="m8 5 11 7-11 7z"/></svg>'+ '</button>' +
+  '<button type="button" class="jfTimelinePlay" aria-label="播放或暂停" title="播放 / 暂停"><svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path class="jfPlayFace" fill="currentColor" stroke="none" d="M6 4.8a1.6 1.6 0 0 1 2.4-1.4L20 10.6a1.65 1.65 0 0 1 0 2.8L8.4 20.6A1.6 1.6 0 0 1 6 19.2Z"/><path class="jfPauseFace" stroke-width="4.5" d="M7.5 5.7v12.6m9-12.6v12.6"/></svg></button>' +
   '<span class="jfTimelineTime">0:00 / --:--</span>' +
   '<div class="jfTimelineTrack">' +
     '<div class="jfAnnotationRail" data-annotation-key="' + esc(item.key) + '" aria-label="视频时间标注"></div>' +
     '<input class="jfVideoSeek" type="range" min="0" max="1000" value="0" step="0.01" aria-label="视频播放进度">' +
   '</div>' +
   '<span class="jfTimelineMarkActions" role="group" aria-label="时间标注快捷操作">' +
-    '<button type="button" class="jfTimelineMarkPoint" title="标记当前时间" aria-label="添加时间标注"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M7 4h10v16l-5-4-5 4z"/><path d="M12 7v5M9.5 9.5h5"/></svg></button>' +
-    '<button type="button" class="jfTimelineMarkRange" title="记区间起点 / 终点" aria-label="添加区间标注" aria-pressed="false"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M5 5v14M19 5v14M8 12h8M10.5 9.5 8 12l2.5 2.5M13.5 9.5 16 12l-2.5 2.5"/></svg></button>' +
+    '<button type="button" class="jfTimelineMarkPoint" title="标记当前时间" aria-label="添加时间标注"><svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M5.5 20V5.7A2.7 2.7 0 0 1 8.2 3h7.6a2.7 2.7 0 0 1 2.7 2.7V20a.8.8 0 0 1-1.2.7L12 17.3l-5.3 3.4a.8.8 0 0 1-1.2-.7Z"/><path class="jfMarkPlus" d="M12 7v6M9 10h6"/></svg></button>' +
+    '<button type="button" class="jfTimelineMarkRange" title="记区间起点 / 终点" aria-label="添加区间标注" aria-pressed="false"><svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M6 4H4.5A1.5 1.5 0 0 0 3 5.5v13A1.5 1.5 0 0 0 4.5 20H6M18 4h1.5A1.5 1.5 0 0 1 21 5.5v13a1.5 1.5 0 0 1-1.5 1.5H18"/><path class="jfMarkSpan" d="M6.5 12h11M9 9.5 6.5 12 9 14.5m6-5 2.5 2.5-2.5 2.5"/></svg></button>' +
   '</span>' +
-  '<button type="button" class="jfTimelineVolumeToggle" aria-label="静音或恢复" title="静音">'+'<svg viewBox="0 0 24 24" aria-hidden="true" focusable="false" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="M4 9v6h4l5 4V5L8 9zM17 9a4 4 0 0 1 0 6M19 6a8 8 0 0 1 0 12"/></svg>'+ '</button>' +
+  '<button type="button" class="jfTimelineVolumeToggle" aria-label="静音或恢复" title="静音"><svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path fill="currentColor" stroke="none" d="M2 10a2 2 0 0 1 2-2h3l4.7-4a1 1 0 0 1 1.7.8v14.4a1 1 0 0 1-1.7.8L7 16H4a2 2 0 0 1-2-2Z"/><path class="jfSoundWave" d="M16.5 8.6a5 5 0 0 1 0 6.8"/><path class="jfSoundWave" d="M19.2 5.8a9 9 0 0 1 0 12.4"/><path class="jfSoundMute" d="m16.3 9.4 5.2 5.2m0-5.2-5.2 5.2"/></svg></button>' +
   '<input class="jfTimelineVolume" type="range" min="0" max="1" step="0.05" value="1" aria-label="视频音量">' +
   '<button type="button" class="jfTimelineRate" title="播放倍速" aria-label="视频播放倍速" aria-expanded="false">1×</button>' +
-  '<button type="button" class="jfTimelineFullscreen" aria-label="原生全屏" title="原生全屏">'+'<svg viewBox="0 0 24 24" aria-hidden="true" focusable="false" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="M9 4H4v5m11-5h5v5M4 15v5h5m11-5v5h-5"/></svg>'+ '</button>' +
+  '<button type="button" class="jfTimelineFullscreen" aria-label="原生全屏" title="原生全屏"><svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M9 4H6.5A2.5 2.5 0 0 0 4 6.5V9m11-5h2.5A2.5 2.5 0 0 1 20 6.5V9M4 15v2.5A2.5 2.5 0 0 0 6.5 20H9m6 0h2.5a2.5 2.5 0 0 0 2.5-2.5V15"/></svg></button>' +
 '</div>' +
                 '</div>';
 

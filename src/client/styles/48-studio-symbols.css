@@ -1,0 +1,76 @@
+/* Shared chrome. Keep an icon alive through renders and animate just the
+   meaningful part of its drawing, once, when a precise pointer enters. */
+@media (prefers-reduced-motion:no-preference){
+  .studioHeader .studioSort::before{
+    transition:transform .32s cubic-bezier(.22,.86,.25,1.09),opacity .16s;
+  }
+  .studioSort [data-direction]::after,
+  #creatorToggle .creatorChevron{transition:transform .24s var(--jf-symbol-ease),opacity .15s}
+  .studioSort [data-direction] svg{transition:translate .22s var(--jf-symbol-ease)}
+  #videoViewToggle svg g{transform-origin:center;transition:opacity .16s,transform .24s var(--jf-symbol-ease)}
+  #videoViewToggle[aria-pressed=true] .jfViewCover,
+  #videoViewToggle[aria-pressed=false] .jfViewList{transform:scale(.66)}
+  .studioHeader .studioTools>button>svg,
+  #studioMediaRail button svg,#studioRailToggle svg{transition:scale .18s var(--jf-symbol-ease)}
+  .studioHeader .studioTools>button:active>svg,
+  #studioMediaRail button:active svg,#studioRailToggle:active svg{scale:.88}
+}
+@media (hover:hover) and (pointer:fine) and (prefers-reduced-motion:no-preference){
+  .studioBrandLogoOnly:not(.jfNightHold):hover img{animation:jfOrbit var(--jf-symbol-time) var(--jf-symbol-ease)}
+  .studioHeader .studioSearchWrap:hover>svg{animation:jfLook var(--jf-symbol-time) var(--jf-symbol-ease)}
+  #jfStartDuel:hover g{
+    transform-origin:12px 16px;
+    animation:jfSalute var(--jf-symbol-time) var(--jf-symbol-ease)
+  }
+  .jfLeftBlade{--jf-angle:16deg}
+  .jfRightBlade{--jf-angle:-16deg}
+  #jfManageTags:hover svg{
+    transform-origin:34% 34%;
+    animation:jfTagSwing var(--jf-symbol-time) var(--jf-symbol-ease)
+  }
+  :is(#videoViewToggle,[data-media-kind=image]):hover .jfSun,
+  #creatorToggle:hover circle,#sortPreferenceBtn:hover .jfCrown{
+    animation:jfCrest var(--jf-symbol-time) var(--jf-symbol-ease)
+  }
+  #videoViewToggle[aria-pressed=true]:hover .jfViewList path,
+  #studioNameToggle:hover path{
+    transform-origin:center;animation:jfLetter var(--jf-symbol-time) var(--jf-symbol-ease)
+  }
+  #unifiedSelectTop:hover .jfTick{stroke-dasharray:1;animation:jfCheck var(--jf-symbol-time) var(--jf-symbol-ease)}
+  #jfBooksRefresh:hover svg{animation:jfRefresh .52s var(--jf-symbol-ease)}
+  #sortRatingBtn:hover svg{animation:jfOrbit var(--jf-symbol-time) var(--jf-symbol-ease)}
+  #sortMtimeBtn:hover .jfMinuteHand{
+    transform-origin:12px 12px;animation:jfMinute .55s var(--jf-symbol-ease)
+  }
+  #studioRailToggle:hover .jfRailSpine{animation:jfPeek var(--jf-symbol-time) var(--jf-symbol-ease)}
+  #studioMediaRail button:hover .jfClap{
+    transform-origin:3px 10.7px;animation:jfClap var(--jf-symbol-time) var(--jf-symbol-ease)
+  }
+  #studioMediaRail [data-media-kind=audio]:hover svg{animation:jfOrbit var(--jf-symbol-time) var(--jf-symbol-ease)}
+  #studioMediaRail button:hover .jfLeaf{
+    transform-origin:12px 12px;animation:jfTurnLeaf .55s var(--jf-symbol-ease)
+  }
+  #studioMediaRail button:hover .jfNib{animation:jfScribble .5s var(--jf-symbol-ease)}
+  #clipShelfTop:hover svg{animation:jfCrest var(--jf-symbol-time) var(--jf-symbol-ease)}
+
+  @keyframes jfOrbit{34%{transform:rotate(-13deg) scale(1.11)}70%{transform:rotate(5deg)}}
+  @keyframes jfLook{40%{transform:translate(1px,-1px) scale(1.08)}70%{transform:translateX(-1px)}}
+  @keyframes jfSalute{
+    35%{transform:rotate(var(--jf-angle)) translateY(-1px)}
+    62%{transform:rotate(calc(var(--jf-angle) * -.28))}
+    83%{transform:rotate(calc(var(--jf-angle) * .10))}
+  }
+  @keyframes jfCrest{35%{transform:translateY(-2.5px)}66%{transform:translateY(.7px)}}
+  @keyframes jfLetter{36%{transform:scaleX(.74)}68%{transform:scaleX(1.08)}}
+  @keyframes jfCheck{from{stroke-dashoffset:1}to{stroke-dashoffset:0}}
+  @keyframes jfRefresh{to{transform:rotate(180deg)}}
+  @keyframes jfMinute{75%{transform:rotate(373deg)}to{transform:rotate(360deg)}}
+  @keyframes jfPeek{38%{transform:translateX(2.4px)}69%{transform:translateX(-.5px)}}
+  @keyframes jfClap{25%{transform:rotate(-6deg)}56%{transform:rotate(12deg)}80%{transform:rotate(-2deg)}}
+  @keyframes jfTurnLeaf{45%{transform:scaleX(.36) skewY(-9deg)}75%{transform:scaleX(1.05)}}
+  @keyframes jfScribble{25%{transform:translate(-1px,1px)}55%{transform:translate(2px,0)}75%{transform:translate(1px,1px)}}
+}
+@media (prefers-reduced-motion:reduce){
+  .studioHeader .studioActions button,.studioHeader .studioSearchWrap,
+  #studioRailToggle,body>.mediaTabs#studioMediaRail.railOpen{transition:none!important}
+}

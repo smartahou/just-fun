@@ -30,6 +30,23 @@ def main():
             page.evaluate("rememberMediaFolder('all');render();openFeed(currentRenderedItems[0].key)")
             page.wait_for_function('feedAudibleVideo()?.currentTime>0')
             timeline=page.locator('#feedScroller .jfTimeline').first
+            timeline.hover()
+            play=timeline.locator('.jfTimelinePlay')
+            expect(play.locator('.jfPauseFace')).to_be_visible()
+            play.click()
+            expect(play.locator('.jfPlayFace')).to_be_visible()
+            expect(play.locator('.jfPauseFace')).to_be_hidden()
+            speaker=timeline.locator('.jfTimelineVolumeToggle')
+            initial=page.evaluate('feedAudibleVideo().muted')
+            for muted in [not initial, initial]:
+                speaker.click()
+                expect(speaker).to_have_attribute('data-muted',str(muted).lower())
+                expect(speaker.locator('.jfSoundMute')).to_have_css('display','inline' if muted else 'none')
+                expect(speaker.locator('.jfSoundWave').first).to_have_css('display','none' if muted else 'inline')
+                assert page.evaluate('feedAudibleVideo().muted') == muted
+            play.click()
+            expect(play.locator('.jfPauseFace')).to_be_visible()
+            print('PASS playback and speaker symbols follow actual media state',flush=True)
             trigger=timeline.locator('.jfTimelineRate')
             popup=timeline.locator('.jfRatePopup')
             def set_rate(slider,position):
@@ -105,10 +122,19 @@ def main():
             assert page.evaluate('localStorage.getItem("jfPipRate")')=='1'
             panel.get_by_role('button',name='播放方式').click()
             assert page.evaluate("jfPipSession.mode==='random'")
+            # A catalogue poll can replace item objects while the server
+            # processes the write. Still send the real requests to the fixture.
+            def refresh_items(route):
+                page.evaluate("allItems=allItems.map(item=>({...item}))")
+                route.continue_()
+            page.route('**/api/media-favorite',refresh_items,times=1)
+            page.route('**/api/update-rating',refresh_items,times=1)
             panel.get_by_role('button',name='收藏').click()
             expect(panel.get_by_role('button',name='收藏')).to_have_attribute('aria-pressed','true')
             panel.get_by_role('combobox',name='评分').select_option('3.5')
             expect(panel.locator('.jfPipRating')).to_have_class(re.compile(r'\brated\b'))
+            expect(panel.get_by_role('combobox',name='评分')).to_have_value('3.5')
+            expect(panel.get_by_role('button',name='收藏')).to_have_attribute('aria-pressed','true')
             page.mouse.move(5,5)
             expect(panel.locator('.jfPipRate')).to_be_hidden()
             page.evaluate('jfPipClose()')

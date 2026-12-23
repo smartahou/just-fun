@@ -7,9 +7,9 @@ function jfFolderHasMedia(dir,kind){
 function renderVideoFolders() {
   const nav=document.querySelector('#assetFolders');
   const parts=activeFolder==='root'?[]:activeFolder.split('/');
-  const allIcon='<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect width="7" height="7" x="3" y="3" rx="1"/><rect width="7" height="7" x="14" y="3" rx="1"/><rect width="7" height="7" x="3" y="14" rx="1"/><rect width="7" height="7" x="14" y="14" rx="1"/></svg>';
-  const rootIcon='<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 20a2 2 0 0 0 2-2V8a2 2 0 0 0-2-2h-7.9a2 2 0 0 1-1.69-.9L9.6 3.9A2 2 0 0 0 7.93 3H4a2 2 0 0 0-2 2v13a2 2 0 0 0 2 2Z"/></svg>';
-  const plusIcon='<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12h14"/><path d="M12 5v14"/></svg>';
+  const allIcon=studioIcon('grid');
+  const rootIcon=studioIcon('folder');
+  const plusIcon=studioIcon('plus');
   let html='<button type="button" class="jfFoldIconBtn'+(activeFolder==='all'?' on':'')+'" data-open-folder="all" title="全部视频" aria-label="全部视频">'+allIcon+'</button>';
   if(activeFolder==='root')html+='<button type="button" class="on jfFoldIconBtn" title="原媒体目录" aria-label="原媒体目录">'+rootIcon+'</button>';
   else if(activeFolder!=='all')for(let i=0;i<parts.length;i++){
@@ -48,8 +48,8 @@ function jfRenderAssetsView() {
   const nav = document.querySelector('#assetFolders');
   let currentLabel = folderDisplayName(activeFolder);
   const folderButtons = [];
-  const allIcon='<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect width="7" height="7" x="3" y="3" rx="1"/><rect width="7" height="7" x="14" y="3" rx="1"/><rect width="7" height="7" x="3" y="14" rx="1"/><rect width="7" height="7" x="14" y="14" rx="1"/></svg>';
-  const allPlusIcon='<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12h14"/><path d="M12 5v14"/></svg>';
+  const allIcon=studioIcon('grid');
+  const allPlusIcon=studioIcon('plus');
   folderButtons.push('<button type="button" class="jfFoldIconBtn'+(activeFolder==='all'?' on':'')+'" data-open-folder="all" title="全部素材" aria-label="全部素材">'+allIcon+'</button>');
   if (activeFolder !== 'all') {
     const parts = activeFolder==='root' ? [] : activeFolder.split('/');
@@ -101,7 +101,7 @@ function jfRenderAssetsView() {
       return '<div class="unifiedFolderTile"><button type="button" class="photoAlbum" data-open-folder="'+esc(f.relativeDir)+'" title="打开相簿 '+esc(folderDisplayName(f.relativeDir))+'">'+
         '<div class="photoAlbumMosaic" data-count="'+previews.length+'">'+art+'</div><strong class="photoAlbumName">'+esc(folderDisplayName(f.relativeDir))+'</strong>'+
         '<span class="photoAlbumCount">'+files.length+' 张照片</span></button>'+
-        (allFolders.some(folder=>folder.relativeDir===f.relativeDir&&!folder.readOnly)?'<button type="button" class="unifiedFolderMore" data-folder-more="'+esc(f.relativeDir)+'" title="相簿操作" aria-label="管理相簿 '+esc(folderDisplayName(f.relativeDir))+'">⋯</button>':'')+'</div>';
+        (allFolders.some(folder=>folder.relativeDir===f.relativeDir&&!folder.readOnly)?'<button type="button" class="unifiedFolderMore" data-folder-more="'+esc(f.relativeDir)+'" title="相簿操作" aria-label="管理相簿 '+esc(folderDisplayName(f.relativeDir))+'">' + studioIcon('more') + '</button>':'')+'</div>';
     });
     document.querySelector('#folderTiles').innerHTML = imageFolders.join('');
     renderPhotoGrid(parent,items,folders);
@@ -111,7 +111,7 @@ function jfRenderAssetsView() {
       '<button type="button" class="mediaTileCheck" data-media-select="'+esc(item.key)+'" aria-label="选择音频">✓</button>'+
       '<div class="audioFileText"><div class="audioFileName">'+esc(audioDisplayName(item))+'</div>'+
       '<div class="audioFileMeta">'+esc(item.durationText || (Number(item.duration)>0 ? audioClock(item.duration) : '--:--'))+'<span class="audioFileSize"> · '+esc(item.sizeText||'')+'</span></div>'+audioRatingHTML(item)+'</div>'+
-      '<button type="button" class="unifiedMore" data-media-more="'+esc(item.key)+'" aria-label="更多文件操作">⋯</button>'+
+      '<button type="button" class="unifiedMore" data-media-more="'+esc(item.key)+'" aria-label="更多文件操作">' + studioIcon('more') + '</button>'+
       '<div class="audioFileActions">'+(item.readOnly?'':'<button type="button" class="audioFileRename" data-rename-audio="'+esc(item.key)+'" title="重命名（F2）" aria-label="重命名 '+esc(audioDisplayName(item))+'">✎</button>')+
       '<button type="button" class="audioFileDelete" data-delete-asset="'+esc(item.key)+'" title="删除文件" aria-label="删除 '+esc(audioDisplayName(item))+'">×</button></div>'+ '</article>'
     ).join(''):(folders.length?'':'<div class="empty">暂无音频，拖入 data 目录后会自动入库</div>'));
@@ -126,7 +126,7 @@ function photoTileHTML(item,index) {
   const label = unifiedMediaName(item);
   return '<button type="button" draggable="true" class="pictureTile mediaTile'+(photoSelectedKeys.has(item.key)?' selected unifiedSelected':'')+'" data-media-key="'+esc(item.key)+'" data-favorite="'+(item.favorite?'true':'false')+'" data-picture-index="'+index+'" title="'+esc(label)+'" aria-label="'+esc(label)+'">'+
     '<img loading="lazy" decoding="async" alt="'+esc(label)+'" src="/api/image-thumb/'+esc(item.key)+'">'+
-    jfPrefRankMarkup('image',item)+'<span class="photoCheck" aria-hidden="true">✓</span><span class="jfPhotoTagEdit" role="button" tabindex="0" data-jf-edit-tags="'+esc(item.key)+'" title="编辑标签" aria-label="编辑标签">'+jfPrefTagIcon()+'</span>'+(item.livePhoto?'<span class="jfLivePhotoMark" title="实况照片">LIVE</span>':'')+'<span class="photoTileName">'+esc(label)+'</span><span class="unifiedMore" role="button" tabindex="0" data-media-more="'+esc(item.key)+'" aria-label="更多操作">⋯</span></button>';
+    jfPrefRankMarkup('image',item)+'<span class="photoCheck" aria-hidden="true">✓</span><span class="jfPhotoTagEdit" role="button" tabindex="0" data-jf-edit-tags="'+esc(item.key)+'" title="编辑标签" aria-label="编辑标签">'+jfPrefTagIcon()+'</span>'+(item.livePhoto?'<span class="jfLivePhotoMark" title="实况照片">LIVE</span>':'')+'<span class="photoTileName">'+esc(label)+'</span><span class="unifiedMore" role="button" tabindex="0" data-media-more="'+esc(item.key)+'" aria-label="更多操作">' + studioIcon('more') + '</span></button>';
 }
 function renderPhotoGrid(parent,items,folders) {
   if (photoObserver) {photoObserver.disconnect();photoObserver=null;}

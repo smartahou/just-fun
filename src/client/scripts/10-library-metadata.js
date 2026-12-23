@@ -10,7 +10,7 @@ function videoTextCard(item,stars){
   return '<article class="card mediaTile videoTextTile'+(mediaSelectedKeys.has(item.key)?' unifiedSelected':'')+'" data-key="'+key+'" data-media-key="'+key+'" data-favorite="'+(item.favorite?'true':'false')+'" tabindex="0" title="双击卡片播放">'+
     '<button type="button" class="mediaTileCheck" data-media-select="'+key+'" aria-label="选择视频">✓</button>'+
     '<div class="videoTextContent">'+
-      '<div class="videoTextHeading"><span class="titleText" data-key="'+key+'" title="'+title+'">'+title+'</span>'+jfPrefRankMarkup('video',item)+'<button type="button" class="unifiedMore" data-media-more="'+key+'" aria-label="更多文件操作">⋯</button></div>'+
+      '<div class="videoTextHeading"><span class="titleText" data-key="'+key+'" title="'+title+'">'+title+'</span>'+jfPrefRankMarkup('video',item)+'<button type="button" class="unifiedMore" data-media-more="'+key+'" aria-label="更多文件操作">'+studioIcon('more')+'</button></div>'+
       (author?'<div class="videoTextAuthor"><span class="creatorText" data-key="'+key+'" title="双击编辑作者：'+esc(author)+'">'+esc(author)+'</span>'+(item.creatorLink?'<a class="creatorLinkBtn" target="_blank" rel="noopener noreferrer" href="'+esc(item.creatorLink)+'" aria-label="作者链接">↗</a>':'')+'</div>':'')+
       '<div class="videoTextMeta">'+meta+'</div>'+
       '<div class="videoTextFoot"><div class="stars" data-key="'+key+'" data-rating="'+Number(item.rating||0)+'">'+stars+'<span class="ratingValue">'+Number(item.rating||0).toFixed(1)+'</span></div>'+
@@ -31,7 +31,7 @@ function card(item) {
         );
 
       return (
-        '<button class="ratingStar" type="button">' +
+        '<button class="ratingStar" type="button" aria-label="评分 ' + n + '">' +
           '<span class="ratingStarBase">★</span>' +
           '<span class="ratingStarFill" style="width:' + fill + '%">★</span>' +
         '</button>'
@@ -72,7 +72,7 @@ function card(item) {
           <div class="stars" data-key="${esc(item.key)}" data-rating="${Number(item.rating || 0)}">${stars}<span class="ratingValue">${Number(item.rating || 0).toFixed(1)}</span></div>
           <div class="iconActions">
             <button type="button" class="iconBtn jfCardTagEdit" data-jf-edit-tags="${esc(item.key)}" title="编辑标签" aria-label="编辑标签">${jfPrefTagIcon()}</button>
-            <button type="button" class="unifiedMore" data-media-more="${esc(item.key)}" title="更多文件操作" aria-label="更多文件操作">⋯</button>
+            <button type="button" class="unifiedMore" data-media-more="${esc(item.key)}" title="更多文件操作" aria-label="更多文件操作">${studioIcon('more')}</button>
             <button class="iconBtn multiBtn" type="button" data-key="${esc(item.key)}" title="多开" aria-label="多开">${studioIcon('multi')}</button>
             <button class="iconBtn deleteBtn" type="button" data-key="${esc(item.key)}" title="删除媒体" aria-label="删除媒体">${studioIcon('delete')}</button>
           </div>

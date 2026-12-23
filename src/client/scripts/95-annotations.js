@@ -395,7 +395,12 @@ function jfTimelineUpdate(video){
   ui.querySelector('.jfTimelinePlay').dataset.playing=String(!video.paused);
   ui.querySelector('.jfTimelinePlay').setAttribute('aria-label',video.paused?'播放':'暂停');
   ui.querySelector('.jfTimelineVolume').value=video.muted?'0':String(video.volume);
-  ui.querySelector('.jfTimelineVolumeToggle').setAttribute('aria-label',video.muted?'恢复声音':'静音');
+  const speaker=ui.querySelector('.jfTimelineVolumeToggle');
+  if(speaker.dataset.muted!==String(video.muted)){
+    speaker.dataset.muted=String(video.muted);
+    speaker.title=video.muted?'恢复声音':'静音';
+    speaker.setAttribute('aria-label',speaker.title);
+  }
   jfSyncFeedRate(ui,video.playbackRate);
   const key=video.closest('.feedItem')?.dataset.key;
   ui.querySelector('.jfTimelineMarkRange')?.setAttribute('aria-pressed',String(Boolean(key&&jfAnnotationPendingRanges.has(key))));

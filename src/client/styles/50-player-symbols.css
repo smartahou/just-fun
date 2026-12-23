@@ -1,0 +1,99 @@
+/* Playback glass. Keep the native hit targets fixed when a symbol moves. */
+#feedOverlay .feedHeader>button,
+#feedToolPanel,
+#feedOverlay .jfTimeline{
+  background:linear-gradient(155deg,#303944ba,#0b1019c9) !important;
+  border-color:#ffffff26 !important;
+  box-shadow:inset 0 1px #ffffff0b,0 5px 22px #0003 !important;
+}
+#feedOverlay .feedHeader>button{color:#f5f8ff !important}
+#feedOverlay .feedHeader>button svg,#feedToolPanel .feedToolGlyph svg{stroke-width:1.85 !important}
+#feedToolPanel .feedToolGlyph,#feedToolPanel .feedToolGlyph svg{opacity:1}
+#feedToolPanel .feedTool:not(.active,.set,.done,.armed,[aria-pressed=true],#feedDelete){
+  background:#ffffff08 !important;
+  border-color:#ffffff0b !important;
+  box-shadow:inset 0 1px #ffffff06 !important;
+}
+#feedOverlay .feedHeader>button:is([aria-expanded=true],[aria-pressed=true]),
+#feedToolPanel .feedTool:is(.active,.set):not(.armed,#feedGhostLoop){
+  color:var(--jf-amber) !important;
+  border-color:#ffc96d52 !important;
+  background:#312a22d9 !important;
+}
+#feedRatingToggle[aria-pressed=true] svg{fill:currentColor}
+#feedOverlay #feedGhostLoop[aria-busy=true] .feedToolGlyph{display:none !important}
+#feedOverlay #feedGhostLoop[aria-busy=true] .feedToolLabel{display:block !important}
+#feedOverlay .jfTimelinePlay svg{display:block}
+#feedOverlay .jfTimelinePlay::after{content:none}
+.jfTimelinePlay[data-playing=true] .jfPlayFace,
+.jfTimelinePlay:not([data-playing=true]) .jfPauseFace,
+.jfTimelineVolumeToggle[data-muted=true] .jfSoundWave,
+.jfTimelineVolumeToggle:not([data-muted=true]) .jfSoundMute{display:none}
+#feedOverlay .jfTimelineRate{border-radius:10px}
+#feedOverlay .jfTimeline :is(.jfTimelinePlay,.jfTimelineVolumeToggle,.jfTimelineFullscreen,.jfTimelineRate):focus-visible{
+  outline:2px solid var(--jf-amber);
+  outline-offset:1px;
+}
+
+@media (hover:hover) and (pointer:fine){
+  #feedOverlay .feedHeader>button:not([aria-pressed=true],[aria-expanded=true]):hover,
+  #feedOverlay #feedToolPanel .feedTool:not(:disabled,.active,.set,.done,.armed,[aria-pressed=true],#feedDelete):hover{
+    color:white !important;
+    background:#505864a8 !important;
+    border-color:#ffffff38 !important;
+  }
+  #feedOverlay .jfTimelineRate:hover{background:var(--jf-amber-soft);color:var(--jf-amber)}
+}
+
+@media (hover:hover) and (pointer:fine) and (prefers-reduced-motion:no-preference){
+  #feedOverlay .feedHeader svg,#feedOverlay .jfTimeline button svg{transform-origin:center}
+  #feedOverlay .feedHeader>button,#feedOverlay .jfTimeline>button{
+    transition-property:background-color,border-color,color,opacity;
+    transition-duration:.18s;
+  }
+  #feedToolsToggle:hover circle,#feedRailToggle:hover .jfRailThumbs,
+  #feedAudio:enabled:hover svg{animation:jfPlayerHop var(--jf-symbol-time) var(--jf-symbol-ease)}
+  #feedToolsToggle:hover circle:nth-child(2){animation-delay:55ms}
+  #feedToolsToggle:hover circle:nth-child(3){animation-delay:110ms}
+  #feedOverlay button:enabled:hover .jfSoundWave{
+    transform-origin:50% 50%;
+    animation:jfPlayerRipple var(--jf-symbol-time) var(--jf-symbol-ease);
+  }
+  #feedOverlay button:enabled:hover .jfSoundWave+.jfSoundWave{animation-delay:65ms}
+  #feedOverlay button:enabled:hover .jfMarkPlus,
+  #feedScreenshot:enabled:hover circle:first-of-type{
+    transform-box:fill-box;transform-origin:center;
+    animation:jfPlayerLens var(--jf-symbol-time) var(--jf-symbol-ease);
+  }
+  #feedOverlay button:enabled:hover .jfMarkSpan,
+  #feedOverlay .jfTimelineFullscreen:hover svg,
+  #feedFilter:enabled:hover svg{
+    transform-origin:center;
+    animation:jfPlayerExpand var(--jf-symbol-time) var(--jf-symbol-ease);
+  }
+  #feedOverlay .jfTimelinePlay:hover svg,
+  #feedOverlay .jfTimelineVolumeToggle:hover .jfSoundMute,
+  #feedRatingToggle:hover svg{
+    animation:jfPlayerAccent var(--jf-symbol-time) var(--jf-symbol-ease);
+  }
+  #feedPip:enabled:hover rect,#feedMulti:enabled:hover rect{
+    animation:jfPlayerWindow var(--jf-symbol-time) var(--jf-symbol-ease);
+  }
+  #feedRotate:enabled:hover svg,#feedABLoop:enabled:hover svg{
+    animation:jfPlayerTurn var(--jf-symbol-time) var(--jf-symbol-ease);
+  }
+  #feedOverlay .jfTimelineRate{position:relative;overflow:hidden}
+  #feedOverlay .jfTimelineRate:hover::before{
+    content:"";position:absolute;inset:0;pointer-events:none;
+    background:linear-gradient(112deg,transparent 25%,#fff5cc38,transparent 75%);
+    animation:jfPlayerSweep var(--jf-symbol-time) ease-out both;
+  }
+  @keyframes jfPlayerHop{38%{transform:translateY(-2.5px)}72%{transform:translateY(.5px)}}
+  @keyframes jfPlayerRipple{40%{transform:translateX(1px) scaleY(1.2);opacity:.46}}
+  @keyframes jfPlayerLens{36%{transform:scale(.58)}72%{transform:scale(1.08)}}
+  @keyframes jfPlayerExpand{45%{transform:scale(1.15)}}
+  @keyframes jfPlayerAccent{42%{transform:scale(1.12) rotate(-6deg)}76%{transform:rotate(2deg)}}
+  @keyframes jfPlayerWindow{42%{transform:translate(-2px,-2px)}}
+  @keyframes jfPlayerTurn{45%{transform:rotate(24deg)}}
+  @keyframes jfPlayerSweep{from{transform:translateX(-100%)}to{transform:translateX(100%)}}
+}

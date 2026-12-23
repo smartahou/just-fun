@@ -28,7 +28,14 @@ with tempfile.TemporaryDirectory(prefix='jf-architecture-test-zoom-692-') as tem
    photo=page.locator('.photoImageSurface').bounding_box();assert photo
    x=photo['x']+photo['width']*.5;y=photo['y']+photo['height']*.5
    page.mouse.move(x,y)
-   page.mouse.wheel(0,-100);page.wait_for_timeout(70)
+   # v6.96 made the default faster. Exercise it before the original
+   # 1.0 sensitivity checks, then restore the default before pinching.
+   page.mouse.wheel(0,-100)
+   page.wait_for_function('photoViewerScale>1')
+   check('Default sensitivity zooms by about 21%',1.20<page.evaluate('photoViewerScale')<1.23)
+   page.evaluate('setPhotoScale(1);jfPhotoSetZoomSpeed(1)')
+   page.mouse.wheel(0,-100)
+   page.wait_for_function('photoViewerScale>1')
    value=page.evaluate('photoViewerScale')
    check('Standard wheel is moderate near 12.5%, neither old 8.9% nor 16%',1.119<value<1.135)
    page.mouse.wheel(0,100);page.wait_for_timeout(70)
@@ -41,6 +48,7 @@ with tempfile.TemporaryDirectory(prefix='jf-architecture-test-zoom-692-') as tem
    check('Oversized wheel event capped to a moderate jump',1.70<page.evaluate('photoViewerScale')<1.90)
    page.evaluate('setPhotoScale(1)')
    check('Gallery zoom still clamps at 1x and 8x',page.evaluate('''()=>{setPhotoScale(.25);const a=photoViewerScale;setPhotoScale(900);const b=photoViewerScale;setPhotoScale(1);return a===1&&b===8;}'''))
+   page.evaluate('jfPhotoSetZoomSpeed(1.6)')
    session=ctx.new_cdp_session(page)
    def touch(points,kind): session.send('Input.dispatchTouchEvent',{'type':kind,'touchPoints':[{'x':xx,'y':yy,'id':i+1} for i,(xx,yy) in enumerate(points)]})
    touch([(x-40,y),(x+40,y)],'touchStart')

@@ -53,7 +53,10 @@
     "src/client/styles/44-pip.css",
     "src/client/styles/45-portrait-motion.css",
     "src/client/styles/46-video-enhancement.css",
-    "src/client/styles/47-starry-night.css"
+    "src/client/styles/47-starry-night.css",
+    "src/client/styles/48-studio-symbols.css",
+    "src/client/styles/49-media-symbols.css",
+    "src/client/styles/50-player-symbols.css"
   ],
   "scripts": [
     "src/client/scripts/00-state-and-api.js",

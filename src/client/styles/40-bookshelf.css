@@ -62,8 +62,8 @@ body.jfBooksMode .studioSearchWrap{display:flex!important;flex:1 1 340px!importa
 body.jfBooksMode #search{display:none!important}
 .studioSearchWrap #jfBooksSearch{display:none;width:100%;min-width:0;height:100%;border:0!important;outline:0!important;background:transparent!important;color:#e8f4f6;font:inherit;font-size:13px;padding:0;box-shadow:none!important}
 body.jfBooksMode .studioSearchWrap #jfBooksSearch{display:block!important}
-body.jfBooksMode .studioActions>*:not(#jfBooksRefresh,.jfPrefAction,.studioSort){display:none!important}
-#jfBooksRefresh{display:none!important;flex:none;height:39px;width:39px;padding:8px;background:transparent!important;border:0!important;border-radius:11px!important}
+body.jfBooksMode .studioTools>button:not(#jfBooksRefresh,.jfPrefAction){display:none!important}
+#jfBooksRefresh{display:none!important}
 body.jfBooksMode:not(.jfNotesMode) #jfBooksRefresh{display:grid!important}
 body.jfBooksMode #jfBooksRefresh svg{width:20px;height:20px}
 body.jfBooksMode .jfBooksWorkspace{width:min(1440px,100%);padding:24px clamp(24px,4vw,58px) 100px}

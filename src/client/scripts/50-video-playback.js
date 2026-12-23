@@ -1255,7 +1255,8 @@ function updateFeedABUi() {
     const active=Boolean(ghostPlayback && ghostPlayback.key===currentFeedKey);
     ghostButton.classList.toggle('active',active);
     ghostButton.setAttribute('aria-pressed',String(active));
-    ghostButton.textContent=ghostPreparing ? '生成中…' : '鬼畜';
+    ghostButton.setAttribute('aria-busy',String(ghostPreparing));
+    ghostButton.querySelector('.feedToolLabel').textContent=ghostPreparing ? '生成中…' : '鬼畜';
     ghostButton.disabled=ghostPreparing;
   }
   const item =

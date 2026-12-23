@@ -260,9 +260,6 @@ body.studioHideVideoNames[data-studio-mode=video] #grid.videoTextGrid .titleText
 #grid.videoTextGrid .videoTextTile:hover>.videoTextMulti,#grid.videoTextGrid .videoTextTile>.videoTextMulti:focus-visible{opacity:1;pointer-events:auto}
 #grid.videoTextGrid .videoTextMeta .creatorText{font-size:10px!important;font-weight:450!important;color:#9cafc4!important;display:inline!important;min-height:0!important;padding:0!important;white-space:nowrap!important}
 #grid.videoTextGrid .videoTextMeta .creatorLinkBtn{font-size:11px!important;display:inline-flex!important;vertical-align:middle!important}
-.studioActions #videoViewToggle{display:inline-flex;align-items:center;justify-content:center;width:38px!important;min-width:38px!important;padding:8px!important;flex:0 0 38px}
-.studioActions #videoViewToggle svg{width:18px!important;height:18px!important;display:block}
-.studioActions #videoViewToggle[hidden]{display:none!important}
 /* Only the outer rename group has a subtle border; the input never shows a nested focus ring. */
 .unifiedRenameRow #unifiedRenameInput,.unifiedRenameRow #unifiedRenameInput:focus,.unifiedRenameRow #unifiedRenameInput:focus-visible{border:0!important;outline:0!important;box-shadow:none!important;background:transparent!important;appearance:none!important;-webkit-appearance:none!important}
 .unifiedRenameRow:focus-within{border-color:#b2cff574!important;box-shadow:0 0 0 1px #b2cff518!important}

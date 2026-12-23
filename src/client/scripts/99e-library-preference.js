@@ -3,20 +3,20 @@
 const jfPrefFilters={video:[],image:[],books:[]};
 const jfPrefAny={video:false,image:false,books:false};
 const jfPrefRecent={video:[],image:[],books:[]};
-function jfPrefTagIcon(){return '<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 13.5 13.5 20a2 2 0 0 1-2.8 0L3 12.3V4h8.3L20 12a1 1 0 0 1 0 1.5Z"/><circle cx="7.5" cy="8" r="1"/></svg>';}
+function jfPrefTagIcon(){return '<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linejoin="round" aria-hidden="true"><path d="M3 10.8V5.5A2.5 2.5 0 0 1 5.5 3h5.3a4 4 0 0 1 2.8 1.17l6.8 6.8a2.55 2.55 0 0 1 0 3.6l-5.83 5.83a2.55 2.55 0 0 1-3.6 0l-6.8-6.8A4 4 0 0 1 3 10.8Z"/><circle cx="8" cy="8" r="1.65" fill="currentColor" stroke="none"/></svg>';}
 function jfPrefRankMarkup(kind,item){
   if(!jfPrefSort[kind])return '';
   const photo=kind==='image',tag=photo?'span':'button',attrs=photo?' role="button" tabindex="0"':' type="button"';
   const key=esc(jfPrefId(item)),active=!!item.preferenceDivider;
-  function button(action,label,path,title=label){
+  function button(action,label,base,detail,title=label){
     const pressed=action==='divider'?' aria-pressed="'+active+'"':'';
     return '<'+tag+attrs+' draggable="false" data-jf-rank-action="'+action+'" data-jf-pref-'+action+'="'+key+'" title="'+title+'" aria-label="'+label+'"'+pressed+'>'+
-      '<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="'+path+'"/></svg></'+tag+'>';
+      '<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="'+base+'"/><path d="'+detail+'"/></svg></'+tag+'>';
   }
   return '<span class="jfPrefActions">'+
-    button('top','置顶','M5 4h14M12 20V8m-5 5 5-5 5 5')+
-    button('bottom','置底','M5 20h14M12 4v12m-5-5 5 5 5-5')+
-    (kind==='video'?button('divider',active?'取消分水岭':'设为分水岭','M5 21V4m0 1c5-5 9 4 15-1v10c-6 5-10-4-15 1',active?'取消分水岭':'设为分水岭 · 新视频排在此后'):'')+
+    button('top','置顶','M4 3.5h16','M12 21V8m-5.5 5.5L12 8l5.5 5.5')+
+    button('bottom','置底','M4 20.5h16','M12 3v13m-5.5-5.5L12 16l5.5-5.5')+
+    (kind==='video'?button('divider',active?'取消分水岭':'设为分水岭','M4.5 21V4.6','M4.5 4.6c6-4.7 9.5 3.6 16-1v10.8c-6.5 4.6-10-3.7-16 1Z',active?'取消分水岭':'设为分水岭 · 新视频排在此后'):'')+
     '</span>';
 }
 function jfPrefId(item){return item.key||item.id;}
