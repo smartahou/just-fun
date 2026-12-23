@@ -2,7 +2,6 @@
 /* Independent tag filter and preference ranking for each library. */
 const jfPrefFilters={video:[],image:[],books:[]};
 const jfPrefAny={video:false,image:false,books:false};
-const jfPrefSort={video:false,image:false,books:false};
 const jfPrefRecent={video:[],image:[],books:[]};
 function jfPrefTagIcon(){return '<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 13.5 13.5 20a2 2 0 0 1-2.8 0L3 12.3V4h8.3L20 12a1 1 0 0 1 0 1.5Z"/><circle cx="7.5" cy="8" r="1"/></svg>';}
 function jfPrefTopMarkup(kind,key,span=false){
@@ -32,24 +31,27 @@ function jfPrefTags(kind){
 }
 function jfPrefRenderBar(kind){
   const bar=document.getElementById(kind==='books'?'jfBooksPreference':'jfMediaPreference');
-  if(!bar)return;
-  bar.hidden=!jfPrefFilters[kind]||(kind==='books'&&document.body.classList.contains('jfNotesMode'));
-  if(bar.hidden)return;
-  const tags=jfPrefTags(kind),list=jfPrefFilters[kind];
+  updateSortButtons();
+  const list=jfPrefFilters[kind];
+  const tags=list?jfPrefTags(kind):[];
   bar.replaceChildren();
-  const controls=document.createElement('div');controls.className='jfPrefControls';
-  const sort=jfPrefButton('偏好排序',()=>{jfPrefSort[kind]=!jfPrefSort[kind];jfPrefRefresh(kind);});
-  sort.setAttribute('aria-pressed',String(jfPrefSort[kind]));
-  controls.append(jfPrefButton('开始对决',()=>jfPrefDuel(kind)),sort,jfPrefButton('管理标签',()=>jfPrefManage(kind)));
-  if(list.length)controls.append(jfPrefButton(jfPrefAny[kind]?'任意满足':'同时满足',()=>{jfPrefAny[kind]=!jfPrefAny[kind];jfPrefRefresh(kind);}),jfPrefButton('清除筛选',()=>{list.length=0;jfPrefRefresh(kind);}));
-  if(jfPrefSort[kind]){
-    const hint=document.createElement('span');hint.className='jfPrefDragHint';hint.textContent=kind==='video'?'拖动调整排名 · 多选后整组拖动 · ↑ 一键置顶':'拖动调整排名 · ↑ 一键置顶';controls.append(hint);
-  }
-  bar.append(controls);
+  bar.hidden=!tags.length&&!list?.length;
+  if(bar.hidden)return;
   const chips=document.createElement('div');chips.className='jfPrefChips';
-  for(const {tag,count} of tags){const b=jfPrefButton(tag+' '+count,()=>jfPrefToggleTag(kind,tag));b.setAttribute('aria-pressed',String(list.some(t=>t.toLowerCase()===tag.toLowerCase())));chips.append(b);}
-  if(tags.length)bar.append(chips);
-  else {const empty=document.createElement('span');empty.className='jfPrefEmpty';empty.textContent='暂无标签 · 在资源卡片上添加';bar.append(empty);}
+  for(const {tag,count} of tags){
+    const b=jfPrefButton(tag+' '+count,()=>jfPrefToggleTag(kind,tag));
+    b.setAttribute('aria-pressed',String(list.some(t=>t.toLowerCase()===tag.toLowerCase())));
+    chips.append(b);
+  }
+  bar.append(chips);
+  if(list.length){
+    const controls=document.createElement('div');controls.className='jfPrefControls';
+    if(list.length>1)controls.append(jfPrefButton(jfPrefAny[kind]?'任意满足':'同时满足',()=>{jfPrefAny[kind]=!jfPrefAny[kind];jfPrefRefresh(kind);}));
+    const clear=jfPrefButton('',()=>{list.length=0;jfPrefRefresh(kind);});
+    clear.title='清除筛选';clear.setAttribute('aria-label',clear.title);
+    clear.innerHTML='<svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18"/></svg>';
+    controls.append(clear);bar.append(controls);
+  }
 }
 async function jfPrefPost(body){return mediaPost('/api/library-preference',body);}
 async function jfPrefReload(kind){
@@ -98,6 +100,7 @@ function jfPrefManage(kind){
   const paint=()=>{
     body.replaceChildren();const tags=new Map();for(const k of ['video','image','books'])for(const {tag,count} of jfPrefTags(k)){const norm=tag.toLowerCase(),v=tags.get(norm)||{tag,count:0};v.count+=count;tags.set(norm,v);}
     const run=async(action,from,to)=>{if(busy)return;busy=true;try{await jfPrefPost({action,from,to});for(const list of Object.values(jfPrefFilters)){const next=[...new Map(list.flatMap(t=>t.toLowerCase()===from.toLowerCase()?(to?[to]:[]):[t]).map(t=>[t.toLowerCase(),t])).values()];list.splice(0,list.length,...next);}await jfPrefReload(kind);if(d.open)paint();}catch(e){alert(e.message);}finally{busy=false;}};
+    if(!tags.size)body.textContent='暂无标签';
     for(const {tag,count} of tags.values()){
       const row=document.createElement('div');row.className='jfPrefControls';
       const input=document.createElement('input');input.value=tag;input.maxLength=32;input.setAttribute('aria-label','重命名 '+tag);
@@ -310,8 +313,8 @@ for(const root of [document.getElementById('grid'),document.getElementById('jfBo
     jfPrefDrag={kind,key,keys,root};
     event.dataTransfer.effectAllowed='move';
     event.dataTransfer.setData('text/plain','justfun-preference:'+keys.join(','));
-    if(kind==='video'&&mediaSelectMode){
-      // Existing folder drop targets can still accept the same selected group.
+    if(kind!=='books'){
+      // Dropping on a folder must still move files when ranking is the default.
       unifiedDragKeys=keys.slice();document.body.classList.add('unifiedDragging');
     }
     jfPrefPaintDragging(root);
@@ -350,4 +353,3 @@ for(const root of [document.getElementById('grid'),document.getElementById('jfBo
 document.addEventListener('dragend',()=>{if(jfPrefDrag)jfPrefFinishDrag();else jfPrefStopAutoScroll();jfClearUnifiedDrag();},true);
 jfPrefRenderBar(libraryMode);
 document.getElementById('jfBatchTags').onclick=()=>jfPrefOpenTags(libraryMode,[...mediaSelectedKeys]);
-document.querySelectorAll('#sortRatingBtn,#sortMtimeBtn,#assetFolders').forEach(el=>el.addEventListener('click',e=>{if(el.id==='assetFolders'&&!e.target.closest('#fileSort'))return;if(jfPrefSort[libraryMode]){jfPrefSort[libraryMode]=false;jfPrefRefresh(libraryMode);}}));

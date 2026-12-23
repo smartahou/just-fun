@@ -177,6 +177,7 @@ function setPhotoScale(scale,cx,cy){
 
 let selectedCreator = '';
 let creatorOpen = false;
+const jfPrefSort = {video:true, image:true, books:true};
 let sortMode = 'rating';
 let sortDirection = 'desc';
 let lastStamp = '';

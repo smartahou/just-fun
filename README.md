@@ -4,7 +4,9 @@
 >
 > Immersion first, tools second. A local-first media, reading and note-taking workspace.
 
-**当前版本：v7.204 / Current version: v7.204** · 持续迭代 / Actively evolving
+**当前版本：v7.205 / Current version: v7.205** · 持续迭代 / Actively evolving
+
+**v7.205 · 偏好排序与图标顶栏**　视频、图片和书架默认按偏好排序。视频顶栏右侧依次为皇冠、星级和时间。交叉双剑用于开始对决，标签图标打开标签管理，T 控制文件名显示。没有标签时自动收起筛选行。[查看验证记录](GOVERNANCE-CHECKPOINT-v7.205.md)。
 
 **v7.204 · 精简启动**　双击 `启动.cmd` 直接进入本机模式，按原流程输入媒体目录。已移除模式选择、独立的局域网启动脚本和日常启动时的 iPad 提示。需要跨设备访问时仍可手动传入 `--lan`。[查看验证记录](GOVERNANCE-CHECKPOINT-v7.204.md)。
 

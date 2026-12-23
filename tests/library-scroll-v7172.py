@@ -24,7 +24,8 @@ def main():
                     libraryMode='video';activeFolder='all';selectedCreator='';unifiedFavoriteOnly=false;
                     document.getElementById('search').value='';
                     allItems=Array.from({length:546},(_,i)=>({key:i.toString(16).padStart(16,'0'),kind:'video',relativeDir:'root',title:'视频 '+i,originalName:'video'+i+'.mp4',resolution:i%3?'720x1280':'1280x720',rating:4,modifiedTimeMs:i,mediaUrl:'/media/fixture'}));
-                    allFolders=[];jfPrefSort.video=true;render();
+                    allFolders=[];render();
+                    if(!jfPrefSort.video)throw Error('new video library must start in preference order');
                 }""")
                 page.evaluate("window.scrollTo(0,3600)")
                 page.wait_for_timeout(180)
@@ -45,6 +46,7 @@ def main():
                     if(!source)throw Error('no visible drag source');
                     window.jfTestDragSource=source;
                     source.dispatchEvent(new DragEvent('dragstart',{bubbles:true,cancelable:true,dataTransfer:new DataTransfer()}));
+                    if(unifiedDragKeys.length!==1||unifiedDragKeys[0]!==source.dataset.mediaKey)throw Error('single ranked video lost folder drag');
                     document.body.dispatchEvent(new DragEvent('dragover',{bubbles:true,cancelable:true,clientX:640,clientY:innerHeight-2,dataTransfer:new DataTransfer()}));
                 }""")
                 page.wait_for_timeout(1300)

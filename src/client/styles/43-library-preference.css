@@ -1,16 +1,26 @@
 
-.jfPreferenceBar{padding:8px 16px;display:grid;gap:8px}.jfPreferenceBar[hidden],.jfBooksMode #jfMediaPreference,.jfNotesMode #jfBooksPreference{display:none!important}
+.jfPreferenceBar[hidden],.jfBooksMode #jfMediaPreference,.jfNotesMode #jfBooksPreference{display:none!important}
 .jfPrefControls,.jfPrefChips{display:flex;align-items:center;flex-wrap:wrap;gap:7px}.jfPrefChips{max-height:132px;overflow:auto}
 .jfPreferenceBar button,.jfPrefDialog button,.jfBookTagButton,#jfBatchTags{border:1px solid currentColor;border-radius:16px;padding:5px 12px;background:transparent;color:inherit;font:inherit;cursor:pointer}
-.jfPreferenceBar button[aria-pressed=true],.jfPrefDialog button[aria-pressed=true]{background:#547ba7;color:#fff;border-color:#547ba7}.jfPreferenceBar button:disabled,.jfPrefDialog button:disabled{opacity:.4;cursor:default}
+.jfPrefDialog button[aria-pressed=true]{background:#547ba7;color:#fff;border-color:#547ba7}.jfPreferenceBar button:disabled,.jfPrefDialog button:disabled{opacity:.4;cursor:default}
 .jfPrefDialog{color:#e7eaf0;background:#22252b;border:1px solid #4a4f59;border-radius:16px;padding:18px;width:min(680px,94vw);max-height:88dvh;overflow:auto}.jfPrefDialog::backdrop{background:#000a}
 .jfPrefDialog header{display:flex;justify-content:space-between;align-items:center;margin-bottom:16px}.jfPrefDialogBody{display:grid;gap:14px}.jfPrefDialog input{color:inherit;background:#14171c;border:1px solid #555;border-radius:8px;padding:8px;min-width:0;max-width:100%}
 .jfDuelDialog{width:min(1150px,96vw)}.jfDuelStage{display:grid;grid-template-columns:1fr 1fr;gap:12px}.jfDuelItem{min-width:0;display:flex;flex-direction:column;gap:8px;align-items:stretch;text-align:center}.jfDuelItem video,.jfDuelItem img{width:100%;height:min(54dvh,520px);object-fit:contain;background:#111;border-radius:10px}.jfDuelItem span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.jfDuelItem button{min-height:40px}.jfBookTagButton{margin-top:4px;font-size:12px}
-@media(max-width:600px){.jfDuelStage{grid-template-columns:1fr}.jfDuelItem video,.jfDuelItem img{height:24dvh}.jfPrefDialog{padding:12px}.jfPreferenceBar{padding:6px 10px}}
+@media(max-width:600px){.jfDuelStage{grid-template-columns:1fr}.jfDuelItem video,.jfDuelItem img{height:24dvh}.jfPrefDialog{padding:12px}}
 
 .jfPhotoTagEdit{position:absolute;right:7px;bottom:7px;z-index:2;display:grid;place-items:center;width:30px;height:30px;border-radius:9px;background:#151920b8;color:#fff;cursor:pointer}.jfPhotoTagEdit:hover,.jfPhotoTagEdit:focus-visible{background:#547ba7}.jfCardTagEdit{flex:none}.jfPrefDialog button:disabled{pointer-events:none}
 
-.jfPreferenceBar{position:relative;padding:12px 28px;border-bottom:1px solid #b8d5f012;min-height:48px;box-sizing:border-box}.jfPrefControls{gap:8px}.jfPreferenceBar button{min-height:32px;border-color:#8da4c54d;color:inherit}.jfPrefControls>button:first-child{background:#547ba726;border-color:#7099cd80}.jfPrefEmpty{font-size:12px;color:#8292a7}.jfPrefChips button{font-size:12px}.jfPreferenceBar[hidden]{display:none!important}@media(max-width:700px){.jfPreferenceBar{padding:8px 12px}}
+.jfPreferenceBar{
+  display:flex;align-items:flex-start;gap:8px;padding:10px var(--jf-gutter);
+  border-bottom:1px solid #ffffff0d;box-sizing:border-box;
+}
+.jfPreferenceBar .jfPrefControls{flex:none;gap:6px}
+.jfPreferenceBar button{min-height:30px;font-size:12px;border-color:var(--jf-line);color:var(--jf-text-dim)}
+.jfPreferenceBar button:hover{color:var(--jf-text);border-color:var(--jf-line-strong)}
+.jfPreferenceBar button[aria-pressed=true]{background:var(--jf-amber-soft);border-color:var(--jf-amber-line);color:var(--jf-amber)}
+.jfPreferenceBar .jfPrefControls button:last-child{display:grid;place-items:center;width:30px;padding:0}
+.jfPrefChips button{font-size:12px}
+@media(max-width:700px){.jfPreferenceBar{padding:8px 12px}}
 
 /* Keep tag edit apart from the existing bottom-right overflow action. */
 #grid.pictureWall .pictureTile .jfPhotoTagEdit{left:7px;right:auto;bottom:7px;z-index:8;pointer-events:auto}
@@ -18,12 +28,10 @@
 
 .jfDuelDialog header{gap:12px}.jfDuelDialog header>strong{flex-shrink:0}.jfDuelDialog header>button{flex-shrink:0}.jfDuelProgress{display:flex;align-items:center;justify-content:center;gap:18px;min-width:0;font-size:12px;color:#a9b6c8;font-variant-numeric:tabular-nums}.jfDuelRounds{white-space:nowrap;color:#dbe5f1}.jfDuelCoverage{display:flex;align-items:center;gap:8px;white-space:nowrap}.jfDuelCoverage progress{appearance:none;width:clamp(44px,8vw,104px);height:4px;border:0;border-radius:4px;background:#ffffff18;overflow:hidden}.jfDuelCoverage progress::-webkit-progress-bar{background:#ffffff18;border-radius:4px}.jfDuelCoverage progress::-webkit-progress-value{background:#8fafd2;border-radius:4px}.jfDuelCoverage progress::-moz-progress-bar{background:#8fafd2;border-radius:4px}@media(max-width:600px){.jfDuelProgress{flex-direction:column;align-items:flex-start;gap:4px;font-size:11px}.jfDuelDialog header{gap:8px}}
 
-.jfPrefDragHint{color:#8292a7;font-size:12px;margin-left:4px}.jfPrefDragging{opacity:.5!important}.jfPrefDropBefore{outline:2px solid #91b8ed!important;box-shadow:inset 5px 0 #91b8ed!important}.jfPrefDropAfter{outline:2px solid #91b8ed!important;box-shadow:inset -5px 0 #91b8ed!important}
+.jfPrefDragging{opacity:.5!important}.jfPrefDropBefore{outline:2px solid #91b8ed!important;box-shadow:inset 5px 0 #91b8ed!important}.jfPrefDropAfter{outline:2px solid #91b8ed!important;box-shadow:inset -5px 0 #91b8ed!important}
 
 /* List order can change without navigation; do not let browser anchoring follow a moved card. */
 #grid,#jfBooksGrid,#folderTiles,#assetFolders,#jfBooksFolders,#jfMediaPreference,#jfBooksPreference{overflow-anchor:none}
-
-.jfPrefDragHint{user-select:none}
 
 /* One-click rank promotion. Independent of file actions and visible only in preference mode. */
 .jfPrefTop{display:inline-flex;align-items:center;justify-content:center;flex:none;width:30px;height:30px;box-sizing:border-box;padding:0;border:1px solid #a9c4e166;border-radius:8px;color:#eef6ff;background:#162536d9;cursor:pointer;touch-action:manipulation;z-index:12;vertical-align:middle}.jfPrefTop:hover,.jfPrefTop:focus-visible{background:#547ba7;border-color:#a7ccfa;outline-offset:2px}.jfCoverTile,.pictureTile,.jfBookTileWrap{position:relative}.jfCoverTile>.jfPrefTop,.pictureTile>.jfPrefTop{position:absolute;top:7px;right:7px}.jfBookTileWrap>.jfPrefTop{margin:4px 0 0 5px;width:27px;height:27px}.videoTextHeading>.jfPrefTop{width:27px;height:27px}.photoSelecting .jfPrefTop,.unifiedSelected .jfPrefTop{visibility:hidden}

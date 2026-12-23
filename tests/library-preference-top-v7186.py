@@ -22,14 +22,18 @@ def main():
                 page.goto(url,wait_until='domcontentloaded')
                 page.wait_for_function("allItems.filter(x=>x.kind==='video').length===2&&allItems.filter(x=>x.kind==='image').length===2",timeout=45000)
                 page.evaluate("rememberMediaFolder('all');render()")
-                for kind,selector,bar,attr in [('video','#grid [data-media-key]','#jfMediaPreference','data-media-key'),('image','#grid .pictureTile','#jfMediaPreference','data-media-key'),('books','#jfBooksGrid [data-jf-book-rank]','#jfBooksPreference','data-jf-book-rank')]:
+                pref=page.locator('.studioSort').get_by_role('button',name='偏好排序')
+                for kind,selector,attr in [('video','#grid [data-media-key]','data-media-key'),('image','#grid .pictureTile','data-media-key'),('books','#jfBooksGrid [data-jf-book-rank]','data-jf-book-rank')]:
                     if kind!='video':
                         page.evaluate("(k)=>document.querySelector('[data-media-kind='+k+']').click()",kind)
                         if kind=='image':page.evaluate("rememberMediaFolder('all');render()")
                     cards=page.locator(selector)
                     expect(cards).to_have_count(2,timeout=15000)
+                    expect(pref).to_have_attribute('aria-pressed','true')
+                    expect(cards.locator('[data-jf-pref-top]')).to_have_count(2)
+                    (page.locator('#sortRatingBtn') if kind=='video' else pref).click()
                     expect(cards.locator('[data-jf-pref-top]')).to_have_count(0)
-                    page.locator(bar).get_by_role('button',name='偏好排序').click()
+                    pref.click()
                     assert page.evaluate('kind=>jfPrefSort[kind]',kind)
                     expect(cards.locator('[data-jf-pref-top]')).to_have_count(2)
                     key=cards.nth(1).get_attribute(attr)
@@ -48,7 +52,7 @@ def main():
                     if kind!='video':
                         page.evaluate("(k)=>document.querySelector('[data-media-kind='+k+']').click()",kind)
                     if kind!='books':page.evaluate("rememberMediaFolder('all');render()")
-                    page.locator(bar).get_by_role('button',name='偏好排序').click()
+                    expect(pref).to_have_attribute('aria-pressed','true')
                     expect(cards.first).to_have_attribute(attr,key,timeout=15000)
                     print('PASS one-click top and reload:',kind,flush=True)
                 browser.close()

@@ -153,7 +153,8 @@ async function jfCloseBooks(){
   return true;
 }
 function jfBooksSetMode(mode){
-  const notes=mode==='notes';document.getElementById('jfBooksPreference').hidden=notes;document.body.classList.toggle('jfNotesMode',notes);
+  const notes=mode==='notes';document.body.classList.toggle('jfNotesMode',notes);
+  updateSortButtons();
   document.querySelector('#studioModeTitle').textContent=notes?'笔记':'书房';
   document.querySelectorAll('[data-media-kind]').forEach(el=>{const on=el.dataset.mediaKind===mode;el.classList.toggle('on',on);el.setAttribute('aria-selected',String(on));});
   const q=document.getElementById('jfBooksSearch');q.placeholder=notes?'搜索笔记':'搜索书名、格式、目录';q.value='';

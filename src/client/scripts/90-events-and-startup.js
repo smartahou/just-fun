@@ -80,83 +80,49 @@ document
     }
   );
 
+function jfHeaderKind() {
+  if (document.body.classList.contains('jfNotesMode')) return 'notes';
+  return document.body.classList.contains('jfBooksMode') ? 'books' : libraryMode;
+}
+
 function updateSortButtons() {
-  const ratingButton =
-    document.querySelector(
-      '#sortRatingBtn'
-    );
-
-  const mtimeButton =
-    document.querySelector(
-      '#sortMtimeBtn'
-    );
-
-  ratingButton.classList.toggle(
-    'active',
-    sortMode === 'rating'
-  );
-
-  mtimeButton.classList.toggle(
-    'active',
-    sortMode === 'mtime'
-  );
-
-  // Icon-first chrome (v7.153.7): official Lucide geometry, solid star, no arrows.
-  const starGlyph =
-    '<svg viewBox="0 0 24 24" width="14" height="14" fill="currentColor" stroke="none" aria-hidden="true"><path d="M11.525 2.295a.53.53 0 0 1 .95 0l2.31 4.679a2.123 2.123 0 0 0 1.595 1.16l5.166.756a.53.53 0 0 1 .294.904l-3.736 3.638a2.123 2.123 0 0 0-.611 1.878l.882 5.14a.53.53 0 0 1-.771.56l-4.618-2.428a2.122 2.122 0 0 0-1.973 0L6.396 21.01a.53.53 0 0 1-.77-.56l.881-5.139a2.122 2.122 0 0 0-.611-1.879L2.16 9.795a.53.53 0 0 1 .294-.906l5.165-.755a2.122 2.122 0 0 0 1.597-1.16z"/></svg>';
-  const clockGlyph =
-    '<svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="10"/><polyline points="12 6 12 12 16 14"/></svg>';
-
-  ratingButton.innerHTML = starGlyph;
-  ratingButton.title = '按评分排序';
-  ratingButton.setAttribute('aria-label', '按评分排序');
-
-  mtimeButton.innerHTML = clockGlyph;
-  mtimeButton.title = '按修改时间排序';
-  mtimeButton.setAttribute('aria-label', '按修改时间排序');
+  const kind = jfHeaderKind();
+  const supportsPreference = Object.hasOwn(jfPrefSort, kind);
+  const standard = kind === 'video' || kind === 'audio';
+  const selected = jfPrefSort[kind] ? 'preference' : standard ? sortMode : null;
+  document.getElementById('jfStartDuel').hidden = !supportsPreference;
+  document.getElementById('jfManageTags').hidden = !supportsPreference;
+  document.querySelector('.studioSort').hidden = !standard && !supportsPreference;
+  for (const [id, mode] of [['sortPreferenceBtn','preference'], ['sortRatingBtn','rating'], ['sortMtimeBtn','mtime']]) {
+    const button = document.getElementById(id);
+    button.hidden = mode === 'preference' ? !supportsPreference : !standard;
+    button.classList.toggle('active', mode === selected);
+    button.setAttribute('aria-pressed', String(mode === selected));
+  }
 }
 
 function selectSortMode(mode) {
-  if (sortMode === mode) {
-    sortDirection =
-      sortDirection === 'desc'
-        ? 'asc'
-        : 'desc';
+  const kind = jfHeaderKind();
+  if (mode === 'preference') {
+    if (!Object.hasOwn(jfPrefSort, kind)) return;
+    // Video has a three-way selector. Photos and books retain their original order toggle.
+    if (kind === 'video' && jfPrefSort.video) return;
+    jfPrefSort[kind] = !jfPrefSort[kind];
   } else {
+    if (kind !== 'video' && kind !== 'audio') return;
+    const repeat = !jfPrefSort[kind] && sortMode === mode;
+    if (kind === 'video') jfPrefSort.video = false;
     sortMode = mode;
-    // 切换排序字段时默认把评分最高 / 文件最新的放前面。
-    sortDirection = 'desc';
+    sortDirection = repeat && sortDirection === 'desc' ? 'asc' : 'desc';
   }
-
-  updateSortButtons();
-  render();
+  jfPrefRefresh(kind);
 }
 
-document
-  .querySelector(
-    '#sortRatingBtn'
-  )
-  .addEventListener(
-    'click',
-    () => {
-      selectSortMode(
-        'rating'
-      );
-    }
-  );
-
-document
-  .querySelector(
-    '#sortMtimeBtn'
-  )
-  .addEventListener(
-    'click',
-    () => {
-      selectSortMode(
-        'mtime'
-      );
-    }
-  );
+document.getElementById('sortPreferenceBtn').onclick = () => selectSortMode('preference');
+document.getElementById('sortRatingBtn').onclick = () => selectSortMode('rating');
+document.getElementById('sortMtimeBtn').onclick = () => selectSortMode('mtime');
+document.getElementById('jfStartDuel').onclick = () => jfPrefDuel(jfHeaderKind());
+document.getElementById('jfManageTags').onclick = () => jfPrefManage(jfHeaderKind());
 
 const feedScrollerElement =
   document.querySelector(
@@ -1195,8 +1161,7 @@ function jfReleaseBootSplash(){
 setTimeout(()=>{if(!jfBootSplashReleased)jfReleaseBootSplash();},7000);
 load();
 
-// Initial chrome: render the icon-first sort pair immediately instead of
-// waiting for the first sort click.
+// Sync the shared header before the first library response.
 updateSortButtons();
 
 setInterval(

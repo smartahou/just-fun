@@ -258,10 +258,8 @@ function jfRenderLibraryView() {
   });
   const isVideo = libraryMode === 'video';
   document.querySelector('#photoToolbar').hidden = libraryMode !== 'image';
-  document.querySelector('#creatorToggle').style.display = isVideo ? '' : 'none';
+  document.querySelector('#creatorToggle').hidden = !isVideo;
   document.querySelector('#creatorPanel').style.display = isVideo ? '' : 'none';
-  document.querySelector('#sortRatingBtn').style.display = libraryMode === 'image' ? 'none' : '';
-  document.querySelector('#sortMtimeBtn').style.display = libraryMode === 'image' ? 'none' : '';
   const videoToggle=document.getElementById('videoViewToggle');
   videoToggle.hidden=!isVideo;
   videoToggle.setAttribute('aria-pressed',String(videoViewMode==='text'));

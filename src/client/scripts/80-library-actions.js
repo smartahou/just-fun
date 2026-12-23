@@ -693,7 +693,11 @@ document.querySelector('#assetFolders').addEventListener('click',event=>{
   const folder=event.target.closest('[data-open-folder]');
   if(folder){rememberMediaFolder(folder.dataset.openFolder);setUnifiedSelectMode(false);render();return;}
   if(event.target.id==='unifiedNewAlbum'){openUnifiedAlbum();return;}
-  if(event.target.id==='fileSort'){fileSortAscending=!fileSortAscending;render();}
+  if(event.target.id==='fileSort'){
+    if(libraryMode==='image'&&jfPrefSort.image)jfPrefSort.image=false;
+    else fileSortAscending=!fileSortAscending;
+    render();
+  }
 });
 document.querySelector('#photoSelect').onclick=()=>setPhotoSelectionMode(!photoSelectMode);
 document.querySelector('#photoCancelSelect').onclick=()=>setPhotoSelectionMode(false);

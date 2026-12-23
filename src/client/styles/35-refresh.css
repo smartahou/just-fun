@@ -119,6 +119,8 @@ body > .studioHeader{
 #creatorToggle:after{content:none!important}
 #creatorToggle:hover{color:#fff}
 /* icon-first chrome: square icon buttons, no words */
+.studioActions [hidden],.studioActions #creatorToggle[hidden]{display:none!important}
+.studioActions .jfPrefAction,
 .studioActions #studioNameToggle,
 .studioActions #unifiedSelectTop,
 .studioActions #videoViewToggle,
@@ -126,12 +128,14 @@ body > .studioHeader{
   width:36px!important;min-width:36px!important;min-height:36px;
   padding:0!important;display:grid;place-items:center;position:relative;
 }
+.studioActions .jfPrefAction svg,
 .studioActions #studioNameToggle svg,
 .studioActions #unifiedSelectTop svg,
 .studioActions #videoViewToggle svg,
 .studioActions #creatorToggle svg{
   width:16px;height:16px;display:block;
 }
+.studioActions #jfStartDuel svg{width:18px;height:18px}
 #creatorToggle .creatorChevron{
   position:absolute;right:2px;bottom:3px;font-size:7px;line-height:1;
   color:inherit;opacity:.75;transition:transform .16s;
@@ -140,8 +144,10 @@ body > .studioHeader{
 #creatorToggle.open{
   background:var(--jf-amber-soft)!important;border-color:var(--jf-amber-line)!important;color:#f4cf94!important;
 }
-.studioSort .sortBtn{display:inline-flex;align-items:center;justify-content:center;gap:3px;min-width:36px}
+.studioSort .sortBtn{display:inline-flex;align-items:center;justify-content:center;width:38px;min-width:36px;min-height:34px!important;height:34px;padding:0!important}
 .studioSort .sortBtn svg{width:14px;height:14px;display:block}
+.studioSort #sortPreferenceBtn svg{width:16px;height:16px}
+.studioActions .sortBtn:focus-visible{outline:2px solid var(--jf-amber);outline-offset:-3px}
 .jfSortArrow{font-size:10px;line-height:1;font-weight:600}
 
 /* ---------- navigation: glass FAB + bottom-left pop rail ---------- */
@@ -473,12 +479,23 @@ body>.mediaTabs#studioMediaRail > #clipShelfTop::before{
 /* ---------- mobile ---------- */
 
 @media(max-width:760px){
-  body > .studioHeader{padding:0 14px!important;min-height:60px!important}
-  .studioControls{gap:8px;flex-wrap:wrap!important}
-  .studioSearchWrap{flex:1 1 100%!important;max-width:none!important;height:38px!important}
-  .studioActions{width:100%;justify-content:flex-end;flex-wrap:wrap!important;gap:5px}
-  .studioActions button,.studioTopRight button{min-height:34px;padding:7px 10px;font-size:11.5px}
-  .studioSort .sortBtn{min-height:32px;padding:7px 9px}
+  /* Brand and search share the first row. All nine video controls fit below. */
+  body > .studioHeader{
+    display:grid!important;grid-template-columns:auto minmax(0,1fr);
+    gap:8px!important;padding:9px 12px!important;min-height:60px!important;
+  }
+  body > .studioHeader .studioWorkspace,body > .studioHeader .studioWorkspace .studioControls{display:contents!important}
+  .studioHeader .studioControls .studioSearchWrap{max-width:none!important;height:38px!important;width:100%;margin:0!important}
+  .studioHeader .studioActions{
+    grid-column:1/-1;flex-wrap:nowrap!important;gap:4px!important;
+    --jf-action-width:clamp(30px,calc((100vw - 52px) / 9),38px);
+  }
+  .studioHeader .studioActions:has(>.studioSort[hidden]){display:none}
+  .studioHeader .studioActions button:not(#jfBooksRefresh){
+    flex:0 0 var(--jf-action-width);
+    min-width:var(--jf-action-width)!important;width:var(--jf-action-width)!important;padding:0!important;
+  }
+  .studioTopRight button{min-height:34px;padding:7px 10px;font-size:11.5px}
   #assetFolders{padding:10px 12px 8px!important}
   #folderContext{padding:10px 12px 0!important}
   #folderTiles.assetFolderTiles{padding:0 12px!important}
