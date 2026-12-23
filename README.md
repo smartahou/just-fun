@@ -4,7 +4,11 @@
 >
 > Immersion first, tools second. A local-first media, reading and note-taking workspace.
 
-**当前版本：v7.200 / Current version: v7.200** · 持续迭代 / Actively evolving
+**当前版本：v7.201.1 / Current version: v7.201.1** · 持续迭代 / Actively evolving
+
+**v7.201.1 · 项目评估**　[查看风险、复现步骤与修复建议](GOVERNANCE-CHECKPOINT-v7.201.1.md)。本次仅更新文档和版本记录，运行逻辑沿用 v7.201。**同时启用 Hash 和密码的库，累计三次密码错误会尝试清空整个所选目录，包括非媒体文件。** 请保留目录外的独立备份。当前还存在旧文件名复用后误删、两个页面编辑同一笔记时覆盖正文等风险。
+
+**v7.201 · 画中画倍速**　页内和独立小窗增加 0.0625× 至 2× 的倍速滑块，选择保存在当前浏览器。
 
 **v7.200 · 真实输出进度与断点候选**：独立低频 FFprobe 包计数，已验证16帧无损片段续作、原文件与模型指纹、显式清理断点；保留原模型及画质参数。
 
