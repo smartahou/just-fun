@@ -24,6 +24,7 @@ jobs:
           npm run test:video-enhancement
           npm run test:portrait-motion
           npm run test:pip-queue
+          npm run test:media-speed
           npm run test:library-preference
           npm run test:runtime-cleanup
           npm run test:request-body
@@ -103,8 +104,10 @@ jobs:
         run: python tests/video-export-quality-v7187.py
       - name: Real Chromium - audio enhancement and RNNoise
         run: python tests/audio-enhancement-browser-v7183.py
-      - name: Real Chromium - PiP immersion controls
-        run: python tests/pip-immersion-v7175.py
+      - name: Real Chromium - PiP geometry and video playback speed
+        run: |
+          python tests/pip-immersion-v7175.py
+          python tests/pip-rate-v765.py
       - name: Real Chromium - library scroll preservation
         run: python tests/library-scroll-v7172.py
       - name: Real Chromium - one-click preference top

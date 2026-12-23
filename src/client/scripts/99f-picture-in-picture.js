@@ -2,43 +2,75 @@
 /* One independent player for the entire picture-in-picture session. */
 let jfPipSession=null,jfPipOpening=false;
 const jfPipModeLabels={order:'顺序',random:'随机',loop:'单片循环'};
+// These styles travel with the panel, including in a separate PiP document.
+// The video is always full-bleed. Nothing in the tray participates in its layout.
 const jfPipCSS=`
-html,body{margin:0;background:#0c1119;color:#edf3fb;font:13px system-ui,sans-serif;height:100%}
-.jfPipPanel{box-sizing:border-box;display:flex;flex-direction:column;gap:6px;background:#0c1119;color:#edf3fb;padding:8px;min-height:0;height:100%;width:100%}
-.jfPipPanel video{display:block;min-height:0;flex:1;width:100%;object-fit:contain;background:#000;border-radius:5px}
-.jfPipTitle{overflow:hidden;white-space:nowrap;text-overflow:ellipsis;min-height:17px;color:#c4d1e1}
-.jfPipControls{display:flex;align-items:center;flex-wrap:wrap;gap:5px}
-.jfPipControls button,.jfPipControls select{border:1px solid #64799366;border-radius:6px;padding:5px 8px;background:#1b2635;color:#edf3fb;font:inherit;cursor:pointer}
-.jfPipControls button[aria-pressed=true]{color:#f4ce77;border-color:#f4ce7799}.jfPipControls button:disabled{opacity:.5;cursor:default}
-.jfPipControls button[hidden]{display:none!important}.jfPipStatus{font-size:11px;color:#9bacc0;min-height:0}.jfPipStatus:empty{display:none}
-.jfPipCounter{margin-left:auto;color:#99adc6;font-variant-numeric:tabular-nums}
-.jfPipRate{display:flex;align-items:center;gap:8px;font-size:11px;color:#9bacc0;padding:2px 2px 0}
-.jfPipRateCaption{flex:none;letter-spacing:.04em}
-.jfPipRateSlider{flex:1;min-width:70px;height:16px;margin:0;accent-color:#f4ce77;cursor:pointer}
-.jfPipRateValue{flex:none;min-width:46px;text-align:right;color:#edf3fb;font-variant-numeric:tabular-nums}
-.jfPipPanel.jfPipImmersive{padding:0!important;gap:0!important;background:#000!important}
-.jfPipPanel.jfPipImmersive video{width:100%;height:100%;min-height:0;flex:1 1 0%;border-radius:0!important;object-fit:contain}
-.jfPipPanel.jfPipImmersive .jfPipTitle,.jfPipPanel.jfPipImmersive .jfPipControls,.jfPipPanel.jfPipImmersive .jfPipRate,.jfPipPanel.jfPipImmersive .jfPipStatus{display:none!important}
+.jfPipPanel{isolation:isolate;overflow:hidden;background:#000;color:#fff;font:13px/1.2 system-ui,sans-serif;color-scheme:dark}
+.jfPipPanel:not(.jfPipDock){position:fixed;inset:0}
+.jfPipPanel>video{position:absolute;inset:0;display:block;width:100%;height:100%;object-fit:contain;background:#000}
+.jfPipTray{position:absolute;inset:0 0 auto;z-index:1;padding:6px 8px 18px;background:linear-gradient(#05090ede,#080d147a 67%,transparent);pointer-events:none}
+.jfPipControls,.jfPipRate{display:flex;gap:2px;align-items:center;pointer-events:auto;max-width:560px;margin:auto;box-sizing:border-box}
+.jfPipControls{justify-content:space-between}
+.jfPipPanel :is(button,.jfPipRating){
+  display:grid;position:relative;place-items:center;box-sizing:border-box;
+  width:32px;max-width:12%;height:32px;min-width:0;padding:0;border:0;border-radius:9px;
+  color:#f1f5fa;background:none;cursor:pointer;font:inherit;transition:background .12s,color .12s;
+}
+.jfPipPanel button:hover:not(:disabled),.jfPipRating:hover{background:#ffffff21;color:white}
+.jfPipPanel :is(button,input):focus-visible,.jfPipRating:focus-within{outline:2px solid #f4ce77;outline-offset:-2px}
+.jfPipPanel svg{width:18px;height:18px;display:block;pointer-events:none}
+.jfPipPanel button[aria-pressed=true],.jfPipPanel .jfPipRating.rated{color:#f4c577}
+.jfPipPanel button[aria-pressed=true] svg,.jfPipRating.rated svg{fill:currentColor}
+.jfPipPanel button:disabled,.jfPipRating:has(:disabled){opacity:.45;cursor:default}
+.jfPipRating select{position:absolute;inset:0;opacity:0;width:100%;height:100%;cursor:pointer}
+.jfPipCounter{margin:0 auto 0 3px;font-size:11px;font-variant-numeric:tabular-nums;color:#e5eaf0;white-space:nowrap}
+.jfPipCounter:empty{margin-left:auto}
+.jfPipRate{padding-left:7px;gap:10px}
+.jfPipRate .jfPipRateSlider{min-width:0;flex:1;height:24px;margin:0;accent-color:#efbf70;cursor:pointer}
+.jfPipRate .jfPipRateValue{width:48px;max-width:none;height:26px;font-size:12px;font-weight:550;font-variant-numeric:tabular-nums}
+.jfPipStatus{position:absolute;z-index:1;top:50%;left:50%;transform:translate(-50%,-50%);max-width:80%;padding:5px 10px;color:#f1f4fa;background:#0b101ac9;text-align:center;border-radius:8px;font-size:12px;pointer-events:none}
+.jfPipStatus:empty,.jfPipPanel.jfPipImmersive .jfPipTray,.jfPipPanel.jfPipImmersive .jfPipStatus{display:none}
 .jfPipPanel.jfPipImmersive{cursor:none}
 `;
+const jfPipIcons={
+  prev:'<path d="M5 5v14m13-14L8 12l10 7z"/>',
+  next:'<path d="M19 5v14M6 5l10 7-10 7z"/>',
+  order:'<path d="M3 6h12M3 12h9M3 18h7m6-5 6 4-6 4z"/>',
+  random:'<path d="M3 6h2c5 0 7 12 13 12h3m-3-3 3 3-3 3M3 18h2c2 0 3-1 4-3m5-6c1-2 2-3 4-3h3m-3-3 3 3-3 3"/>',
+  loop:'<path d="M3 11V9a4 4 0 0 1 4-4h13m-3-3 3 3-3 3m4 5v2a4 4 0 0 1-4 4H4m3-3-3 3 3 3m4-12 2-1v6"/>',
+  heart:'<path d="M12 20 4.1 12A5.2 5.2 0 0 1 12 5.2 5.2 5.2 0 0 1 19.9 12Z"/>',
+  star:'<path d="m12 2 3 6.4 7 .9-5.1 5 1.3 7-6.2-3.4-6.2 3.4 1.3-7-5.1-5 7-.9z"/>',
+  audio:'<path d="M3 10v4m4.5-9v14M12 2v20m4.5-15v10M21 9v6"/>',
+  pip:'<rect x="2" y="4" width="20" height="16" rx="3"/><rect x="12" y="11" width="7" height="6" rx="1"/>',
+  close:'<path d="m6 6 12 12M18 6 6 18"/>'
+};
+function jfPipIcon(name){
+  return '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">'+jfPipIcons[name]+'</svg>';
+}
 // Only the video remains when the pointer leaves the content area. The
 // browser's own PiP titlebar is outside our document and cannot be styled.
 function jfPipInstallImmersion(s){
   const {panel,video,rating}=s;
-  let inside=false,selecting=false,timer=0,keyboard=false;
+  let inside=false,selecting=false,sliding=false,timer=0,keyboard=false;
   const clear=()=>{if(timer){clearTimeout(timer);timer=0;}};
   const show=()=>{clear();panel.classList.remove('jfPipImmersive');video.controls=true;};
   const hide=()=>{clear();panel.classList.add('jfPipImmersive');video.controls=false;};
   const schedule=()=>{
     clear();
-    if(inside||selecting||keyboard)return;
-    timer=setTimeout(()=>{timer=0;if(!inside&&!selecting&&!keyboard)hide();},180);
+    if(inside||selecting||sliding||keyboard)return;
+    timer=setTimeout(hide,180);
   };
   const enter=()=>{inside=true;keyboard=false;show();};
   const leave=()=>{inside=false;keyboard=false;schedule();};
   panel.addEventListener('mouseenter',enter);
   panel.addEventListener('mouseleave',leave);
   panel.addEventListener('mousemove',()=>{if(!inside||panel.classList.contains('jfPipImmersive'))enter();});
+  panel.addEventListener('focusin',event=>{if(event.target.matches(':focus-visible')){keyboard=true;show();}});
+  panel.addEventListener('focusout',event=>{if(!panel.contains(event.relatedTarget)){keyboard=false;schedule();}});
+  s.rateSlider.addEventListener('pointerdown',event=>{
+    sliding=true;show();s.rateSlider.setPointerCapture(event.pointerId);
+  });
+  s.rateSlider.addEventListener('lostpointercapture',()=>{sliding=false;schedule();});
   panel.addEventListener('keydown',event=>{
     if(event.key==='Tab'){keyboard=true;show();}
   },true);
@@ -79,17 +111,20 @@ function jfPipPlay(s){
   if(jfPipSession!==s||s.unavailable)return;
   s.video.play().catch(error=>{
     if(jfPipSession!==s||error.name==='AbortError')return;
-    s.status.textContent='未能自动播放，请点击视频上的播放按钮。';
+    s.status.textContent=error.name==='NotAllowedError'?'点击播放':'无法播放';
   });
 }
 function jfPipPaint(s){
   const item=jfPipFresh(jfPipCurrent(s));
-  s.title.textContent=item.displayName||item.title||item.originalName||'未命名';
-  s.title.title=s.title.textContent;
-  s.counter.textContent=(s.index+1)+' / '+s.queue.length;
+  const title=item.displayName||item.title||item.originalName||'未命名';
+  s.panel.setAttribute('aria-label',title);
+  s.counter.title=title;
+  s.counter.textContent=s.queue.length>1?(s.index+1)+' / '+s.queue.length:'';
   s.favorite.setAttribute('aria-pressed',String(!!item.favorite));
-  s.favorite.textContent=item.favorite?'★ 收藏':'☆ 收藏';
+  s.favorite.title=item.favorite?'取消收藏':'收藏';
   s.rating.value=String(Number(item.rating||0));
+  s.rating.title=item.rating?item.rating+' 分':'评分';
+  s.rating.parentElement.classList.toggle('rated',Number(item.rating)>0);
   jfPipUpdateMetadata(s);
 }
 function jfPipLoad(s,position=0){
@@ -115,7 +150,7 @@ function jfPipLoad(s,position=0){
   jfPipPaint(s);
   if(s.unavailable){
     video.removeEventListener('loadedmetadata',restore);
-    s.status.textContent=(item.hlsError||'视频暂不可用')+'，请刷新或切换视频。';
+    s.status.textContent=item.hlsError||'视频暂不可用';
     return;
   }
   jfPipPlay(s);
@@ -151,28 +186,37 @@ function jfPipClose(s=jfPipSession){
 async function jfPipNative(s){
   if(jfPipSession!==s)return;
   if(!document.pictureInPictureEnabled||typeof s.video.requestPictureInPicture!=='function'){
-    s.status.textContent='当前浏览器不支持原生画中画，已保留页内小窗。';return;
+    s.status.textContent='不支持原生画中画';return;
   }
-  if(s.video.readyState<1){s.status.textContent='视频正在加载，加载后再点画中画。';return;}
+  if(s.video.readyState<1){s.status.textContent='视频加载中';return;}
   try{await s.video.requestPictureInPicture();if(jfPipSession===s)s.status.textContent='';}
-  catch(e){if(jfPipSession===s)s.status.textContent='浏览器未开启画中画，可再次点击尝试。';}
+  catch(e){if(jfPipSession===s)s.status.textContent='画中画未开启';}
 }
-function jfPipBuild(queue,index,win){
+function jfPipBuild(queue,index,win,initialRate){
   const doc=win?.document||document;
-  if(win){
-    doc.title='Just Fun';
-    const style=doc.createElement('style');style.textContent=jfPipCSS;doc.head.append(style);
-  }
+  if(win)doc.title='Just Fun';
   const el=(tag,className)=>{const node=doc.createElement(tag);if(className)node.className=className;return node;};
   const panel=el('section','jfPipPanel'+(win?'':' jfPipDock'));
-  panel.id='jfPipPlayer';
+  panel.id='jfPipPlayer';panel.tabIndex=0;
+  const style=el('style');style.textContent=jfPipCSS;
   const video=el('video');video.controls=true;video.playsInline=true;video.preload='auto';video.autoplay=true;video.dataset.independentVolume='1';video.dataset.jfAudioKind='video';
-  const title=el('div','jfPipTitle'),controls=el('div','jfPipControls'),status=el('div','jfPipStatus'),counter=el('span','jfPipCounter');
-  const s={queue,index,win,panel,video,title,controls,status,counter,mode:'order',history:[],generation:0};
-  const btn=(label,fn,aria=label)=>{const b=el('button');b.type='button';b.textContent=label;b.setAttribute('aria-label',aria);b.addEventListener('click',fn);return b;};
-  const prev=btn('⏮',()=>jfPipStep(s,-1),'上一个视频'),next=btn('⏭',()=>jfPipStep(s,1),'下一个视频');
-  const mode=btn('顺序',()=>{const modes=Object.keys(jfPipModeLabels);s.mode=modes[(modes.indexOf(s.mode)+1)%modes.length];s.history=[];video.loop=s.mode==='loop';mode.textContent=jfPipModeLabels[s.mode];},'播放方式');
-  const favorite=btn('☆ 收藏',async()=>{
+  const tray=el('div','jfPipTray'),controls=el('div','jfPipControls'),status=el('div','jfPipStatus'),counter=el('span','jfPipCounter');
+  status.setAttribute('role','status');
+  const s={queue,index,win,panel,video,controls,status,counter,mode:'order',history:[],generation:0};
+  const btn=(icon,fn,label)=>{
+    const b=el('button');b.type='button';b.title=label;b.setAttribute('aria-label',label);
+    b.innerHTML=jfPipIcon(icon);b.addEventListener('click',fn);return b;
+  };
+  const prev=btn('prev',()=>jfPipStep(s,-1),'上一个视频'),next=btn('next',()=>jfPipStep(s,1),'下一个视频');
+  const mode=btn('order',()=>{
+    const modes=Object.keys(jfPipModeLabels);
+    s.mode=modes[(modes.indexOf(s.mode)+1)%modes.length];s.history=[];video.loop=s.mode==='loop';
+    mode.innerHTML=jfPipIcon(s.mode);
+    mode.title=jfPipModeLabels[s.mode];
+    mode.setAttribute('aria-label','播放方式 · '+mode.title);
+  },'播放方式');
+  mode.title=jfPipModeLabels[s.mode];
+  const favorite=btn('heart',async()=>{
     if(favorite.disabled||jfPipSession!==s)return;
     const item=jfPipFresh(jfPipCurrent(s)),value=!item.favorite;
     favorite.disabled=true;
@@ -192,42 +236,41 @@ function jfPipBuild(queue,index,win){
     finally{rating.disabled=s.unavailable;}
   });
   s.rating=rating;
-  controls.append(prev,next,mode,favorite,rating,btn('音频',()=>jfAudioOpenPanel(video,'video'),'音频增强'));
-  if(!win)controls.append(btn('画中画',()=>jfPipNative(s),'开启原生画中画'));
-  controls.append(btn('×',()=>jfPipClose(s),'关闭小窗'),counter);
-  // Playback rate: a slider from "frame" (slowest the browser can play, .0625x)
-  // to 2x. The mapping is exponential so the slow range keeps useful resolution;
-  // 1x sits around 80% of the track. The same video element is reused for every
-  // item in the queue, so the chosen rate survives a track change.
-  const RATE_FLOOR=0.0625,RATE_CEIL=2;
-  const rateRow=el('div','jfPipRate');
-  const rateCaption=el('span','jfPipRateCaption');rateCaption.textContent='倍速';
-  const rateSlider=el('input','jfPipRateSlider');
-  rateSlider.type='range';rateSlider.min='0';rateSlider.max='1000';rateSlider.step='1';
-  rateSlider.setAttribute('aria-label','播放倍速');
-  const rateValue=el('span','jfPipRateValue');
-  const rateOf=v=>RATE_FLOOR*Math.pow(RATE_CEIL/RATE_FLOOR,Number(v)/1000);
-  const posOf=r=>Math.round(1000*Math.log(r/RATE_FLOOR)/Math.log(RATE_CEIL/RATE_FLOOR));
-  const paintRate=()=>{const v=Number(rateSlider.value);rateValue.textContent=v<=0?'帧':rateOf(v).toFixed(2)+'×';};
-  const applyRate=()=>{
-    const v=Number(rateSlider.value);
-    const r=v<=0?RATE_FLOOR:rateOf(v);
-    try{video.playbackRate=r;video.defaultPlaybackRate=r;}catch{}
-    paintRate();
+  const ratingIcon=el('label','jfPipRating');
+  ratingIcon.innerHTML=jfPipIcon('star');ratingIcon.append(rating);
+  controls.append(prev,next,mode,counter,favorite,ratingIcon,btn('audio',()=>jfAudioOpenPanel(video,'video'),'音频增强'));
+  // The browser already supplies a Close button on the system window.
+  if(!win)controls.append(btn('pip',()=>jfPipNative(s),'开启原生画中画'),btn('close',()=>jfPipClose(s),'关闭小窗'));
+  const rateRow=el('div','jfPipRate'),rateValue=el('button','jfPipRateValue');
+  rateValue.type='button';rateValue.title='恢复原速';rateValue.setAttribute('aria-label','恢复原速');
+  const paintRate=()=>{
+    jfVideoRateSync(rateSlider,video.playbackRate);
+    rateValue.textContent=video.playbackRate===JF_VIDEO_RATE_MIN?'帧':video.playbackRate.toFixed(2)+'×';
   };
-  rateSlider.value=String(posOf(1));
-  try{const saved=Number(localStorage.getItem('jfPipRate'));if(Number.isFinite(saved)&&saved>=RATE_FLOOR&&saved<=RATE_CEIL)rateSlider.value=String(posOf(saved));}catch{}
-  rateSlider.addEventListener('input',()=>{applyRate();try{localStorage.setItem('jfPipRate',String(video.playbackRate));}catch{}});
-  applyRate();
-  rateRow.append(rateCaption,rateSlider,rateValue);
-  panel.append(video,title,controls,rateRow,status);doc.body.append(panel);
+  const setRate=(rate,remember=true)=>{
+    video.defaultPlaybackRate=rate;
+    video.playbackRate=rate;
+    paintRate();
+    if(remember)try{localStorage.setItem('jfPipRate',String(rate));}catch{}
+  };
+  const rateSlider=jfVideoRateRange(video,setRate);
+  s.rateSlider=rateSlider;
+  rateSlider.classList.add('jfPipRateSlider');
+  rateValue.onclick=()=>setRate(1);
+  video.addEventListener('ratechange',paintRate);
+  let saved;
+  try{saved=Number(localStorage.getItem('jfPipRate'));}catch{}
+  const rate=initialRate??saved;
+  setRate(rate>=JF_VIDEO_RATE_MIN&&rate<=JF_VIDEO_RATE_MAX?rate:1,false);
+  rateRow.append(rateSlider,rateValue);
+  tray.append(controls,rateRow);
+  panel.append(style,video,tray,status);doc.body.append(panel);
   jfPipInstallImmersion(s);
   video.addEventListener('ended',()=>jfPipStep(s,0));
   video.addEventListener('playing',()=>{if(jfPipSession===s){status.textContent='';jfAudioApply(video,'video');}});
   panel.addEventListener('pointerdown',()=>{if(jfPipSession===s)jfAudioApply(video,'video',true);},true);
-  video.addEventListener('error',()=>{if(jfPipSession===s&&video.error)status.textContent='视频无法播放，可切换下一条。';});
+  video.addEventListener('error',()=>{if(jfPipSession===s&&video.error)status.textContent='无法播放';});
   video.addEventListener('enterpictureinpicture',()=>{if(jfPipSession===s)status.textContent='';});
-  video.addEventListener('leavepictureinpicture',()=>{if(jfPipSession===s&&!s.win)status.textContent='已退出置顶画中画，可继续使用页内小窗。';});
   if(win){
     win.addEventListener('pagehide',()=>jfPipClose(s),{once:true});
     win.addEventListener('keydown',e=>{
@@ -258,14 +301,13 @@ async function jfOpenPip(){
       catch{} // Native PiP remains available in insecure/unsupported contexts.
     }
     let s;
-    try{s=jfPipBuild(queue,index,win);}
+    try{s=jfPipBuild(queue,index,win,active?.playbackRate!==1?active?.playbackRate:undefined);}
     catch(e){if(win&&!win.closed)win.close();throw e;}
     jfPipSession=s;
     s.video.volume=volume;s.video.muted=muted;
     // Pause and release the immersive player; the small window owns playback.
     closeFeed();
     jfPipMediaSession(s);jfPipLoad(s,position);
-    if(!win)s.status.textContent='点击「画中画」进入浏览器置顶小窗。';
   }catch(e){if(jfPipSession)jfPipClose();unifiedToast('打开画中画失败：'+e.message);}
   finally{jfPipOpening=false;}
 }

@@ -43,7 +43,8 @@ with tempfile.TemporaryDirectory(prefix='jf-ui-v632-') as d:
   page.evaluate('''()=>{const v=getCurrentFeedVideo();v.pause();v.currentTime=1;}''')
   ck('Rate control available',page.locator('#feedScroller .jfTimelineRate').count()==1)
   page.locator('#feedScroller .jfTimelineRate').click()
-  ck('Clicking rate changes speed',abs(page.evaluate('getCurrentFeedVideo().playbackRate')-1.25)<.01)
+  page.locator('#feedScroller .jfRatePresets [data-rate="1.25"]').click()
+  ck('Selecting rate changes speed',abs(page.evaluate('getCurrentFeedVideo().playbackRate')-1.25)<.01)
   video_el=page.locator('#feedScroller video.feedVideo')
   video_el.evaluate('(v)=>{v.pause();v.currentTime=1;}')
   # Native-like gesture support, single click should play once.

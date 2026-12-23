@@ -4,7 +4,9 @@
 >
 > Immersion first, tools second. A local-first media, reading and note-taking workspace.
 
-**当前版本：v7.205 / Current version: v7.205** · 持续迭代 / Actively evolving
+**当前版本：v7.206 / Current version: v7.206** · 持续迭代 / Actively evolving
+
+**v7.206 · 小窗悬浮控制与视频调速**　鼠标移入小窗时，图标和倍速滑杆浮在画面上，视频始终保持原有尺寸和位置。主播放器点击当前倍速可在 0.0625× 至 2× 之间连续调节，也可直接选择七个常用档位。双击滑杆恢复原速。[查看验证记录](GOVERNANCE-CHECKPOINT-v7.206.md)。
 
 **v7.205 · 偏好排序与图标顶栏**　视频、图片和书架默认按偏好排序。视频顶栏右侧依次为皇冠、星级和时间。交叉双剑用于开始对决，标签图标打开标签管理，T 控制文件名显示。没有标签时自动收起筛选行。[查看验证记录](GOVERNANCE-CHECKPOINT-v7.205.md)。
 

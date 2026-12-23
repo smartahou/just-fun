@@ -3,8 +3,32 @@
 // HLS is a playlist, not a directly decodable file in Chromium. Keep its
 // source engine tied to the video element and destroy it on reuse/unmount.
 const jfHlsPlayers=new WeakMap();
-// Shared choices for the video timeline dropdown and its change handler.
+// One logarithmic track for Feed and PiP: five octaves, normal speed at 80%.
 const JF_VIDEO_SPEED_OPTIONS=[0.25,0.5,0.75,1,1.25,1.5,2];
+const JF_VIDEO_RATE_MIN=1/16,JF_VIDEO_RATE_MAX=2;
+function jfVideoRatePosition(rate){
+  return Math.round(200*Math.log2(Math.max(JF_VIDEO_RATE_MIN,Math.min(JF_VIDEO_RATE_MAX,rate))/JF_VIDEO_RATE_MIN));
+}
+const jfVideoRateTicks=new Map(JF_VIDEO_SPEED_OPTIONS.map(rate=>[jfVideoRatePosition(rate),rate]));
+function jfVideoRateOf(position){
+  const tick=Math.max(0,Math.min(1000,Number(position)));
+  return jfVideoRateTicks.get(tick)??JF_VIDEO_RATE_MIN*2**(tick/200);
+}
+function jfVideoRateRange(video,onInput){
+  const slider=video.ownerDocument.createElement('input');
+  slider.className='jfVideoRateSlider';
+  slider.type='range';slider.min='0';slider.max='1000';slider.step='1';
+  slider.setAttribute('aria-label','播放倍速');
+  slider.addEventListener('input',()=>onInput(jfVideoRateOf(slider.value)));
+  slider.addEventListener('dblclick',()=>onInput(1));
+  jfVideoRateSync(slider,video.playbackRate);
+  return slider;
+}
+function jfVideoRateSync(slider,rate){
+  const pos=String(jfVideoRatePosition(rate));
+  if(slider.value!==pos)slider.value=pos;
+  slider.setAttribute('aria-valuetext',(rate===JF_VIDEO_RATE_MIN?rate:rate.toFixed(2))+'×');
+}
 function jfVideoIsHls(item,url){
   const resolved=item||allItems.find(x=>x.mediaUrl===url);
   return String(resolved?.originalExt||'').toLowerCase()==='.m3u8' &&
@@ -1110,6 +1134,7 @@ let ghostRequestGeneration=0;
 // Keep the user's global volume (and mute setting) untouched.
 function resetFeedVideoSession(nextKey, force=false) {
   if(!force && nextKey===currentFeedKey) return false;
+  jfCloseRatePopup();
   ++ghostRequestGeneration; // invalidate an outstanding FFmpeg request
   ghostPreparing=false;
   stopGhostPlayback(false); // synchronously restore the original media URL

@@ -337,6 +337,51 @@ function jfTimelineTimestamp(seconds){
   const val=Math.max(0,Number(seconds)||0),h=Math.floor(val/3600),m=Math.floor(val%3600/60),s=Math.floor(val%60);
   return (h?String(h)+':'+String(m).padStart(2,'0'):String(m))+':'+String(s).padStart(2,'0');
 }
+function jfCloseRatePopup(restoreFocus=false){
+  const popup=document.querySelector('#feedScroller .jfRatePopup');
+  if(!popup)return;
+  const trigger=popup.closest('.jfTimeline').querySelector('.jfTimelineRate');
+  trigger.setAttribute('aria-expanded','false');
+  popup.remove();
+  if(restoreFocus)trigger.focus({preventScroll:true});
+}
+function jfToggleRatePopup(trigger){
+  const ui=trigger.closest('.jfTimeline'),video=ui.closest('.videoStage').querySelector('video.feedVideo');
+  const wasOpen=trigger.getAttribute('aria-expanded')==='true';
+  jfCloseRatePopup();
+  if(wasOpen)return;
+  const popup=document.createElement('div');
+  popup.className='jfRatePopup';
+  popup.setAttribute('role','group');popup.setAttribute('aria-label','播放倍速');
+  const apply=rate=>{video.playbackRate=rate;jfSyncFeedRate(ui,video.playbackRate);};
+  const slider=jfVideoRateRange(video,apply);
+  const presets=document.createElement('div');
+  presets.className='jfRatePresets';
+  presets.append(...JF_VIDEO_SPEED_OPTIONS.map(rate=>{
+    const button=document.createElement('button');
+    button.type='button';button.dataset.rate=String(rate);button.textContent=rate+'×';
+    button.onclick=()=>{apply(rate);jfCloseRatePopup(true);};
+    return button;
+  }));
+  popup.append(slider,presets);
+  trigger.after(popup);
+  trigger.setAttribute('aria-expanded','true');
+  jfSyncFeedRate(ui,video.playbackRate);
+  slider.focus({preventScroll:true});
+}
+function jfSyncFeedRate(ui,rate){
+  const trigger=ui.querySelector('.jfTimelineRate');
+  const label=rate===JF_VIDEO_RATE_MIN?'帧':Number(rate.toFixed(2))+'×';
+  if(trigger.textContent!==label){
+    trigger.textContent=label;
+    trigger.title='播放倍速 · '+(rate===JF_VIDEO_RATE_MIN?'0.0625×':label);
+  }
+  const popup=ui.querySelector('.jfRatePopup');
+  if(!popup||popup.dataset.speed===String(rate))return;
+  popup.dataset.speed=String(rate);
+  jfVideoRateSync(popup.querySelector('.jfVideoRateSlider'),rate);
+  for(const b of popup.querySelectorAll('[data-rate]'))b.setAttribute('aria-pressed',String(Number(b.dataset.rate)===rate));
+}
 function jfTimelineUpdate(video){
   const stage=video?.closest('.videoStage'),ui=stage?.querySelector('.jfTimeline');
   if(!ui)return;
@@ -351,14 +396,7 @@ function jfTimelineUpdate(video){
   ui.querySelector('.jfTimelinePlay').setAttribute('aria-label',video.paused?'播放':'暂停');
   ui.querySelector('.jfTimelineVolume').value=video.muted?'0':String(video.volume);
   ui.querySelector('.jfTimelineVolumeToggle').setAttribute('aria-label',video.muted?'恢复声音':'静音');
-  const rate=ui.querySelector('.jfTimelineRate');
-  if(rate){
-    const current=Number(video.playbackRate)||1;
-    // The native select keeps its options mounted; never replace textContent.
-    const selected=JF_VIDEO_SPEED_OPTIONS.includes(current)?current:1;
-    if(rate.value!==String(selected))rate.value=String(selected);
-    rate.title='播放倍速：'+current+'×';
-  }
+  jfSyncFeedRate(ui,video.playbackRate);
   const key=video.closest('.feedItem')?.dataset.key;
   ui.querySelector('.jfTimelineMarkRange')?.setAttribute('aria-pressed',String(Boolean(key&&jfAnnotationPendingRanges.has(key))));
 }
@@ -428,20 +466,20 @@ function initJfTimeline(){
     if(!event.target.closest('.jfTimeline'))return;
     if(event.target.closest('.jfAnnotationRail button'))return;
     event.stopPropagation();
-    if(event.target.closest('.jfTimelineRate'))return; // native dropdown
+    const rate=event.target.closest('.jfTimelineRate');
+    if(rate){jfToggleRatePopup(rate);return;}
+    if(event.target.closest('.jfRatePopup'))return;
     jfTimelineControls(event);
   });
-  feed.addEventListener('change',event=>{
-    const select=event.target.closest?.('select.jfTimelineRate');
-    if(!select)return;
-    event.stopPropagation();
-    const value=Number(select.value);
-    if(!JF_VIDEO_SPEED_OPTIONS.includes(value))return;
-    const video=select.closest('.videoStage')?.querySelector('video.feedVideo');
-    if(!video)return;
-    video.playbackRate=value;
-    jfTimelineUpdate(video);
-  });
+  const dismissRate=event=>{
+    if(!event.target.closest?.('.jfRatePopup,.jfTimelineRate'))jfCloseRatePopup();
+  };
+  document.addEventListener('pointerdown',dismissRate,true);
+  document.addEventListener('focusin',dismissRate,true);
+  window.addEventListener('keydown',event=>{
+    if(event.key!=='Escape'||!feed.querySelector('.jfRatePopup'))return;
+    event.preventDefault();event.stopPropagation();jfCloseRatePopup(true);
+  },true);
   feed.addEventListener('pointerdown',event=>{if(event.target.closest('.jfTimeline'))event.stopPropagation();});
   let videoClickTimer=null;
   feed.addEventListener('click',event=>{
