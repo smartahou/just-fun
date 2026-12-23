@@ -4,10 +4,20 @@ const jfPrefFilters={video:[],image:[],books:[]};
 const jfPrefAny={video:false,image:false,books:false};
 const jfPrefRecent={video:[],image:[],books:[]};
 function jfPrefTagIcon(){return '<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 13.5 13.5 20a2 2 0 0 1-2.8 0L3 12.3V4h8.3L20 12a1 1 0 0 1 0 1.5Z"/><circle cx="7.5" cy="8" r="1"/></svg>';}
-function jfPrefTopMarkup(kind,key,span=false){
+function jfPrefRankMarkup(kind,item){
   if(!jfPrefSort[kind])return '';
-  const tag=span?'span':'button',attrs=span?' role="button" tabindex="0"':' type="button"';
-  return '<'+tag+attrs+' class="jfPrefTop" draggable="false" data-jf-pref-top="'+esc(key)+'" title="移到该类型偏好排名第一" aria-label="置顶"><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 4h14M12 20V8m-5 5 5-5 5 5"/></svg></'+tag+'>';
+  const photo=kind==='image',tag=photo?'span':'button',attrs=photo?' role="button" tabindex="0"':' type="button"';
+  const key=esc(jfPrefId(item)),active=!!item.preferenceDivider;
+  function button(action,label,path,title=label){
+    const pressed=action==='divider'?' aria-pressed="'+active+'"':'';
+    return '<'+tag+attrs+' draggable="false" data-jf-rank-action="'+action+'" data-jf-pref-'+action+'="'+key+'" title="'+title+'" aria-label="'+label+'"'+pressed+'>'+
+      '<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="'+path+'"/></svg></'+tag+'>';
+  }
+  return '<span class="jfPrefActions">'+
+    button('top','置顶','M5 4h14M12 20V8m-5 5 5-5 5 5')+
+    button('bottom','置底','M5 20h14M12 4v12m-5-5 5 5 5-5')+
+    (kind==='video'?button('divider',active?'取消分水岭':'设为分水岭','M5 21V4m0 1c5-5 9 4 15-1v10c-6 5-10-4-15 1',active?'取消分水岭':'设为分水岭 · 新视频排在此后'):'')+
+    '</span>';
 }
 function jfPrefId(item){return item.key||item.id;}
 function jfPrefItems(kind){return kind==='books'?jfBooks:allItems.filter(x=>x.kind===kind);}
@@ -191,13 +201,20 @@ function jfPrefDuel(kind){
 // Capture phase takes precedence over the existing folder-move drag only
 // while preference sorting is on. Other modes keep their existing behavior.
 let jfPrefDrag=null,jfPrefReordering=false;
-async function jfPrefCommitOrder(kind,moved,target=null,side=null){
+async function jfPrefCommitOrder(request){
   if(jfPrefReordering||jfPrefDrag)return;
   jfPrefReordering=true;
   try{
-    const response=await jfPrefPost(target?{action:'reorder',kind,moved,target,side}:{action:'top',kind,moved});
-    for(const item of jfPrefItems(kind))item.preference=response.entries[jfPrefId(item)]||null;
-    jfPrefRefresh(kind);unifiedToast(target?(Array.isArray(moved)&&moved.length>1?'已移动 '+moved.length+' 个视频的排名':'偏好排名已调整'):'已移到偏好排名第一');
+    const {kind,action,moved}=request;
+    const response=await jfPrefPost(request);
+    for(const item of jfPrefItems(kind)){
+      if(action==='divider')item.preferenceDivider=item.key===response.dividerKey;
+      else item.preference=response.entries[jfPrefId(item)]||null;
+    }
+    jfPrefRefresh(kind);
+    if(action==='reorder')unifiedToast(Array.isArray(moved)?'已移动 '+moved.length+' 个视频的排名':'偏好排名已调整');
+    else if(action==='divider')unifiedToast(response.dividerKey?'新视频将排在此后':'已取消分水岭');
+    else unifiedToast(action==='top'?'已置顶':'已置底');
   }catch(e){unifiedToast('排序失败：'+e.message);}
   finally{jfPrefReordering=false;}
 }
@@ -289,16 +306,19 @@ function jfPrefDragKind(root){return root.id==='jfBooksGrid'?'books':libraryMode
 function jfPrefDragTile(root,target){return target.closest(root.id==='jfBooksGrid'?'[data-jf-book-rank]':'[data-media-key]');}
 function jfPrefDragKey(tile){return tile.dataset.jfBookRank||tile.dataset.mediaKey;}
 for(const root of [document.getElementById('grid'),document.getElementById('jfBooksGrid')]){
-  const topAction=event=>{
-    const button=event.target.closest?.('[data-jf-pref-top]');if(!button||!root.contains(button))return;
+  const rankAction=event=>{
+    const button=event.target.closest?.('[data-jf-rank-action]');if(!button||!root.contains(button))return;
     if(event.type==='keydown'&&!['Enter',' '].includes(event.key))return;
     event.preventDefault();event.stopImmediatePropagation();
     if(event.type==='dblclick'||event.repeat)return;
     const kind=jfPrefDragKind(root);
     if(!jfPrefSort[kind]||mediaSelectMode&&kind!=='books')return;
-    void jfPrefCommitOrder(kind,button.dataset.jfPrefTop);
+    const action=button.dataset.jfRankAction,moved=jfPrefDragKey(jfPrefDragTile(root,button));
+    const request={kind,action,moved};
+    if(action==='divider')request.enabled=button.getAttribute('aria-pressed')!=='true';
+    void jfPrefCommitOrder(request);
   };
-  for(const name of ['click','dblclick','keydown'])root.addEventListener(name,topAction,true);
+  for(const name of ['click','dblclick','keydown'])root.addEventListener(name,rankAction,true);
   root.addEventListener('dragstart',event=>{
     const kind=jfPrefDragKind(root),tile=jfPrefDragTile(root,event.target);
     if(!jfPrefSort[kind]||!tile||mediaSelectMode&&kind!=='books'&&kind!=='video')return;
@@ -306,7 +326,7 @@ for(const root of [document.getElementById('grid'),document.getElementById('jfBo
     // Unselected cards retain the existing file-drag behavior during multiselect.
     if(kind==='video'&&mediaSelectMode&&!mediaSelectedKeys.has(key))return;
     if(jfPrefReordering){event.preventDefault();return;}
-    if(event.target.closest('input,textarea,select,[data-jf-edit-tags],[data-jf-pref-top],[data-media-more],.jfBookTagButton,.jfBookTileRemove,.iconBtn,.ratingStar')){event.preventDefault();event.stopImmediatePropagation();return;}
+    if(event.target.closest('input,textarea,select,[data-jf-edit-tags],[data-jf-rank-action],[data-media-more],.jfBookTagButton,.jfBookTileRemove,.iconBtn,.ratingStar')){event.preventDefault();event.stopImmediatePropagation();return;}
     event.stopImmediatePropagation();
     const keys=kind==='video'&&mediaSelectMode?[...mediaSelectedKeys].filter(k=>allItems.some(x=>x.kind==='video'&&x.key===k)):[key];
     if(keys.length>499){event.preventDefault();unifiedToast('一次最多移动 499 个视频，请分批选择');return;}
@@ -347,7 +367,7 @@ for(const root of [document.getElementById('grid'),document.getElementById('jfBo
     event.preventDefault();event.stopImmediatePropagation();
     const drag=jfPrefDrag,dest=destination(event);jfPrefFinishDrag();jfClearUnifiedDrag();
     if(!dest||jfPrefReordering)return;
-    await jfPrefCommitOrder(drag.kind,drag.keys.length>1?drag.keys:drag.key,dest.target,dest.side);
+    await jfPrefCommitOrder({action:'reorder',kind:drag.kind,moved:drag.keys.length>1?drag.keys:drag.key,target:dest.target,side:dest.side});
   },true);
 }
 document.addEventListener('dragend',()=>{if(jfPrefDrag)jfPrefFinishDrag();else jfPrefStopAutoScroll();jfClearUnifiedDrag();},true);

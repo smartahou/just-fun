@@ -1388,6 +1388,8 @@ async function scanAll(
       syncFileModificationTimes();
 
       await enrichCatalog();
+      // Resolve HLS children and Live Photos before placing newly visible clips.
+      jfPrefSyncDivider();
       // Yield between coalesced passes so HTTP playback and library polling
       // cannot be starved by a sustained burst of filesystem changes.
       if (rescanPending) await new Promise(resolve => setImmediate(resolve));

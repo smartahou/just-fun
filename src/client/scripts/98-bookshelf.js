@@ -78,7 +78,7 @@ function jfBooksRenderView(){
     remove.title='删除书籍';remove.setAttribute('aria-label','删除书籍：'+book.title);remove.textContent='×';
     remove.addEventListener('click',async event=>{event.preventDefault();event.stopPropagation();await jfBooksConfirmDelete(book,remove);});
     const tags=jfPrefButton('标签',()=>jfPrefOpenTags('books',[book.id]));tags.className='jfBookTagButton';
-    tileWrap.append(remove,tags);if(jfPrefSort.books){const top=document.createElement('template');top.innerHTML=jfPrefTopMarkup('books',book.id);tileWrap.append(top.content);}frag.append(tileWrap);
+    tileWrap.append(remove,tags);if(jfPrefSort.books){const rank=document.createElement('template');rank.innerHTML=jfPrefRankMarkup('books',book);tileWrap.append(rank.content);}frag.append(tileWrap);
   }
   grid.append(frag);
   document.getElementById('jfBooksMore').hidden=visible.length<=jfBooksLimit;

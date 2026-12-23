@@ -5,10 +5,13 @@ function jfPrefData(){const data=catalog.libraryPreference;return data&&typeof d
 function jfPrefGroup(kind){return jfPrefData()[jfPrefKind(kind)]||{entries:{},last:null};}
 function jfPrefEntry(kind,id){return jfPrefGroup(kind).entries?.[id]||null;}
 function jfPrefBookTags(id){return jfPrefData().bookTags?.[id]||[];}
+function jfPrefMedia(kind){
+  return catalog.items.filter(x=>x.state==='ready'&&itemMediaKind(x)===kind&&!jfHlsChildKeys.has(x.key));
+}
 async function jfPrefTargets(kind,ids){
   jfPrefKind(kind);
   if(!Array.isArray(ids)||!ids.length||ids.length>500||ids.some(id=>typeof id!=='string'||!/^[a-f0-9]{16}$/.test(id))||new Set(ids).size!==ids.length)throw Error('资源编号无效');
-  const source=kind==='books'?(await jfListBooks()).books:catalog.items.filter(x=>x.state==='ready'&&itemMediaKind(x)===kind&&!jfHlsChildKeys.has(x.key));
+  const source=kind==='books'?(await jfListBooks()).books:jfPrefMedia(kind);
   const map=new Map(source.map(x=>[kind==='books'?x.id:x.key,x]));
   const found=ids.map(id=>map.get(id));if(found.some(x=>!x))throw Error('部分资源已经不存在，请刷新');
   return found;
@@ -16,10 +19,50 @@ async function jfPrefTargets(kind,ids){
 function jfPrefSave(next,changes=[]){
   const old=catalog.libraryPreference,stamp=catalog.updatedAt;
   const before=changes.map(([item])=>item.tags);
-  catalog.libraryPreference=next;
+  catalog.libraryPreference={...next,scoreVersion:2};
   changes.forEach(([item,tags])=>item.tags=tags);
   try{saveCatalog();}catch(e){catalog.libraryPreference=old;catalog.updatedAt=stamp;changes.forEach(([item],i)=>item.tags=before[i]);throw e;}
 }
+
+// Freeze the same effective values that the previous release displayed,
+// including the last undo snapshot. Never re-apply the legacy half-life.
+function jfPrefMigrateScores(now=Date.now()){
+  const data=jfPrefData();
+  if(data.scoreVersion>=2||!['video','image','books'].some(kind=>data[kind]))return;
+  const freeze=entry=>{
+    if(!entry||!Number.isFinite(entry.score)||!Number.isFinite(entry.at))return entry;
+    return {...entry,score:entry.score*Math.pow(.5,Math.max(0,now-entry.at)/(90*86400000))};
+  };
+  const next={...data};
+  for(const kind of ['video','image','books']){
+    const group=data[kind];if(!group)continue;
+    const entries=Object.fromEntries(Object.entries(group.entries||{}).map(([id,entry])=>[id,freeze(entry)]));
+    next[kind]={...group,entries};
+    if(Array.isArray(group.last?.before))next[kind].last={...group.last,before:group.last.before.map(freeze)};
+  }
+  jfPrefSave(next);
+}
+
+// The baseline distinguishes existing unranked clips from future imports
+// without consulting filenames, filesystem dates or the server clock.
+function jfPrefSyncDivider(){
+  const group=jfPrefGroup('video'),divider=group.divider;
+  if(!divider)return;
+  const source=jfPrefMedia('video'),entries=group.entries||{};
+  if(!source.some(item=>item.key===divider.key)){
+    jfPrefSave({...jfPrefData(),video:{...group,divider:null}});
+    return;
+  }
+  const existing=new Set(divider.existing);
+  const established=item=>entries[item.key]||existing.has(item.key);
+  const arrivals=source.filter(item=>!established(item));
+  if(!arrivals.length)return;
+  const remaining=jfPreferenceRanked(source.filter(established),entries);
+  const to=remaining.findIndex(x=>x.key===divider.key)+1;
+  const updated=jfPreferenceInsert(remaining,arrivals.reverse(),to,entries,Date.now(),false);
+  jfPrefSave({...jfPrefData(),video:{...group,entries:updated}});
+}
+
 async function jfPrefMutate(body){
   const action=body?.action;
   if(action==='tag-rename'||action==='tag-delete'){
@@ -45,10 +88,22 @@ async function jfPrefMutate(body){
     }
     jfPrefSave({...current,bookTags},changes);return {ok:true};
   }
-  if(action==='top'){
+  if(action==='divider'){
+    if(kind!=='video'||typeof body.enabled!=='boolean')throw Error('仅支持设置视频分水岭');
     await jfPrefTargets(kind,[body.moved]);
-    const source=kind==='books'?(await jfListBooks()).books:catalog.items.filter(x=>x.state==='ready'&&itemMediaKind(x)===kind&&!jfHlsChildKeys.has(x.key));
-    const group=jfPrefGroup(kind),entries=jfPreferenceTop(source,group.entries||{},body.moved);
+    const group=jfPrefGroup(kind);
+    if(!body.enabled&&group.divider?.key!==body.moved)throw Error('分水岭已更改，请刷新');
+    if(!body.enabled||group.divider?.key!==body.moved){
+      const divider=body.enabled?{key:body.moved,existing:catalog.items.filter(x=>x.state==='ready'&&(itemMediaKind(x)==='video'||x.livePhoto)).map(x=>x.key)}:null;
+      jfPrefSave({...jfPrefData(),video:{...group,divider}});
+    }
+    return {ok:true,dividerKey:jfPrefGroup(kind).divider?.key||null};
+  }
+  if(action==='top'||action==='bottom'){
+    await jfPrefTargets(kind,[body.moved]);
+    const source=kind==='books'?(await jfListBooks()).books:jfPrefMedia(kind);
+    const move=action==='top'?jfPreferenceTop:jfPreferenceBottom;
+    const group=jfPrefGroup(kind),entries=move(source,group.entries||{},body.moved);
     if(entries!==group.entries)jfPrefSave({...jfPrefData(),[kind]:{...group,entries,last:null}});
     return {ok:true,entries};
   }
@@ -57,7 +112,7 @@ async function jfPrefMutate(body){
     if(Array.isArray(body.moved)&&kind!=='video')throw Error('批量排序仅支持视频');
     await jfPrefTargets(kind,[...moved,body.target]);
     if(!['before','after'].includes(body.side))throw Error('无效排序位置');
-    const source=kind==='books'?(await jfListBooks()).books:catalog.items.filter(x=>x.state==='ready'&&itemMediaKind(x)===kind&&!jfHlsChildKeys.has(x.key));
+    const source=kind==='books'?(await jfListBooks()).books:jfPrefMedia(kind);
     const group=jfPrefGroup(kind),entries=jfPreferenceMoveGroup(source,group.entries||{},moved,body.target,body.side);
     if(entries!==group.entries)jfPrefSave({...jfPrefData(),[kind]:{...group,entries,last:null}});
     return {ok:true,entries};
@@ -70,7 +125,7 @@ async function jfPrefMutate(body){
     const before=[entries[body.a]||null,entries[body.b]||null];
     const [a,b]=jfPreferenceVote(before[0],before[1],body.result);
     entries[body.a]=a;entries[body.b]=b;
-    jfPrefSave({...jfPrefData(),[kind]:{entries,last:{token:body.token,ids:[body.a,body.b],before}}});
+    jfPrefSave({...jfPrefData(),[kind]:{...group,entries,last:{token:body.token,ids:[body.a,body.b],before}}});
     return {ok:true,entries};
   }
   if(action==='undo'){
@@ -78,7 +133,7 @@ async function jfPrefMutate(body){
     if(!last||last.token!==body.token)throw Error('此对决已不能撤销');
     const entries={...group.entries};
     last.ids.forEach((id,i)=>{if(last.before[i])entries[id]=last.before[i];else delete entries[id];});
-    jfPrefSave({...jfPrefData(),[kind]:{entries,last:null}});return {ok:true,entries};
+    jfPrefSave({...jfPrefData(),[kind]:{...group,entries,last:null}});return {ok:true,entries};
   }
   throw Error('未知资源操作');
 }

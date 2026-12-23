@@ -1,6 +1,6 @@
 {
   "name": "just-fun",
-  "version": "7.208.0",
+  "version": "7.209.0",
   "private": true,
   "description": "Just Fun — local-first multimedia, reading, and notes workspace (human-led, AI-assisted)",
   "devDependencies": {
@@ -13,7 +13,7 @@
     "test:video-enhancement": "node tests/video-enhancement-v7188.js && node tests/video-enhancement-profiles-v7197.js && node tests/video-enhancement-extreme-v7198.js && node tests/video-enhancement-telemetry-v7199.js && node tests/video-enhancement-resume-v7200.js",
     "test:portrait-motion": "node tests/portrait-motion-v7176.js && node tests/portrait-vision-v7178.js",
     "test:pip-queue": "node tests/pip-queue-v7174.js && node tests/pip-aspect-v7207.js",
-    "test:library-preference": "node tests/library-preference-v7166.js",
+    "test:library-preference": "node tests/library-preference-v7166.js && node tests/library-preference-divider-v7209.js",
     "test:reading-print": "node tests/epub-glyph-bridge-v773.js && node tests/print-glyph-ink-v774.js && node tests/glyph-tight-ink-v775.js && node tests/inline-gaiji-whitespace-v776.js && node tests/epub-empty-spacers-v777.js && node tests/paged-composition-v778.js",
     "test:paper-surface": "node tests/paper-surface-no-film-v7781.js",
     "test:epub-paper": "node tests/epub-paper-slips-v780.js && node tests/epub-paper-slips-ui-v780.js && node tests/epub-visual-fixes-v782.js && node tests/epub-paper-tabs-v783.js && node tests/epub-size-tuning-v784.js && node tests/paper-spine-gutter-v785.js && node tests/paper-stage-and-spine-v786.js && node tests/paper-inner-edge-v787.js && node tests/paper-stack-images-v788.js && node tests/paper-corners-v791.js && node tests/paper-stack-full-height-v797.js && node tests/paper-hardcover-v7101.js && node tests/paged-forward-boundary-v7103.js",

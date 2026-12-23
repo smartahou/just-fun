@@ -27,6 +27,7 @@ function itemPublic(item) {
     displayName: item.displayName || '',
     favorite: item.favorite === true,
     preference: ['video','image'].includes(itemMediaKind(item))?jfPrefEntry(itemMediaKind(item),item.key):null,
+    preferenceDivider: itemMediaKind(item)==='video'&&jfPrefGroup('video').divider?.key===item.key||undefined,
     tags:
       Array.isArray(item.tags) ? item.tags : [],
     creator:

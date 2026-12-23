@@ -395,6 +395,7 @@ async function main() {
 
   // v1.1.6：旧版缓存可能没有 kind 字段，启动时自动补齐 video / image。
   migrateLegacyItemKinds();
+  jfPrefMigrateScores();
 
   // 旧缓存没有文件修改时间字段时，直接从真实媒体文件补齐。
   syncFileModificationTimes();

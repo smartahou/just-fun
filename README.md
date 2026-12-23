@@ -4,7 +4,9 @@
 >
 > Immersion first, tools second. A local-first media, reading and note-taking workspace.
 
-**当前版本：v7.208 / Current version: v7.208** · 持续迭代 / Actively evolving
+**当前版本：v7.209 / Current version: v7.209** · 持续迭代 / Actively evolving
+
+**v7.209 · 永久偏好排序与视频分水岭**　升级时保留现有偏好顺序，今后分数不再随时间衰减。偏好排序下，视频、图片、书籍都可以一键置顶或置底。点击视频卡片上的小旗设置分水岭，扫描完成后新视频会紧跟在旗帜后面，最新一批靠前。点另一面旗更换，再点金色旗帜取消。已经手动移走的视频不会被重新插回。[查看验证记录](GOVERNANCE-CHECKPOINT-v7.209.md)。
 
 **v7.208 · Live 照片音量**　浏览实况照片时，悬停右下角的扬声器即可拖动滑杆，点击图标静音或恢复声音。触屏直接显示滑杆。音量和静音状态在当前浏览器中独立记忆，不改变普通视频和背景音乐的音量。[查看验证记录](GOVERNANCE-CHECKPOINT-v7.208.md)。
 

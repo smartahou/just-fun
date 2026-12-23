@@ -33,8 +33,46 @@
 /* List order can change without navigation; do not let browser anchoring follow a moved card. */
 #grid,#jfBooksGrid,#folderTiles,#assetFolders,#jfBooksFolders,#jfMediaPreference,#jfBooksPreference{overflow-anchor:none}
 
-/* One-click rank promotion. Independent of file actions and visible only in preference mode. */
-.jfPrefTop{display:inline-flex;align-items:center;justify-content:center;flex:none;width:30px;height:30px;box-sizing:border-box;padding:0;border:1px solid #a9c4e166;border-radius:8px;color:#eef6ff;background:#162536d9;cursor:pointer;touch-action:manipulation;z-index:12;vertical-align:middle}.jfPrefTop:hover,.jfPrefTop:focus-visible{background:#547ba7;border-color:#a7ccfa;outline-offset:2px}.jfCoverTile,.pictureTile,.jfBookTileWrap{position:relative}.jfCoverTile>.jfPrefTop,.pictureTile>.jfPrefTop{position:absolute;top:7px;right:7px}.jfBookTileWrap>.jfPrefTop{margin:4px 0 0 5px;width:27px;height:27px}.videoTextHeading>.jfPrefTop{width:27px;height:27px}.photoSelecting .jfPrefTop,.unifiedSelected .jfPrefTop{visibility:hidden}
+/* Keep ranking controls independent of playback and file actions. */
+.jfCoverTile,.pictureTile,.jfBookTileWrap{position:relative}
+.jfPrefActions{
+  display:inline-flex;align-items:center;flex:none;vertical-align:middle;z-index:12;
+  border-radius:9px;color:#e4edf9;background:#101b2cdd;box-shadow:inset 0 0 0 1px #a9c4e142;
+}
+.jfPrefActions [data-jf-rank-action]{
+  box-sizing:border-box;display:grid;place-items:center;width:29px;height:29px;flex:none;
+  padding:0;border:0;border-radius:8px;color:inherit;background:none;cursor:pointer;touch-action:manipulation;
+}
+.jfPrefActions svg{pointer-events:none}
+.jfPrefActions [data-jf-rank-action]:is(:hover,:focus-visible){background:#52739a85;color:#fff;outline-offset:1px}
+.jfPrefActions [aria-pressed=true]{background:#382d1f;color:var(--jf-amber,#f4c577);box-shadow:inset 0 0 0 1px #f4c57777}
+.jfPrefActions [aria-pressed=true] svg{fill:currentColor}
+.jfCoverTile>.jfPrefActions,.pictureTile>.jfPrefActions{position:absolute;top:7px;right:7px}
+.pictureTile>.jfPrefActions{display:inline-flex;padding:0;color:#e4edf9}
+.jfBookTileWrap>.jfBookTile{height:auto}
+.jfBookTileWrap>.jfPrefActions{margin:4px 0 0 5px}
+.videoTextHeading .jfPrefActions [data-jf-rank-action],.jfBookTileWrap .jfPrefActions [data-jf-rank-action]{width:26px;height:27px}
+#grid.videoTextGrid .videoTextHeading:has(.jfPrefActions){gap:5px}
+body.unifiedSelecting #grid .jfPrefActions,.photoSelecting .jfPrefActions{visibility:hidden}
+#grid .jfCoverTile:has(>.jfPrefActions){container-type:inline-size;--jf-rank-space:110px}
+#grid .jfCoverTile:has(>.jfPrefActions) .coverWrap>.badges{
+  max-width:calc(100% - var(--jf-rank-space));max-height:24px;overflow:hidden;
+}
+#grid .jfCoverTile .badge{white-space:nowrap}
+@container (width < 173px){
+  .jfCoverTile .jfPrefActions [data-jf-rank-action]{width:25px;height:27px}
+  #grid .jfCoverTile:has(>.jfPrefActions) .coverWrap>.badges{max-width:calc(100% - min(98px,var(--jf-rank-space)))}
+}
+@media(hover:hover) and (pointer:fine){
+  #grid .jfCoverTile:has(>.jfPrefActions):not(:hover,:focus-within){--jf-rank-space:52px}
+  #grid .jfCoverTile:has(>.jfPrefActions):not(:hover,:focus-within,:has([aria-pressed=true])){--jf-rank-space:18px}
+  :is(.jfCoverTile,.pictureTile):not(:hover,:focus-within)>.jfPrefActions{background:none;box-shadow:none}
+  :is(.jfCoverTile,.pictureTile):not(:hover,:focus-within)>.jfPrefActions [data-jf-rank-action]:not([aria-pressed=true]){opacity:0}
+}
+.pictureTile:is(:hover,:focus-within):has(.jfPrefActions) .jfLivePhotoMark{opacity:0}
+@media(hover:none),(pointer:coarse){
+  .pictureTile:has(.jfPrefActions) .jfLivePhotoMark{right:auto;left:7px;top:42px}
+}
 
 /* Compact native drag preview, no duplicated large thumbnails. */
 .jfPrefDragCount{position:fixed;left:-1000px;top:0;width:max-content;padding:12px 18px;border:1px solid #97bbeb;border-radius:12px;background:#243d5b;color:#fff;box-shadow:0 5px 18px #0006;font:600 15px system-ui;pointer-events:none}
