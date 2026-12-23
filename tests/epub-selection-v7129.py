@@ -1338,8 +1338,11 @@ def main():
                 assert ''.join(cross['ranges']).replace(' ', '').replace('\n', '') == (
                     cross['ref']['text'].replace(' ', '').replace('\n', '')), cross
                 page.locator('#jfEpubSelectionMenu [data-action="mark"]').click()
+                # The workspace updates before schedulePaint's animation frame.
+                # Wait for both paragraphs to be painted before reading the ranges.
                 page.wait_for_function("""(selected)=>jfDeskWorkspace.marks.some(m=>
-                  m.text===selected)""", arg=cross['ref']['text'])
+                  m.text===selected) && CSS.highlights.get('jf-epub-mark-amber')?.size>=2""",
+                  arg=cross['ref']['text'])
                 cross_mark = page.evaluate("""(selected)=>{
                   const m=jfDeskWorkspace.marks.find(m=>m.text===selected);
                   return {mark:m,ranges:[...(CSS.highlights.get('jf-epub-mark-amber')||[])]

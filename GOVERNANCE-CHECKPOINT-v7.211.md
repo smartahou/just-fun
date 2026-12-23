@@ -25,6 +25,10 @@ Windows、Node 24.19.0、Python 3.12、PYTHONUTF8=1、Chromium。均使用合成
 - 通过 `library-preference-v7168`、`library-preference-top-v7186`、`library-preference-divider-v7209`、`library-scroll-v7172`、`starry-night-v7210`、`media-tab-shortcuts-v724`（44 项）、`ux-v636`（22 项）、`annotations-v635`（20 项）、`live-photo-volume-v7208`、`pip-aspect-v7207`、`photo-zoom-balance-v695`（11 项）和 `reading-integrity-v7202`。
 - 主 CI 对应的 66 个 Node 测试文件、`npm run test:deploy-deps`、`node scripts/build.js`、散列比对、`node --check dist/douyin.js`、只读 `--doctor` 和 `git diff --check` 通过。构建报告 `sourceSha256` 为 `c937c1650d80cb093504b54f7ffdc6841d6336399b56ebaa3181adaabbb6633c`。
 
+## 首次主 CI 后的测试修正
+
+首次推送的图标、播放与导航专项通过。[EPUB 跨段标记测试](tests/epub-selection-v7129.py)读取到正确的已保存标记，但高亮范围为空。测试只等待工作区更新，阅读器在后续动画帧才绘制高亮。本机原样复跑通过。在隔离测试页将该阶段的绘制延后 700 毫秒，稳定复现旧断言读到空范围。改为等待工作区与两段高亮都就绪后再核对锚点、字符和范围数量。相同延迟下复验通过，正常 Chromium 专项与 Node 选区映射测试也通过。此补充提交只改测试和记录，未更改阅读器或发布产物。
+
 ## 影响与未验证范围
 
 本次集中在媒体库、工作区导航和视频播放。阅读器正文排版、清空、原文件处理和后端存储逻辑保持原样。未在私人媒体库、实体触屏或 Safari 上验证。已检查 `PENDING-ACCEPTANCE.md`，保留原条目。`tests/run-all.py --check-plan` 只核对 37 套用例的分批计划，未执行历史门禁 `--full`。
