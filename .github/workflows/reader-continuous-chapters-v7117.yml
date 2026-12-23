@@ -109,6 +109,10 @@ jobs:
           python tests/pip-immersion-v7175.py
           python tests/pip-aspect-v7207.py
           python tests/pip-rate-v765.py
+      - name: Real Chromium - Live Photo volume and gestures
+        run: |
+          python tests/live-photo-volume-v7208.py
+          python tests/live-photo-gestures-v645.py
       - name: Real Chromium - library scroll preservation
         run: python tests/library-scroll-v7172.py
       - name: Real Chromium - one-click preference top

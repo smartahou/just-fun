@@ -178,6 +178,87 @@ function setPhotoSelectionMode(active) {
 let photoRailRenderedList=null;
 function photoCurrentItem() {return imageViewerList[imageViewerIndex]||null;}
 function photoThumb(item) {return '/api/image-thumb/'+encodeURIComponent(item.key);}
+// Live photos keep their own last audible level. A browser-imposed mute
+// belongs to this playback attempt only, never to the user's preference.
+const jfLiveVolumeKey='justfun-live-photo-volume';
+const jfLiveVolume={level:100,muted:false};
+try{
+  const saved=JSON.parse(localStorage.getItem(jfLiveVolumeKey));
+  if(Number.isInteger(saved?.level)&&saved.level>0&&saved.level<=100){
+    jfLiveVolume.level=saved.level;
+    jfLiveVolume.muted=saved.muted===true;
+  }
+}catch{}
+
+function jfCloseLivePhoto(viewer){
+  const motion=viewer.querySelector('.jfLivePhotoVideo');
+  if(!motion)return;
+  viewer.querySelector('.jfLivePhotoVolume')?.remove();
+  motion.pause();motion.removeAttribute('src');motion.load();motion.remove();
+}
+
+function jfPlayLivePhoto(viewer,surface,img,item){
+  const motion=document.createElement('video');
+  motion.className='jfLivePhotoVideo';
+  motion.dataset.independentVolume='1';
+  motion.autoplay=true;motion.loop=true;motion.playsInline=true;motion.preload='auto';
+  motion.setAttribute('aria-label','实况照片动态画面');
+  const ready=()=>{if(motion.isConnected)surface.classList.remove('isLoading');};
+  motion.addEventListener('loadeddata',ready);
+  motion.addEventListener('error',ready);
+
+  // Keep the control outside the transform and swipe surface.
+  const box=document.createElement('div'),speaker=document.createElement('button'),slider=document.createElement('input');
+  box.className='jfLivePhotoVolume';
+  speaker.type='button';speaker.className='jfLivePhotoMute';
+  slider.type='range';slider.min='0';slider.max='100';slider.step='1';
+  slider.setAttribute('aria-label','实况照片音量');
+  box.append(speaker,slider);
+  let blocked=false,attempt=0;
+  function paint(){
+    const muted=motion.muted||motion.volume===0;
+    slider.value=muted?'0':String(Math.round(motion.volume*100));
+    slider.setAttribute('aria-valuetext',slider.value+'%');
+    const label=blocked?'开启实况照片声音':muted?'恢复实况照片声音':'实况照片静音';
+    if(speaker.title===label)return;
+    speaker.classList.toggle('jfLivePhotoSound',blocked);
+    speaker.title=label;
+    speaker.setAttribute('aria-label',label);
+    speaker.innerHTML=studioIcon(muted?'mute':'volume');
+  }
+  function sync(){
+    motion.volume=jfLiveVolume.muted?0:jfLiveVolume.level/100;
+    motion.muted=jfLiveVolume.muted;
+    paint();
+  }
+  function play(){
+    const token=++attempt;
+    motion.play().catch(error=>{
+      if(!motion.isConnected||token!==attempt||error.name!=='NotAllowedError'||motion.muted)return;
+      blocked=true;motion.muted=true;paint();
+      motion.play().catch(()=>{});
+    });
+  }
+  function setLevel(level){
+    const resume=motion.muted||motion.paused;
+    if(level>0)jfLiveVolume.level=level;
+    jfLiveVolume.muted=level===0;
+    blocked=false;
+    sync();
+    if(resume)play();
+    try{localStorage.setItem(jfLiveVolumeKey,JSON.stringify(jfLiveVolume));}catch{}
+  }
+  speaker.addEventListener('click',()=>setLevel(motion.muted?jfLiveVolume.level:0));
+  slider.addEventListener('input',()=>setLevel(slider.valueAsNumber));
+  sync();
+  motion.src=item.mediaUrl;
+  surface.insertBefore(motion,img);
+  viewer.append(box);
+  applyPhotoTransform();
+  jfApplyFilter('photo');
+  play();
+}
+
 function showImageViewer(index) {
   if (!imageViewerList.length) return;
   const nextImageIndex=(index+imageViewerList.length)%imageViewerList.length;
@@ -198,47 +279,11 @@ function showImageViewer(index) {
   // onload/onerror 不依赖全量预解码；相邻缩略图先加载，原图按需请求。
   img.onload=()=>surface.classList.remove('isLoading');
   img.onerror=()=>{surface.classList.remove('isLoading');};
-  let motion=surface.querySelector('.jfLivePhotoVideo');
-  if(motion){motion.pause();motion.removeAttribute('src');motion.load();motion.remove();}
-  surface.querySelector('.jfLivePhotoSound')?.remove();
+  jfCloseLivePhoto(viewer);
   img.hidden=!!item.livePhoto;
   if(item.livePhoto){
     img.removeAttribute('src');
-    // 和普通图片使用同一显示容器、原始宽高比例和缩放变换。
-    // 用户从图片列表点击进入时直接尝试有声播放；浏览器若禁止有声自动播放，
-    // 保持画面流畅，并只在需要时出现一枚轻量启声按钮。
-    motion=document.createElement('video');
-    motion.className='jfLivePhotoVideo';
-    motion.autoplay=true;motion.loop=true;motion.muted=false;motion.defaultMuted=false;
-    motion.volume=1;motion.playsInline=true;motion.controls=false;motion.preload='auto';
-    motion.setAttribute('aria-label','实况照片动态画面');
-    motion.src=item.mediaUrl;
-    motion.addEventListener('loadeddata',()=>surface.classList.remove('isLoading'));
-    motion.addEventListener('error',()=>surface.classList.remove('isLoading'));
-    surface.insertBefore(motion,img);
-    applyPhotoTransform();
-    jfApplyFilter('photo'); // Bind CSS / Matrix to the visible motion element, not the hidden JPG.
-    const playWithSound=()=>{
-      motion.muted=false;
-      return motion.play();
-    };
-    Promise.resolve(playWithSound()).catch(error=>{
-      if(!motion.isConnected || motion!==surface.querySelector('.jfLivePhotoVideo'))return;
-      if(error?.name!=='NotAllowedError')return;
-      // 浏览器的有声自动播放策略只能由真实用户手势解除；不伪装播放成功。
-      motion.muted=true;
-      motion.play().catch(()=>{});
-      const enable=document.createElement('button');
-      enable.type='button';enable.className='jfLivePhotoSound';
-      enable.setAttribute('aria-label','开启实况照片声音');
-      enable.textContent='♫  开启声音';
-      enable.addEventListener('pointerdown',e=>e.stopPropagation());
-      enable.addEventListener('click',e=>{
-        e.stopPropagation();
-        playWithSound().then(()=>enable.remove()).catch(()=>{enable.textContent='轻触重试开启声音';});
-      });
-      surface.append(enable);
-    });
+    jfPlayLivePhoto(viewer,surface,img,item);
   }else img.src=item.mediaUrl;
   // 不截断缩略目录。图片数量很大时，由浏览器 lazy-loading 按需加载封面；
   // 切换图片只更新选中状态和滚动位置，不重复创建整个缩略条。
@@ -260,9 +305,7 @@ function hideImageViewer() {
   document.querySelector('#assetView').classList.remove('open');
   document.querySelector('#assetView').setAttribute('aria-hidden','true');
   document.body.classList.remove('photoDetailOpen');
-  const motion=document.querySelector('#assetView .jfLivePhotoVideo');
-  if(motion){motion.pause();motion.removeAttribute('src');motion.load();motion.remove();}
-  document.querySelector('#assetView .jfLivePhotoSound')?.remove();
+  jfCloseLivePhoto(document.getElementById('assetView'));
   const img=document.querySelector('#assetViewImg');img.hidden=false;img.removeAttribute('src');
   jfPhotoGestureReset();
   photoViewerScale=1;photoViewerPanX=0;photoViewerPanY=0;applyPhotoTransform();

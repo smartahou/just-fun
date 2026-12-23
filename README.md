@@ -4,7 +4,9 @@
 >
 > Immersion first, tools second. A local-first media, reading and note-taking workspace.
 
-**当前版本：v7.207 / Current version: v7.207** · 持续迭代 / Actively evolving
+**当前版本：v7.208 / Current version: v7.208** · 持续迭代 / Actively evolving
+
+**v7.208 · Live 照片音量**　浏览实况照片时，悬停右下角的扬声器即可拖动滑杆，点击图标静音或恢复声音。触屏直接显示滑杆。音量和静音状态在当前浏览器中独立记忆，不改变普通视频和背景音乐的音量。[查看验证记录](GOVERNANCE-CHECKPOINT-v7.208.md)。
 
 **v7.207 · 画中画等比缩放**　小窗按当前视频比例打开。拖动画面内沿或右下角斜纹，松手后等比调整。系统边框被拉偏或自动换片后，点击斜纹可一键贴合。页内小窗拖左上角实时缩放。想直接拖系统边框等比缩放，在 Windows Chrome 里右键点播放器的画中画图标，使用浏览器原生控件。[查看验证记录](GOVERNANCE-CHECKPOINT-v7.207.md)。
 

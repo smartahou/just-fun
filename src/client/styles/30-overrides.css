@@ -821,8 +821,25 @@ body.jfBooting{overflow:hidden!important}
 #assetView .photoImageSurface .jfLivePhotoVideo{display:block;max-width:100%;max-height:100%;min-width:0;width:auto;height:auto;object-fit:contain;transform-origin:center center;transition:none;will-change:transform;background:transparent;border:0;pointer-events:none;user-select:none}
 .pictureTile .jfLivePhotoMark{position:absolute;top:9px;right:10px;z-index:2;padding:3px 6px;border-radius:7px;background:#0c1723ad;backdrop-filter:blur(9px);color:#c4f7e9;font-size:10px;font-weight:600;letter-spacing:.09em}
 #assetView .photoImageSurface img[hidden]{display:none!important}
-#assetView .photoImageSurface .jfLivePhotoSound{position:absolute;z-index:9;right:26px;bottom:26px;border:1px solid #a2e8da55;border-radius:999px;background:#102730d9;backdrop-filter:blur(14px);color:#e3f9f3;padding:9px 15px;font-size:12px;letter-spacing:.015em;cursor:pointer;box-shadow:0 5px 24px #0007}
-#assetView .photoImageSurface .jfLivePhotoSound:hover{background:#1a4246e9}
+#assetView .jfLivePhotoVolume{
+  --expanded:min(172px,100vw - 180px);
+  position:absolute;right:70px;bottom:22px;z-index:10;width:38px;height:38px;
+  display:flex;align-items:center;justify-content:flex-end;overflow:hidden;box-sizing:border-box;
+  border:1px solid #e2f3ff44;border-radius:30px;background:linear-gradient(145deg,#23344d89,#090d18a4);
+  backdrop-filter:blur(21px);box-shadow:0 4px 20px #0008,inset 0 1px #ffffff33;
+}
+#assetView .jfLivePhotoMute{display:grid;place-items:center;width:36px;height:36px;padding:0;border:0;border-radius:50%;background:none;color:#f5f9ff;cursor:pointer}
+#assetView .jfLivePhotoMute:hover{background:#ffffff18}
+#assetView .jfLivePhotoSound{color:#f4c577}
+#assetView .jfLivePhotoMute svg{width:20px;height:20px}
+#assetView .jfLivePhotoVolume input{
+  position:absolute;right:42px;width:calc(var(--expanded) - 58px);height:30px;
+  margin:0;cursor:pointer;accent-color:#f4c577;touch-action:none;
+}
+#assetView .jfLivePhotoVolume :focus-visible{outline:2px solid #f4c577;outline-offset:-2px}
+#assetView .jfLivePhotoVolume:is(:hover,:has(:focus-visible),:has(:active)){width:var(--expanded)}
+@media (hover:none),(pointer:coarse){#assetView .jfLivePhotoVolume{width:var(--expanded)}}
+@media (prefers-reduced-motion:no-preference){#assetView .jfLivePhotoVolume{transition:width .14s ease-out}}
 
 /* v6.46 - 无损原片的自由比例裁剪工作台 */
 #photoMorePanel #photoCropOpen{display:block;width:100%;text-align:left}

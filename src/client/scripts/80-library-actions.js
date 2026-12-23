@@ -872,6 +872,7 @@ photoSurface.addEventListener('pointercancel',e=>jfPhotoPointerEnd(e,true));
 document.addEventListener('keydown',e=>{
   if(!document.querySelector('#assetView').classList.contains('open')) return;
   if(!jfCropUI().hidden){if(e.key==='Escape'){jfCropClose();e.preventDefault();e.stopImmediatePropagation();}return;}
+  if(e.target.closest?.('.jfLivePhotoVolume input')&&e.key.startsWith('Arrow'))return;
   if(e.key==='Escape'){
     const activeFilter=document.querySelector('.jfFilterPanel[data-jf-mode="photo"]');
     if(activeFilter&&!activeFilter.hidden)jfCloseFilter('photo');
