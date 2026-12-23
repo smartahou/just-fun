@@ -42,16 +42,25 @@ function vaultUnlock(password){
   vaultKey=crypto.scryptSync(password,Buffer.from(config.salt,'hex'),32,
     {N:1<<15,r:8,p:1,maxmem:64*1024*1024});
 }
+function vaultCheckSize(size){
+  if(size>VAULT_MAX_READ)throw Object.assign(
+    Error('缓存容量超出读取上限，已停止操作。请保留主文件与备份，勿删除索引。'),
+    {code:'JF_STORAGE_LIMIT'});
+}
 function vaultEncrypt(file,raw){
-  if(!PWD_ENABLED)return Buffer.isBuffer(raw)?raw:Buffer.from(raw,'utf8');
+  // Every published envelope must fit the same limit as vaultReadBytes.
+  const bytes=Buffer.isBuffer(raw)?raw:Buffer.from(raw,'utf8');
+  vaultCheckSize(bytes.length);
+  if(!PWD_ENABLED)return bytes;
   if(!vaultKey)throw Error('保险箱尚未解锁');
   const iv=crypto.randomBytes(12);
   const cipher=crypto.createCipheriv('aes-256-gcm',vaultKey,iv);
   cipher.setAAD(Buffer.from('JustFun/v1/'+vaultBound(file)));
-  const bytes=Buffer.isBuffer(raw)?raw:Buffer.from(raw,'utf8');
   const ciphertext=Buffer.concat([cipher.update(bytes),cipher.final()]);
-  return Buffer.from(JSON.stringify({format:VAULT_FORMAT,version:VAULT_VERSION,iv:iv.toString('base64'),
+  const encoded=Buffer.from(JSON.stringify({format:VAULT_FORMAT,version:VAULT_VERSION,iv:iv.toString('base64'),
     tag:cipher.getAuthTag().toString('base64'),data:ciphertext.toString('base64')}));
+  vaultCheckSize(encoded.length);
+  return encoded;
 }
 function vaultDecrypt(file,raw){
   let env;
@@ -74,7 +83,8 @@ function vaultDecrypt(file,raw){
 }
 function vaultReadBytes(file){
   const st=fs.lstatSync(file);
-  if(!st.isFile()||st.isSymbolicLink()||st.size>VAULT_MAX_READ)throw Error('缓存文件类型或大小异常');
+  if(!st.isFile()||st.isSymbolicLink())throw Error('缓存文件类型异常');
+  vaultCheckSize(st.size);
   return vaultDecrypt(file,fs.readFileSync(file));
 }
 function vaultReadJson(file){return JSON.parse(vaultReadBytes(file).toString('utf8'));}

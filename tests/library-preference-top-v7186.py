@@ -8,7 +8,8 @@ def main():
     with tempfile.TemporaryDirectory(prefix='jf-architecture-test-top-') as tmp:
         root=pathlib.Path(tmp);lib=root/'library';lib.mkdir()
         for name in ['A','B']:
-            Image.new('RGB',(80,80),'red' if name=='A' else 'blue').save(lib/(name+'.png'))
+            # A short video and photo with a shared stem form a Live Photo.
+            Image.new('RGB',(80,80),'red' if name=='A' else 'blue').save(lib/(name+'-photo.png'))
             (lib/(name+'.txt')).write_text(name+'\n\n测试内容',encoding='utf-8')
             subprocess.run(['ffmpeg','-loglevel','error','-nostdin','-y','-f','lavfi','-i','testsrc2=size=160x120:rate=10:duration=2','-c:v','libx264','-pix_fmt','yuv420p',str(lib/(name+'.mp4'))],check=True,timeout=35)
         proc=log=None
@@ -29,6 +30,7 @@ def main():
                     expect(cards).to_have_count(2,timeout=15000)
                     expect(cards.locator('[data-jf-pref-top]')).to_have_count(0)
                     page.locator(bar).get_by_role('button',name='偏好排序').click()
+                    assert page.evaluate('kind=>jfPrefSort[kind]',kind)
                     expect(cards.locator('[data-jf-pref-top]')).to_have_count(2)
                     key=cards.nth(1).get_attribute(attr)
                     original=page.request.get(url+('/api/books' if kind=='books' else '/api/data')).json()

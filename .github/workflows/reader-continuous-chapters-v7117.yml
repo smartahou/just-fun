@@ -85,6 +85,18 @@ jobs:
           test -n "$CHROME"
           sudo ln -sf "$CHROME" /usr/bin/chromium
           /usr/bin/chromium --version
+      - name: Data integrity and recovery on disposable libraries
+        env:
+          PYTHONUTF8: "1"
+        run: |
+          node tests/catalog-integrity-v7202.js
+          node tests/reading-recovery-v715.js
+          node tests/reading-v2-sandbox-txn-v716.js
+          node tests/hls-teardown-v7149.js
+          node tests/hls-move-v7150.js
+          python tests/security.py
+          python tests/media-identity-v7202.py
+          python tests/reading-integrity-v7202.py
       - name: FFmpeg - AI enhancement integration (test-only model substitute)
         run: python tests/video-enhancement-ffmpeg-v7189.py
       - name: FFmpeg - high quality portrait and A/B export

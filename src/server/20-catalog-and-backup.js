@@ -1,11 +1,22 @@
 
 
-function hashKey(value) {
-  return crypto
-    .createHash('sha1')
-    .update(String(value))
-    .digest('hex')
-    .slice(0, 16);
+// A pathname can be reused after a move, rename or deletion. Reserve keys
+// before asynchronous probing too, and never recycle a key in this session.
+let jfReservedMediaKeys=new Set();
+function jfNewMediaKey(){
+  let key;
+  do{key=crypto.randomBytes(8).toString('hex');}while(jfReservedMediaKeys.has(key));
+  jfReservedMediaKeys.add(key);
+  return key;
+}
+function jfCatalogKeys(items){
+  const keys=new Set();
+  for(const item of items){
+    if(!item?.key || keys.has(item.key))
+      throw Error('媒体标识缺失或重复，已停止加载以防误删。请保留原文件和索引备份，核对冲突记录。');
+    keys.add(item.key);
+  }
+  return keys;
 }
 
 function makeManagedName(
@@ -156,6 +167,10 @@ let catalog = {
 let catalogLoadError = null;
 let catalogLoadedFromBackup = false;
 
+function jfLstatExists(full){
+  try{fs.lstatSync(full);return true;}
+  catch(error){if(error.code==='ENOENT')return false;throw error;}
+}
 function readCatalogFile(file) {
   const value = vaultReadJson(file);
 
@@ -198,14 +213,17 @@ function loadCatalogAfterUnlock(){
 try {
   let old = null;
 
-  if (fs.existsSync(DATA_FILE)) {
+  if (jfLstatExists(DATA_FILE)) {
     try {
       old =
         readCatalogFile(
           DATA_FILE
         );
     } catch (primaryError) {
-      if (fs.existsSync(DATA_BACKUP_FILE)) {
+      // I/O and size errors do not establish corruption. Never replace an
+      // unreadable main catalog with a potentially much older backup.
+      if(primaryError.code)throw primaryError;
+      if (jfLstatExists(DATA_BACKUP_FILE)) {
         old =
           readCatalogFile(
             DATA_BACKUP_FILE
@@ -217,11 +235,7 @@ try {
         throw primaryError;
       }
     }
-  } else if (
-    fs.existsSync(
-      DATA_BACKUP_FILE
-    )
-  ) {
+  } else if (jfLstatExists(DATA_BACKUP_FILE)) {
     old =
       readCatalogFile(
         DATA_BACKUP_FILE
@@ -237,7 +251,18 @@ try {
     );
   }
 
+  // Check outside the fallback block. A duplicate ID cannot be resolved by
+  // guessing which record owns its annotations, tags and playback history.
+  jfReservedMediaKeys=jfCatalogKeys(old?.items||[]);
   if (old) {
+    // Early enhanced exports persisted the display name of the root folder.
+    // Limit normalization to these records; never interpret arbitrary paths.
+    for(const item of old.items){
+      if(item.relativeDir==='root' && item.enhancementSourceKey){
+        safeOriginalFilename(item.managedName);
+        item.relativeDir='';
+      }
+    }
     catalog = {
       ...catalog,
       ...old,
@@ -323,16 +348,15 @@ function saveCatalog() {
     );
   }
 
-  catalog.updatedAt =
-    new Date()
-      .toISOString();
+  const updatedAt=new Date().toISOString();
 
   fs.mkdirSync(
     CACHE_DIR,
     { recursive:true }
   );
 
-  const json = JSON.stringify(catalog,null,2);
+  const json = JSON.stringify({...catalog,updatedAt});
+  const bytes=vaultEncrypt(DATA_FILE,json);
 
   const temp =
     DATA_FILE +
@@ -341,11 +365,12 @@ function saveCatalog() {
     '-' +
     Date.now();
 
-  fs.writeFileSync(temp,vaultEncrypt(DATA_FILE,json),{flag:'wx',mode:0o600});
-
   try {
-    if (fs.existsSync(DATA_FILE)) {
+    fs.writeFileSync(temp,bytes,{flag:'wx',mode:0o600});
+    if (jfLstatExists(DATA_FILE)) {
       vaultWriteBytes(DATA_BACKUP_FILE,vaultReadBytes(DATA_FILE));
+    } else if(!jfLstatExists(DATA_BACKUP_FILE)){
+      vaultWriteBytes(DATA_BACKUP_FILE,json);
     }
 
     fs.renameSync(
@@ -353,10 +378,7 @@ function saveCatalog() {
       DATA_FILE
     );
 
-    // 第一次保存时也建立一份可恢复备份。
-    if (!fs.existsSync(DATA_BACKUP_FILE)) {
-      vaultWriteBytes(DATA_BACKUP_FILE,vaultReadBytes(DATA_FILE));
-    }
+    catalog.updatedAt=updatedAt;
   } catch (error) {
     try {
       if (fs.existsSync(temp)) {
@@ -364,6 +386,24 @@ function saveCatalog() {
       }
     } catch {}
 
+    throw error;
+  }
+}
+
+// Synchronous metadata changes must only survive if the catalog was committed.
+function jfCatalogPatch(changes){
+  const undo=[];
+  try{
+    for(const [object,key,value] of changes){
+      undo.push([object,key,Object.hasOwn(object,key),object[key]]);
+      if(value===undefined)delete object[key];
+      else object[key]=value;
+    }
+    saveCatalog();
+  }catch(error){
+    for(const [object,key,had,value] of undo.reverse()){
+      if(had)object[key]=value;else delete object[key];
+    }
     throw error;
   }
 }
@@ -923,6 +963,7 @@ async function restoreFromExternalBackup(
     vaultWriteBytes(preRestore,vaultReadBytes(DATA_FILE));
   }
 
+  jfCatalogKeys(restored.items);
   restored.target =
     targetDir;
 
@@ -932,16 +973,6 @@ async function restoreFromExternalBackup(
     process.pid;
 
   fs.writeFileSync(temp,vaultEncrypt(DATA_FILE,JSON.stringify(restored)),{flag:'wx',mode:0o600});
-
-  if (
-    fs.existsSync(
-      DATA_FILE
-    )
-  ) {
-    fs.unlinkSync(
-      DATA_FILE
-    );
-  }
 
   fs.renameSync(
     temp,
@@ -1019,9 +1050,15 @@ function verifyIndexedMediaSource(item) {
 }
 function deleteIndexedMediaFile(item) {
   const file=verifyIndexedMediaSource(item);
-  // Existing managed-library semantics: an already-removed file can have its
-  // stale catalog entry cleaned up by deletion as before.
-  if (item.readOnly === true || fs.existsSync(file)) fs.unlinkSync(file);
+  // Also guard managed files: a path may have been replaced since the last scan.
+  // Only ENOENT confirms a stale catalog entry. I/O errors must reach the caller.
+  let stat;
+  try{stat=fs.lstatSync(file);}
+  catch(error){if(error.code==='ENOENT')return file;throw error;}
+  if(!stat.isFile()||stat.isSymbolicLink()||
+     (item.fingerprint && item.fingerprint!==String(stat.size)+'-'+Math.floor(stat.mtimeMs)))
+    throw Error('文件已在外部发生变化，已停止删除，请刷新后核对');
+  fs.unlinkSync(file);
   return file;
 }
 

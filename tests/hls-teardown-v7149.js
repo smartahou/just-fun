@@ -52,7 +52,7 @@ const document={
 const item1={key:'hls-1',originalExt:'.m3u8',mediaUrl:'/media/hls-1'},
   item2={key:'hls-2',originalExt:'.m3u8',mediaUrl:'/media/hls-2'};
 const context={window:{JF:{Hls:FakeHls}},document,allItems:[item1,item2],
-  currentFeedKey:'hls-1',console,
+  currentFeedKey:'hls-1',console,jfAudioRelease:v=>{v.audioReleased=true;},
   resetFeedVideoSession:()=>{},resetFeedWheelGesture:()=>{},
   resetFeedDeleteButton:()=>{},exitImmersiveChrome:()=>{},
   resetStudioFeedPanels:()=>{},disconnectFeedVideoObserver:()=>{},
@@ -75,6 +75,7 @@ for(const entry of hls){
   assert.equal(entry.destroys,1,'HLS MediaSource destroyed');
 }
 for(const v of videos){
+  assert(v.audioReleased,'audio graph detached with its video');
   assert(v.pauses>=1,'every video paused');
   assert.equal(v.dataset.loaded,'0','load state reset');
   assert.equal(v.getAttribute('src'),null,'blob/native source removed');

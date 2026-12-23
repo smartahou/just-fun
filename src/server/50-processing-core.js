@@ -378,7 +378,7 @@ async function createClipFromItem(
 
   const newItem = {
     key:
-      hashKey(HASH_ENABLED ? managedName : 'root/'+managedName),
+      jfNewMediaKey(),
     managedName,
     originalName:
       `${
@@ -499,7 +499,7 @@ function addGeneratedMedia(temp, ext, relativeDir, displayName, sourceItem, extr
     managedName = HASH_ENABLED ? makeManagedName(displayName, stat) : uniqueVisibleName(path.join(targetDir,safeMediaRelativeDir(relativeDir)), safeGeneratedFilename(displayName));
   } while (fs.existsSync(path.join(targetDir, safeMediaRelativeDir(relativeDir), managedName)));
   const item = {
-    key:hashKey(HASH_ENABLED?managedName:relativeDir+'/'+managedName), managedName, originalName:HASH_ENABLED?displayName:managedName,
+    key:jfNewMediaKey(), managedName, originalName:HASH_ENABLED?displayName:managedName,
     originalExt:ext, relativeDir,
     kind:mediaKindFromExt(ext), mime:MIME_BY_EXT[ext],
     creator:sourceItem.creator || '',

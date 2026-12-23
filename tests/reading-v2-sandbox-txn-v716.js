@@ -18,7 +18,7 @@ const scenario=(encrypted,fault)=>{
   const cache=path.join(base,'cache'),reading=path.join(base,'reading');
   fs.mkdirSync(reading);
   const main=path.join(reading,'workspace.json'),bak=main+'.bak',original=Buffer.from(JSON.stringify(v1));
-  const env={Buffer,fs,path,os,crypto,structuredClone,JF_READING_DIR:reading,JF_READING_DATA:main,JF_READING_BACKUP:bak,
+  const env={Buffer,fs,path,os,crypto,structuredClone,process:{platform:process.platform},JF_READING_DIR:reading,JF_READING_DATA:main,JF_READING_BACKUP:bak,
     JF_READING_JSON_SAFE_BYTES:46*1024*1024,JF_READING_IMAGE_PREFIX:'data:image/jpeg;base64,',
     PWD_ENABLED:encrypted,CACHE_DIR:base,VAULT_SALT_FILE:path.join(base,'vault.json'),DATA_FILE:path.join(base,'data.json'),DATA_BACKUP_FILE:path.join(base,'data.json.bak'),jfReaderError:err};
   const x=vm.runInNewContext(sources+'\n({unlock:vaultUnlock,write:vaultWriteBytes,read:vaultReadBytes,plan:jfReadingV2Plan,commit:jfReadingV2SandboxCommit,hydrate:jfReadingV2HydrateWorkspace,obj:jfReadingV2ObjectPath})',env,{timeout:20000});

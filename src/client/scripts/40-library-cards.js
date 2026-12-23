@@ -38,7 +38,6 @@ studioNameToggle.addEventListener('click',()=>{
   studioHideVideoNames=!studioHideVideoNames;
   try { localStorage.setItem('yingge-hide-video-names',String(studioHideVideoNames)); } catch {}
   syncStudioNamePreference();
-  jfPrefRenderBar(libraryMode);
 });
 /* v7.18: bounded viewport window for large video catalogs.
  * The full filtered/sorted list remains in currentRenderedItems for feed playback,
@@ -249,6 +248,7 @@ function render() {
 function jfRenderLibraryView() {
   if(document.body.classList.contains('jfBooksMode'))return; // books are a separate workspace, not a media kind.
   syncStudioNamePreference();
+  jfPrefRenderBar(libraryMode);
   document.querySelector('#studioModeTitle').textContent = ({video:'视频工作台',image:'图片图库',audio:'音频工作台'})[libraryMode] || '媒体工作台';
   document.body.dataset.studioMode = libraryMode;
   syncUnifiedControls();

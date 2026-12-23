@@ -57,15 +57,22 @@ function jfHlsNotifyFailure(video,message){
   console.warn('[Just Fun HLS]',readable);
 }
 function jfSetVideoSource(video,url,item){
-  if(!video||!url)return;
+  if(!video||!url)return false;
+  const fail=message=>{
+    // An HLS error must not leave the previous file playing under a new key.
+    video.pause();
+    jfReleaseVideoSource(video);
+    video.removeAttribute('src');
+    video.load();
+    jfHlsNotifyFailure(video,message);
+    return false;
+  };
+  const source=item||allItems.find(entry=>entry.mediaUrl===url);
+  if(source?.hlsReady===false && jfVideoIsHls(source,url))
+    return fail(source.hlsError||'本地分片正在扫描，请稍后刷新');
   if(jfVideoSourceMatches(video,url,item))return;
   jfReleaseVideoSource(video);
   if(jfVideoIsHls(item,url)){
-    const source=item||allItems.find(entry=>entry.mediaUrl===url);
-    if(source?.hlsReady===false){
-      jfHlsNotifyFailure(video,source.hlsError||'本地分片正在扫描，请稍后刷新');
-      return;
-    }
     delete video.dataset.hlsNotified;
     const Hls=window.JF?.Hls;
     if(Hls?.isSupported()){
@@ -101,8 +108,7 @@ function jfSetVideoSource(video,url,item){
       return;
     }
     if(!video.canPlayType('application/vnd.apple.mpegurl')){
-      jfHlsNotifyFailure(video,'当前浏览器不支持 HLS 播放');
-      return;
+      return fail('当前浏览器不支持 HLS 播放');
     }
   }
   video.src=url;

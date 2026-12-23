@@ -113,7 +113,7 @@ function verifyMoved(f){
       // Integration with the REAL HLS indexer after a moved Hash package:
       // original URI paths must still resolve, and TS children stay hidden.
       const hlsSource=fs.readFileSync(
-        path.join(root,'src/server/35-hls-playlists.js'),'utf8');
+        path.join(__dirname,'../src/server/35-hls-playlists.js'),'utf8');
       const scanCtx={fs,path,crypto,Buffer,catalog:f.catalog,
         targetDir:f.root,HASH_ENABLED:hash,
         MIME_BY_EXT:{'.ts':'video/mp2t'},

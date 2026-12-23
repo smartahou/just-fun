@@ -29,6 +29,9 @@ let jfDeskSession=0;
 let jfDeskWorkspace={revision:0,progress:{},notes:[]},jfDeskChain=Promise.resolve();
 let jfDeskActiveNote=null,jfDeskDirty=false,jfDeskSaveTimer=null,jfDeskProgressTimer=null,jfDeskProgressSignature='';
 let jfDeskSaveFailed=false,jfDeskEditorVersion=0,jfDeskSaveInFlight=null,jfDeskDraft=null,jfDeskSelectedQuote=null;
+// This is the note the editor actually displayed. The workspace may have
+// advanced independently after a progress save or a refresh in another tab.
+let jfDeskEditorBase=null;
 let jfDeskPrefs={font:18,theme:'dark',side:22,family:'serif'};
 // v7.69 · A print serif is the native reading default. Prefer a true
 // Chinese Song/Ming face; no remote font fetch and no font-synthesis trickery.
@@ -268,7 +271,7 @@ function jfDeskMessage(message,fail=false){
 async function jfDeskApi(path,method='GET',body){
   const response=await fetch('/api/reading/'+path,{method,headers:body?{'Content-Type':'application/json'}:{},body:body?JSON.stringify(body):undefined,cache:'no-store'});
   const result=await response.json().catch(()=>({error:'服务未返回可解析的数据'}));
-  if(!response.ok||result.ok===false)throw Error(result.error||'阅读服务暂时不可用');
+  if(!response.ok||result.ok===false)throw Object.assign(Error(result.error||'阅读服务暂时不可用'),{status:response.status});
   return result;
 }
 async function jfDeskLoadWorkspace(){
@@ -279,17 +282,37 @@ async function jfDeskLoadWorkspace(){
     jfDeskMessage('已载入');jfDeskRenderNotes();if(document.body.classList.contains('jfBooksMode'))jfBooksRender();}
   catch(e){jfDeskSaveFailed=true;jfDeskMessage(e.message,true);console.warn('笔记读取失败，已禁止覆盖原数据：',e.message);}
 }
-function jfDeskMutate(payload){
-  // Writes are serialised through jfDeskChain and guarded by an optimistic
-  // revision. That revision can go stale while the reader is open (another tab,
-  // a background write), and the server answers 409. Previously that error was
-  // fatal: the reading position was silently dropped and the reader refused to
-  // close. Reload once, then retry — the payload is always a complete intent,
-  // so replaying it after a refresh is safe.
+function jfDeskNoteBodySignature(note){
+  // Quotes, block indexes, plain text and formatting form one atomic document.
+  return JSON.stringify([note.content,note.format||'md',jfDeskQuotesFor(note),jfDeskNoteBlocks(note),
+    note.bookId||'',note.chapter||0,note.excerpt||'',note.anchorStart??null]);
+}
+function jfDeskMergeNote(base,local,remote){
+  if(base===remote||(!base&&!remote))return local;
+  if(!base||!remote)return null;
+  const title=local.title.trim().slice(0,160);
+  if(title!==base.title && remote.title!==base.title && title!==remote.title)return null;
+  const before=jfDeskNoteBodySignature(base),mine=jfDeskNoteBodySignature(local),theirs=jfDeskNoteBodySignature(remote);
+  if(mine!==before && theirs!==before && mine!==theirs)return null;
+  return {...(mine===before?remote:local),title:title===base.title?remote.title:title};
+}
+function jfDeskMutate(payload,prepareNote){
+  // Resolve note edits inside the queue on *every* attempt, including when
+  // a queued progress write has already obtained a more recent revision.
+  const noteId=payload.action==='note'?payload.note.id:payload.action==='delete-note'?payload.id:null;
+  const prior=noteId && (payload.action==='delete-note'&&jfDeskEditorBase?.id===noteId
+    ?jfDeskEditorBase:jfDeskWorkspace.notes.find(n=>n.id===noteId));
   const attempt=async(retried)=>{
     if(jfDeskSaveFailed)throw Error('笔记数据尚未安全载入；拒绝继续写入');
+    let request=payload;
+    if(noteId){
+      const current=jfDeskWorkspace.notes.find(n=>n.id===noteId);
+      if(prepareNote)request={...payload,note:prepareNote(current)};
+      else if(JSON.stringify(prior)!==JSON.stringify(current))
+        throw Error('目标笔记已在其他页面修改或删除，请重新选择后操作');
+    }
     try{
-      const updated=await jfDeskApi('workspace','POST',{...payload,revision:jfDeskWorkspace.revision});
+      const updated=await jfDeskApi('workspace','POST',{...request,revision:jfDeskWorkspace.revision});
       jfDeskWorkspace=updated;
       // Reading progress saves must not force a global underline rebuild.
       if(payload.action==='mark'||payload.action==='mark-group'||
@@ -303,8 +326,7 @@ function jfDeskMutate(payload){
       }
       return updated;
     }catch(error){
-      const message=String(error&&error.message||'');
-      const stale=/重新载入|已被其他页面修改|conflict|409/i.test(message);
+      const stale=error.status===409 && /已被其他页面修改|重新载入/.test(error.message);
       if(stale&&!retried){
         jfDeskWorkspace=await jfDeskApi('workspace');
         return attempt(true);
@@ -459,6 +481,7 @@ async function jfDeskOpenReader(bookId,chapter){
   jfPdfJsMarksListClose();document.getElementById('jfPdfMarksListToggle').hidden=true;
   const epoch=++jfDeskEpoch;
   jfDeskSession++;
+  jfDeskFlowReset();
   jfDeskInflight.clear();
   jfBooksHideDetail();
   jfDeskSyncImmersive(false);
@@ -1092,7 +1115,10 @@ async function jfDeskCloseReader(){
   if(!await jfDeskCloseNotes())return false;
   clearTimeout(jfDeskProgressTimer);
   const book=jfDeskBook;
-  if(book&&!jfDeskOutline?.nativePdf&&!jfDeskRestoring){
+  if(book&&jfDeskOutline?.nativePdf&&jfPdfJsState.doc){
+    try{await jfPdfJsFlushProgress();}
+    catch(e){jfDeskMessage('PDF 进度未保存：'+e.message,true);return false;}
+  }else if(book&&!jfDeskOutline?.nativePdf&&!jfDeskRestoring){
     const here=jfDeskCurrentPosition();
     try{await jfDeskMutate({action:'progress',bookId:book.id,chapter:here.chapter,ratio:here.ratio,
       offset:here.offset,anchorY:here.anchorY,scroll:here.scroll,
@@ -1148,6 +1174,7 @@ async function jfDeskSelectNote(id){
   jfDeskDraft=null;jfDeskActiveNote=id;
   const note=jfDeskWorkspace.notes.find(n=>n.id===id);
   if(!note){jfDeskActiveNote=null;jfDeskRenderNotes();return;}
+  jfDeskEditorBase=note;
   document.getElementById('jfDeskNoteTitle').value=note.title;
   document.getElementById('jfDeskNoteBody').value=note.content;
   jfDeskRenderQuotes(note);
@@ -1509,6 +1536,7 @@ async function jfDeskQuoteCommit(){
         mark?{alsoMark:mark}:{})});
     jfDeskQuoteLast=note.id;jfDeskQuoteDismiss();
     jfDeskActiveNote=note.id;jfDeskDraft=null;jfDeskDirty=false;
+    jfDeskEditorBase=jfDeskWorkspace.notes.find(n=>n.id===note.id);
     document.getElementById('jfDeskNoteTitle').value=note.title;
     document.getElementById('jfDeskNoteBody').value=note.content;
     jfDeskRenderQuotes({...note,quotes,blocks});
@@ -1542,6 +1570,7 @@ async function jfDeskAttachPdfImage(image,caption,bookId,chapter){
     jfDeskMessage('截图未保存：'+e.message,true);jfDeskOpenNotes();jfDeskRenderQuotes(item);throw e;
   }
   jfDeskDraft=null;jfDeskActiveNote=item.id;jfDeskDirty=false;
+  jfDeskEditorBase=jfDeskWorkspace.notes.find(n=>n.id===item.id);
   document.getElementById('jfDeskNoteTitle').value=item.title;
   document.getElementById('jfDeskNoteBody').value=item.content;
   jfDeskOpenNotes();jfDeskRenderQuotes(item);jfNoteSelectMode(item.format||'md');jfNoteHistoryReset();jfDeskRenderNotes();jfDeskMessage('截图已加入笔记');
@@ -1553,6 +1582,7 @@ async function jfDeskCreateNote(quote='',bookId='',chapter=0,anchorStart=null){
   if(!await jfDeskSaveEditor())return;
   jfDeskDraft={id:jfDeskFreshId(),title:'',content:'',excerpt:'',bookId:'',chapter:0,anchorStart:null,quotes:[]};
   jfDeskActiveNote=jfDeskDraft.id;
+  jfDeskEditorBase=null;
   if(quote?.trim() && bookId){jfDeskDraft.quotes=[{text:quote.trim().slice(0,6000),bookId,chapter,anchorStart}];}
   document.getElementById('jfDeskNoteTitle').value='';document.getElementById('jfDeskNoteBody').value='';
   jfDeskRenderQuotes(jfDeskDraft);
@@ -1572,7 +1602,8 @@ async function jfDeskSaveEditor(){
     return jfDeskDirty?jfDeskSaveEditor():true;
   }
   if(!jfDeskActiveNote||!jfDeskDirty)return true;
-  const original=jfDeskWorkspace.notes.find(x=>x.id===jfDeskActiveNote)||jfDeskDraft;
+  const base=jfDeskEditorBase?.id===jfDeskActiveNote?jfDeskEditorBase:null;
+  const original=base||jfDeskDraft;
   if(!original)return false;
   const rawBlocks=jfDeskEditorBlocks(),rawQuotes=jfNoteLiveQuotes,quotes=[],blocks=[];
   for(const block of rawBlocks){
@@ -1591,9 +1622,34 @@ async function jfDeskSaveEditor(){
   jfDeskDirty=false;jfDeskMessage('正在保存…');
   const task=(async()=>{
     try{
-      await jfDeskMutate({action:'note',note});
+      let submitted;
+      const updated=await jfDeskMutate({action:'note',note},remote=>{
+        submitted=jfDeskMergeNote(base,note,remote);
+        // Never overwrite a competing edit or resurrect a deleted note.
+        if(!submitted)submitted={...note,id:jfDeskFreshId(),title:'冲突副本 · '+(note.title.trim()||'无标题')};
+        return submitted;
+      });
+      const saved=updated.notes.find(n=>n.id===submitted.id);
+      const copied=saved.id!==note.id;
+      jfDeskActiveNote=saved.id;
+      jfDeskEditorBase=saved;
       if(jfDeskDraft?.id===note.id)jfDeskDraft=null;
-      if(savingVersion===jfDeskEditorVersion)jfDeskMessage('已保存');
+      const title=document.getElementById('jfDeskNoteTitle');
+      if(title.value===note.title && submitted.title!==note.title)title.value=saved.title;
+      if(submitted.blocks!==note.blocks && jfDeskNoteBodySignature(note)!==jfDeskNoteBodySignature(saved)){
+        if(savingVersion===jfDeskEditorVersion){
+          document.getElementById('jfDeskNoteBody').value=saved.content;
+          jfDeskRenderQuotes(saved);jfNoteSelectMode(saved.format||'md');jfNoteHistoryReset();
+        }else{
+          // Keystrokes during the POST still refer to the old document.
+          jfDeskEditorBase={...note,id:saved.id,title:saved.title};
+        }
+      }
+      // A title typed during a merge still started from the displayed title.
+      if(!copied && title.value!==saved.title && submitted.title!==note.title)
+        jfDeskEditorBase={...jfDeskEditorBase,title:note.title};
+      if(copied)jfDeskMessage('已另存为冲突副本');
+      else if(savingVersion===jfDeskEditorVersion)jfDeskMessage('已保存');
       jfDeskRenderNotes();return true;
     }catch(e){jfDeskDirty=true;jfDeskMessage('未保存：'+e.message,true);return false;}
   })();
@@ -1770,9 +1826,9 @@ jfUnifiedNote.addEventListener('beforeinput',e=>{
 document.getElementById('jfDeskJump').addEventListener('click',()=>{}); // Reference navigation lives on each excerpt.
 document.getElementById('jfDeskDeleteNote').addEventListener('click',async()=>{
   if(!jfDeskActiveNote||!window.confirm('删除这条笔记？源书籍不会受到影响。'))return;
-  // A failed delete must never discard edits that have not been saved first.
-  if(!await jfDeskSaveEditor())return;
   const id=jfDeskActiveNote;
+  // A failed delete must never discard edits that have not been saved first.
+  if(!await jfDeskSaveEditor()||id!==jfDeskActiveNote)return;
   try{await jfDeskMutate({action:'delete-note',id});jfDeskActiveNote=null;jfDeskRenderNotes();jfDeskMessage('已删除');}
   catch(e){jfDeskMessage(e.message,true);}
 });

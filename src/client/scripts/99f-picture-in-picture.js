@@ -76,7 +76,7 @@ function jfPipUpdateMetadata(s){
   try{navigator.mediaSession.metadata=new MediaMetadata({title:item.displayName||item.title||'Just Fun',artist:item.creator||'Just Fun'});}catch{}
 }
 function jfPipPlay(s){
-  if(jfPipSession!==s)return;
+  if(jfPipSession!==s||s.unavailable)return;
   s.video.play().catch(error=>{
     if(jfPipSession!==s||error.name==='AbortError')return;
     s.status.textContent='未能自动播放，请点击视频上的播放按钮。';
@@ -110,8 +110,14 @@ function jfPipLoad(s,position=0){
   s.metadataListener=restore;
   video.addEventListener('loadedmetadata',restore,{once:true});
   // Use the same element for every video, including native PiP and HLS.
-  jfSetVideoSource(video,new URL(item.mediaUrl,location.href).href,item);
+  s.unavailable=jfSetVideoSource(video,new URL(item.mediaUrl,location.href).href,item)===false;
+  s.favorite.disabled=s.rating.disabled=s.unavailable;
   jfPipPaint(s);
+  if(s.unavailable){
+    video.removeEventListener('loadedmetadata',restore);
+    s.status.textContent=(item.hlsError||'视频暂不可用')+'，请刷新或切换视频。';
+    return;
+  }
   jfPipPlay(s);
 }
 function jfPipStep(s,direction){
@@ -172,7 +178,7 @@ function jfPipBuild(queue,index,win){
     favorite.disabled=true;
     try{await mediaPost('/api/media-favorite',{keys:[item.key],favorite:value});item.favorite=value;if(jfPipSession===s){jfPipPaint(s);render();}}
     catch(e){if(jfPipSession===s)status.textContent='收藏失败：'+e.message;}
-    finally{favorite.disabled=false;}
+    finally{favorite.disabled=s.unavailable;}
   },'收藏');
   s.favorite=favorite;
   const rating=el('select');rating.setAttribute('aria-label','评分');
@@ -183,7 +189,7 @@ function jfPipBuild(queue,index,win){
     rating.disabled=true;
     try{const response=await fetch('/api/update-rating',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({key:item.key,rating:value})});if(!response.ok)throw Error('保存失败');item.rating=value;if(jfPipSession===s){jfPipPaint(s);render();}}
     catch(e){if(jfPipSession===s){status.textContent='评分失败：'+e.message;jfPipPaint(s);}}
-    finally{rating.disabled=false;}
+    finally{rating.disabled=s.unavailable;}
   });
   s.rating=rating;
   controls.append(prev,next,mode,favorite,rating,btn('音频',()=>jfAudioOpenPanel(video,'video'),'音频增强'));

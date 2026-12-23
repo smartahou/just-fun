@@ -875,14 +875,7 @@ function startServer() {
               return;
             }
 
-            item[
-              body.field
-            ] =
-              cleanText(
-                body.value
-              );
-
-            saveCatalog();
+            jfCatalogPatch([[item,body.field,cleanText(body.value)]]);
 
             sendJson(
               res,
@@ -930,33 +923,19 @@ function startServer() {
               return;
             }
 
-            let changed = 0;
-
-            if (from !== to) {
-              for (
-                const item of
-                catalog.items
-              ) {
-                if (
-                  cleanText(
-                    item.creator
-                  ) === from
-                ) {
-                  item.creator = to;
-                  changed++;
-                }
+            const changes=[];
+            if(from!==to){
+              for(const item of catalog.items){
+                if(cleanText(item.creator)===from)changes.push([item,'creator',to]);
               }
             }
-
-            if (changed) {
-              catalog.creatorLinks = catalog.creatorLinks && typeof catalog.creatorLinks === 'object'
-                ? catalog.creatorLinks
-                : {};
-              if (catalog.creatorLinks[from] && !catalog.creatorLinks[to]) {
-                catalog.creatorLinks[to] = catalog.creatorLinks[from];
-              }
-              if (from !== to) delete catalog.creatorLinks[from];
-              saveCatalog();
+            const changed=changes.length;
+            if(changed){
+              const links={...catalog.creatorLinks};
+              if(links[from]&&!links[to])links[to]=links[from];
+              delete links[from];
+              changes.push([catalog,'creatorLinks',links]);
+              jfCatalogPatch(changes);
             }
 
             sendJson(
@@ -989,12 +968,9 @@ function startServer() {
               return;
             }
 
-            catalog.creatorLinks = catalog.creatorLinks && typeof catalog.creatorLinks === 'object'
-              ? catalog.creatorLinks
-              : {};
-            if (link) catalog.creatorLinks[creator] = link;
-            else delete catalog.creatorLinks[creator];
-            saveCatalog();
+            const links={...catalog.creatorLinks,[creator]:link};
+            if(!link)delete links[creator];
+            jfCatalogPatch([[catalog,'creatorLinks',links]]);
             sendJson(res, {ok:true,link});
             return;
           }
@@ -1195,10 +1171,7 @@ function startServer() {
               return;
             }
 
-            item.rotation =
-              rotation;
-
-            saveCatalog();
+            jfCatalogPatch([[item,'rotation',rotation]]);
 
             sendJson(
               res,
@@ -1246,22 +1219,8 @@ function startServer() {
                 body.rating
               );
 
-            item.rating =
-              Math.max(
-                0,
-                Math.min(
-                  5,
-                  Number.isFinite(
-                    rating
-                  )
-                    ? Math.round(
-                        rating * 2
-                      ) / 2
-                    : 0
-                )
-              );
-
-            saveCatalog();
+            const bounded=Number.isFinite(rating)?Math.max(0,Math.min(5,Math.round(rating*2)/2)):0;
+            jfCatalogPatch([[item,'rating',bounded]]);
 
             sendJson(
               res,
@@ -1421,6 +1380,9 @@ function startServer() {
                 index
               ];
 
+            if(jfHlsIsPlaylist(item)||jfHlsChildKeys.has(item.key)){
+              sendJson(res,{ok:false,error:'为保护关联分片及 Hash 映射，当前不支持从应用中删除 HLS'},409);return;
+            }
             try {
               deleteIndexedMediaFile(item);
 

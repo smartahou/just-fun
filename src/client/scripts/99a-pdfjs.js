@@ -113,6 +113,7 @@ function jfPdfJsDispose(){
   state.queue.length=0;
   for(const record of state.pages.values()){try{record.render?.cancel();}catch{}record.el.remove();}
   state.pages.clear();state.rendering.clear();state.windowStart=-1;state.lastSaved=-1;
+  state.pendingProgress=null;
   state.capture=false;state.selection=null;
   document.getElementById('jfPdfCapturePanel').hidden=true;
   document.getElementById('jfPdfCapture').setAttribute('aria-pressed','false');
@@ -159,6 +160,20 @@ function jfPdfJsError(bookId,error){
 function jfPdfJsWindowStart(index){const doc=jfPdfJsState.doc;let start=Math.max(0,Math.min(Math.max(0,doc.numPages-10),index-4));if(jfPdfJsIsSpread())start=Math.max(0,start-start%2);return start;}
 function jfPdfJsPageWidth(){return Math.min(1800,jfDeskPdfWidth());}
 function jfPdfJsIsSpread(){return jfDeskPdfZoom<.5;}
+async function jfPdfJsFlushProgress(){
+  const state=jfPdfJsState;
+  while(state.pendingProgress){
+    const pending=state.pendingProgress;
+    clearTimeout(jfDeskProgressTimer);
+    pending.write??=jfDeskMutate(pending.payload);
+    try{await pending.write;}
+    catch(error){pending.write=null;throw error;}
+    if(state.pendingProgress===pending){
+      state.lastSaved=pending.payload.chapter;
+      state.pendingProgress=null;
+    }
+  }
+}
 function jfPdfJsDisplayPage(index){
   const state=jfPdfJsState,doc=state.doc;if(!doc||index<0||index>=doc.numPages)return;
   jfDeskChapter=index;
@@ -167,10 +182,10 @@ function jfPdfJsDisplayPage(index){
   document.getElementById('jfReadNext').disabled=index===doc.numPages-1;
   document.getElementById('jfReadProgress').textContent=(index+1)+' / '+doc.numPages;
   document.getElementById('jfReadProgressFill').style.width=((index+1)/doc.numPages*100)+'%';
-  if(state.lastSaved!==index && jfDeskBook?.id){state.lastSaved=index;
+  if((state.pendingProgress?.payload.chapter??state.lastSaved)!==index && jfDeskBook?.id){
     clearTimeout(jfDeskProgressTimer);
-    const bookId=jfDeskBook.id;
-    jfDeskProgressTimer=setTimeout(()=>jfDeskMutate({action:'progress',bookId,chapter:index,ratio:0,total:doc.numPages}).catch(e=>jfDeskMessage('PDF 进度未保存：'+e.message,true)),900);
+    state.pendingProgress={payload:{action:'progress',bookId:jfDeskBook.id,chapter:index,ratio:0,total:doc.numPages}};
+    jfDeskProgressTimer=setTimeout(()=>jfPdfJsFlushProgress().catch(e=>jfDeskMessage('PDF 进度未保存：'+e.message,true)),900);
   }
 }
 function jfPdfJsPagePosition(record){const box=record.el.getBoundingClientRect(),parent=jfReadCenter.getBoundingClientRect();return box.top-parent.top;}

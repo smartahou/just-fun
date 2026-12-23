@@ -46,7 +46,9 @@ function jfReadingRestoreBackup(body){
     fs.copyFileSync(JF_READING_DATA,preserved,fs.constants.COPYFILE_EXCL);
     try{
       fs.chmodSync(preserved,0o600);
-      const fd=fs.openSync(preserved,'r');
+      // Windows requires a writable file handle for fsync. Do not truncate
+      // the damaged snapshot or ignore a genuine synchronization failure.
+      const fd=fs.openSync(preserved,'r+');
       try{fs.fsyncSync(fd);}finally{fs.closeSync(fd);}
       if(crypto.createHash('sha256').update(fs.readFileSync(preserved)).digest('hex')!==origSha)
         throw Error('damaged snapshot verification failed');

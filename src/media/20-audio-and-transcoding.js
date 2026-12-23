@@ -170,7 +170,7 @@ async function createPortraitFromItem(item, cropX = 0.5, progressId=null,cropTra
     const newStat = fs.statSync(finalPath);
     const title = (item.title || '视频') + ' · 竖屏 9:16 · '+(cropTrack?'动态运镜':'横向'+Math.round(cropX*100)+'%');
     newItem = {
-      key: hashKey(HASH_ENABLED ? managedName : 'root/'+managedName),
+      key: jfNewMediaKey(),
       managedName,
       originalName: (item.creator ? item.creator + ' - ' : '') + title + '.mp4',
       originalExt: '.mp4',

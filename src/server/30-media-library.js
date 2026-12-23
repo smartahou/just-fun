@@ -212,7 +212,7 @@ function recoverPendingImports() {
       );
 
     if (
-      fs.existsSync(
+      jfLstatExists(
         managed
       )
     ) {
@@ -228,7 +228,7 @@ function recoverPendingImports() {
 
     if (
       original &&
-      fs.existsSync(
+      jfLstatExists(
         original
       )
     ) {
@@ -263,14 +263,14 @@ function recoverPendingImports() {
     catalog.items.filter(
       item =>
         item.state !== 'pending' ||
-        fs.existsSync(
+        jfLstatExists(
           managedPath(
             item
           )
         ) ||
         (
           item.originalName &&
-          fs.existsSync(
+          jfLstatExists(
             originalPendingPath(
               item
             )
@@ -326,7 +326,7 @@ function importDataFile(fullPath, relativeDir, entry) {
   const parsed = parseOriginalName(entry.name);
   if (!HASH_ENABLED) {
     if (!catalog.items.some(x => x.relativeDir===relativeDir && x.managedName===entry.name)) {
-      catalog.items.push({key:hashKey(relativeDir+'/'+entry.name),managedName:entry.name,originalName:entry.name,
+      catalog.items.push({key:jfNewMediaKey(),managedName:entry.name,originalName:entry.name,
         originalExt:ext,relativeDir,kind:mediaKindFromExt(ext),mime:MIME_BY_EXT[ext]||'application/octet-stream',
         creator:parsed.creator,title:parsed.title,rating:0,rotation:0,cover:'',coverTime:0,
         duration:0,durationText:'',width:0,height:0,resolution:'',codec:'',size:stat.size,
@@ -341,7 +341,7 @@ function importDataFile(fullPath, relativeDir, entry) {
     managedName = makeManagedName(entry.name, stat);
   } while (fs.existsSync(path.join(path.dirname(fullPath), managedName)));
   const item = {
-    key:hashKey(managedName), managedName, originalName:entry.name,
+    key:jfNewMediaKey(), managedName, originalName:entry.name,
     originalExt:ext, relativeDir,
     kind:mediaKindFromExt(ext), mime:MIME_BY_EXT[ext] || 'application/octet-stream',
     creator:parsed.creator, title:parsed.title, rating:0, rotation:0,
@@ -412,10 +412,6 @@ function ingestDataTree() {
 // The library has ONE global Hash setting. `source/` is a legacy virtual path
 // prefix for existing nested folders, never a second "work-directory mode".
 // Neither folders nor media acquire a different Hash policy from their location.
-function jfLstatExists(full){
-  try{fs.lstatSync(full);return true;}
-  catch(error){if(error.code==='ENOENT')return false;throw error;}
-}
 function jfCheckOrdinaryMediaFile(file,stat,ext){
   if(!MEDIA_EXTENSIONS.has(ext) || !stat.isFile() || stat.isSymbolicLink())
     throw new Error('不是可管理的普通媒体文件');
@@ -472,10 +468,24 @@ function ingestSourceTree(){
     .map(x=>[x.relativeDir,x]));
   let changed=false;
   const discovered=new Set(),seenDirs=new Set(['source']);
+  // A failed enumeration proves nothing about its descendants. Keep the
+  // complete subtree, including folder names and extensionless Hash leaves.
+  const unreadable=new Set();
+  function keepUnreadable(id){
+    if(!unreadable.size)return false;
+    while(id){
+      if(unreadable.has(id))return true;
+      const split=id.lastIndexOf('/');
+      if(split<0)break;
+      id=id.slice(0,split);
+    }
+    return false;
+  }
   const walk=(absolute,virtual,depth)=>{
     if(depth>32)return;
     let children;
-    try{children=fs.readdirSync(absolute,{withFileTypes:true});}catch{return;}
+    try{children=fs.readdirSync(absolute,{withFileTypes:true});}
+    catch{unreadable.add(virtual);return;}
     for(const entry of children){
       if(entry.isSymbolicLink()||isArchiveSidecar(entry.name)||entry.name.startsWith('.')||
          entry.name==='node_modules'||entry.name==='.git')continue;
@@ -503,7 +513,7 @@ function ingestSourceTree(){
       if(!item&&!MEDIA_EXTENSIONS.has(ext))continue;
       let stat;
       try{stat=fs.lstatSync(physical);if(!stat.isFile()||stat.isSymbolicLink())continue;}
-      catch{continue;}
+      catch{unreadable.add(id);continue;}
       if(!item&&isPaxHeaderPayload(physical,stat))continue;
       let parent=virtual;
       while(parent&&parent!=='source'){
@@ -525,7 +535,7 @@ function ingestSourceTree(){
         }
       }else{
         const parsed=parseOriginalName(entry.name);
-        item={key:hashKey('source/'+id),managedName:entry.name,originalName:entry.name,
+        item={key:jfNewMediaKey(),managedName:entry.name,originalName:entry.name,
           relativeDir:virtual,readOnly:false,originalExt:ext,kind:mediaKindFromExt(ext),
           mime:MIME_BY_EXT[ext]||'application/octet-stream',creator:parsed.creator,title:parsed.title,
           rating:0,rotation:0,cover:'',coverTime:0,duration:0,durationText:'',width:0,height:0,
@@ -546,12 +556,17 @@ function ingestSourceTree(){
     }
   };
   walk(targetDir,'source',0);
+  if(unreadable.size)logStep('有 '+unreadable.size+' 处目录或文件暂不可读，已保留索引，等待重新扫描');
   const before=catalog.items.length;
   // Never discard a write-ahead pending record during an interrupted rename.
-  catalog.items=catalog.items.filter(x=>x.state==='pending'||!isSource(x)||discovered.has(x.relativeDir+'/'+x.managedName));
+  catalog.items=catalog.items.filter(x=>{
+    if(x.state==='pending'||!isSource(x))return true;
+    const id=x.relativeDir+'/'+x.managedName;
+    return discovered.has(id)||keepUnreadable(id);
+  });
   if(before!==catalog.items.length)changed=true;
   const beforeFolders=catalog.folders.length;
-  catalog.folders=catalog.folders.filter(x=>!(x.relativeDir==='source'||x.relativeDir.startsWith('source/'))||seenDirs.has(x.relativeDir));
+  catalog.folders=catalog.folders.filter(x=>!isSource(x)||seenDirs.has(x.relativeDir)||keepUnreadable(x.relativeDir));
   if(beforeFolders!==catalog.folders.length)changed=true;
   for(const dir of seenDirs){
     if(dir==='source'||folders.has(dir))continue;
@@ -559,7 +574,7 @@ function ingestSourceTree(){
     catalog.folders.push({relativeDir:dir,parentDir:dir.slice(0,i),originalName:dir.slice(i+1),state:'ready',readOnly:true});
     changed=true;
   }
-  const hasSource=discovered.size>0||seenDirs.size>1;
+  const hasSource=discovered.size>0||seenDirs.size>1||unreadable.has('source');
   const sourceRoot=catalog.folders.find(x=>x.relativeDir==='source');
   if(hasSource&&!sourceRoot){
     catalog.folders.push({relativeDir:'source',parentDir:'root',originalName:'子目录',state:'ready',readOnly:true});
@@ -647,7 +662,7 @@ function ingestNewFiles() {
         if (!existingRootNames.has(entry.name)) {
           const ext=path.extname(entry.name).toLowerCase();
           const parsed=parseOriginalName(entry.name);
-          catalog.items.push({key:hashKey('root/'+entry.name),managedName:entry.name,originalName:entry.name,
+          catalog.items.push({key:jfNewMediaKey(),managedName:entry.name,originalName:entry.name,
             originalExt:ext,kind:mediaKindFromExt(ext),mime:MIME_BY_EXT[ext]||'application/octet-stream',
             readOnly:false,creator:parsed.creator,title:parsed.title,rating:0,rotation:0,cover:'',coverTime:0,
             duration:0,durationText:'',width:0,height:0,resolution:'',codec:'',size:stat.size,
@@ -695,9 +710,7 @@ function ingestNewFiles() {
 
       const item = {
         key:
-          hashKey(
-            managedName
-          ),
+          jfNewMediaKey(),
         managedName,
         originalName:
           entry.name,
@@ -805,12 +818,12 @@ function reconcileCatalog() {
           return true;
         }
 
-        const exists =
-          fs.existsSync(
-            managedPath(
-              item
-            )
-          );
+        // Nested entries were already reconciled by the directory walk.
+        // existsSync would misinterpret EACCES/EIO as confirmed removal.
+        if(item.relativeDir==='source'||item.relativeDir?.startsWith('source/'))return true;
+        let exists;
+        try{exists=jfLstatExists(managedPath(item));}
+        catch{return true;}
 
         if (!exists) {
           removeCover(
@@ -868,10 +881,9 @@ function syncFileModificationTimes() {
           modifiedAt;
         changed = true;
       }
-      // An external editor can update an indexed work/study media file.
-      // Refresh its deletion guard on the normal scan so explicit deletion
-      // does not permanently fail on an old size/mtime fingerprint.
-      if(item.readOnly===true && MEDIA_EXTENSIONS.has(path.extname(file).toLowerCase())){
+      // Refresh deletion guards on normal scans, including root, data and
+      // anonymous files. Failed reads must not replace the prior fingerprint.
+      if(item.fingerprint || item.readOnly===true){
         const fingerprint=`${stat.size}-${Math.floor(stat.mtimeMs)}`;
         if(item.fingerprint!==fingerprint){
           item.fingerprint=fingerprint;
@@ -1442,14 +1454,16 @@ function mutateClip(body) {
     const clip={id:crypto.randomBytes(12).toString('hex'),sourceKey:source.key,
       sourceTitle:source.title||source.originalName||'',kind:itemMediaKind(source),
       name:validClipName(body.name),...range,color:body.color===undefined?'default':validClipColor(body.color),favorite:!!body.favorite,createdAt:now,updatedAt:now};
-    clips.push(clip);saveCatalog();return publicClip(clip);
+    jfCatalogPatch([[catalog,'clips',[...clips,clip]]]);
+    return publicClip(clip);
   }
   if(!/^[a-f0-9]{24}$/.test(String(body.id||'')))throw new Error('标注 ID 无效');
   const index=clips.findIndex(c=>c.id===body.id);
   if(index<0)throw new Error('标注不存在');
   const clip=clips[index];
   if(action==='delete') {
-    clips.splice(index,1);saveCatalog();return {id:body.id};
+    jfCatalogPatch([[catalog,'clips',clips.toSpliced(index,1)]]);
+    return {id:body.id};
   }
   if(action==='update') {
     const patch={};
@@ -1464,8 +1478,9 @@ function mutateClip(body) {
       if(typeof body.favorite!=='boolean')throw new Error('收藏状态无效');
       patch.favorite=body.favorite;
     }
-    Object.assign(clip,patch,{updatedAt:new Date().toISOString()});
-    saveCatalog();return publicClip(clip);
+    const edited={...clip,...patch,updatedAt:new Date().toISOString()};
+    jfCatalogPatch([[clips,index,edited]]);
+    return publicClip(edited);
   }
   throw new Error('未知标注操作');
 }
