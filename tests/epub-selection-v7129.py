@@ -1403,8 +1403,12 @@ def main():
                 facingSetup, facing = choose_across_visible_pages(page)
                 selectedAcross = facing['ref']['text']
                 page.locator('#jfEpubSelectionMenu [data-action="mark"]').click()
+                # Existing notes already paint the left leaf. The new spread
+                # is ready only when its highlight reaches the right leaf.
                 page.wait_for_function("""(text)=>jfDeskWorkspace.marks.some(m=>
-                  m.text===text)""", arg=selectedAcross)
+                  m.text===text) && [...(CSS.highlights.get('jf-epub-mark-amber')||[])]
+                  .some(r=>r.startContainer.parentElement.closest('#jfSheetRight'))""",
+                  arg=selectedAcross)
                 stored = page.evaluate("""(text)=>{
                   const mark=jfDeskWorkspace.marks.find(m=>m.text===text);
                   const ranges=[...(CSS.highlights.get('jf-epub-mark-amber')||[])];
