@@ -4,7 +4,9 @@
 >
 > Immersion first, tools second. A local-first media, reading and note-taking workspace.
 
-**当前版本：v7.206 / Current version: v7.206** · 持续迭代 / Actively evolving
+**当前版本：v7.207 / Current version: v7.207** · 持续迭代 / Actively evolving
+
+**v7.207 · 画中画等比缩放**　小窗按当前视频比例打开。拖动画面内沿或右下角斜纹，松手后等比调整。系统边框被拉偏或自动换片后，点击斜纹可一键贴合。页内小窗拖左上角实时缩放。想直接拖系统边框等比缩放，在 Windows Chrome 里右键点播放器的画中画图标，使用浏览器原生控件。[查看验证记录](GOVERNANCE-CHECKPOINT-v7.207.md)。
 
 **v7.206 · 小窗悬浮控制与视频调速**　鼠标移入小窗时，图标和倍速滑杆浮在画面上，视频始终保持原有尺寸和位置。主播放器点击当前倍速可在 0.0625× 至 2× 之间连续调节，也可直接选择七个常用档位。双击滑杆恢复原速。[查看验证记录](GOVERNANCE-CHECKPOINT-v7.206.md)。
 

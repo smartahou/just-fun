@@ -2,7 +2,8 @@
 /* The video and overlay use the same scoped rules in either document.
    Only the dock needs positioning within the library. */
 .jfPipDock{
-  position:fixed;bottom:16px;right:16px;width:min(410px,calc(100vw - 32px));
-  height:min(320px,58vh);z-index:190000;box-sizing:border-box;
-  border:1px solid #ffffff24;border-radius:12px;box-shadow:0 12px 45px #0009;
+  position:fixed;bottom:16px;right:16px;z-index:190000;box-sizing:border-box;
+  width:min(var(--pip-width),100vw - 32px,(100vh - 32px) * var(--pip-ratio));
+  aspect-ratio:var(--pip-ratio);
+  outline:1px solid #ffffff24;border-radius:12px;box-shadow:0 12px 45px #0009;
 }

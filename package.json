@@ -1,6 +1,6 @@
 {
   "name": "just-fun",
-  "version": "7.206.0",
+  "version": "7.207.0",
   "private": true,
   "description": "Just Fun — local-first multimedia, reading, and notes workspace (human-led, AI-assisted)",
   "devDependencies": {
@@ -12,7 +12,7 @@
     "test:audio-enhancement": "node tests/audio-enhancement-v7182.js",
     "test:video-enhancement": "node tests/video-enhancement-v7188.js && node tests/video-enhancement-profiles-v7197.js && node tests/video-enhancement-extreme-v7198.js && node tests/video-enhancement-telemetry-v7199.js && node tests/video-enhancement-resume-v7200.js",
     "test:portrait-motion": "node tests/portrait-motion-v7176.js && node tests/portrait-vision-v7178.js",
-    "test:pip-queue": "node tests/pip-queue-v7174.js",
+    "test:pip-queue": "node tests/pip-queue-v7174.js && node tests/pip-aspect-v7207.js",
     "test:library-preference": "node tests/library-preference-v7166.js",
     "test:reading-print": "node tests/epub-glyph-bridge-v773.js && node tests/print-glyph-ink-v774.js && node tests/glyph-tight-ink-v775.js && node tests/inline-gaiji-whitespace-v776.js && node tests/epub-empty-spacers-v777.js && node tests/paged-composition-v778.js",
     "test:paper-surface": "node tests/paper-surface-no-film-v7781.js",

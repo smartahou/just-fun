@@ -89,6 +89,7 @@
     "src/client/scripts/99a-pdfjs.js",
     "src/client/scripts/99d-epub-selection.js",
     "src/shared/pip-queue.js",
+    "src/client/scripts/99e-pip-sizing.js",
     "src/client/scripts/99f-picture-in-picture.js",
     "src/shared/portrait-motion.js",
     "src/shared/portrait-vision.js"

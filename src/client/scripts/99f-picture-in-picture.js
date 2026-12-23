@@ -31,6 +31,22 @@ const jfPipCSS=`
 .jfPipStatus{position:absolute;z-index:1;top:50%;left:50%;transform:translate(-50%,-50%);max-width:80%;padding:5px 10px;color:#f1f4fa;background:#0b101ac9;text-align:center;border-radius:8px;font-size:12px;pointer-events:none}
 .jfPipStatus:empty,.jfPipPanel.jfPipImmersive .jfPipTray,.jfPipPanel.jfPipImmersive .jfPipStatus{display:none}
 .jfPipPanel.jfPipImmersive{cursor:none}
+.jfPipEdge,.jfPipPanel .jfPipGrip{position:absolute;z-index:2;touch-action:none;user-select:none}
+.jfPipPanel .jfPipGrip{bottom:0;right:0;width:24px;height:24px;border-radius:7px;cursor:nwse-resize;color:#ffffffb8;clip-path:polygon(0 85%,85% 0,100% 0,100% 100%,0 100%)}
+.jfPipPanel .jfPipGrip:after{content:"";width:14px;height:14px;background:linear-gradient(135deg,transparent 44%,currentColor 45% 52%,transparent 53% 66%,currentColor 67% 74%,transparent 75%);filter:drop-shadow(0 1px 2px #000)}
+.jfPipPanel .jfPipGrip.needsFit,.jfPipPanel .jfPipGrip:hover{color:#f4c577}
+.jfPipDock .jfPipGrip{inset:0 auto auto 0;transform:rotate(180deg)}
+.jfPipDock .jfPipControls{padding-left:6px}
+.jfPipEdge[data-edge=n],.jfPipEdge[data-edge=s]{inset:0 18px auto;height:6px;cursor:ns-resize}
+.jfPipEdge[data-edge=s]{top:auto;bottom:0}
+.jfPipEdge[data-edge=w],.jfPipEdge[data-edge=e]{inset:18px auto 18px 0;width:7px;cursor:ew-resize}
+.jfPipEdge[data-edge=e]{left:auto;right:0}
+.jfPipEdge[data-edge=nw],.jfPipEdge[data-edge=ne],.jfPipEdge[data-edge=sw]{width:15px;height:15px;top:0;left:0;cursor:nwse-resize}
+.jfPipEdge[data-edge=ne]{left:auto;right:0;cursor:nesw-resize}
+.jfPipEdge[data-edge=sw]{top:auto;bottom:0;cursor:nesw-resize}
+.jfPipImmersive :is(.jfPipGrip,.jfPipEdge){opacity:0;cursor:none}
+.jfPipSizePreview{position:absolute;top:50%;left:50%;transform:translate(-50%,-50%);z-index:3;padding:5px 10px;border-radius:8px;background:#080d16bf;font-variant-numeric:tabular-nums;pointer-events:none}
+.jfPipSizePreview:empty,.jfPipPanel:has(.jfPipSizePreview:not(:empty)) .jfPipStatus{display:none}
 `;
 const jfPipIcons={
   prev:'<path d="M5 5v14m13-14L8 12l10 7z"/>',
@@ -172,6 +188,7 @@ function jfPipClose(s=jfPipSession){
   if(!s||jfPipSession!==s)return;
   jfPipSession=null;++s.generation;
   s.disposeImmersion?.();
+  s.disposeSizing?.();
   if(s.metadataListener)s.video.removeEventListener('loadedmetadata',s.metadataListener);
   if(document.pictureInPictureElement===s.video)document.exitPictureInPicture().catch(()=>{});
   const audioPanel=jfAudioPanels.get(s.video.ownerDocument);if(audioPanel?.media===s.video)audioPanel.dialog.close();
@@ -192,7 +209,7 @@ async function jfPipNative(s){
   try{await s.video.requestPictureInPicture();if(jfPipSession===s)s.status.textContent='';}
   catch(e){if(jfPipSession===s)s.status.textContent='画中画未开启';}
 }
-function jfPipBuild(queue,index,win,initialRate){
+function jfPipBuild(queue,index,win,initialRate,ratio=jfPipRatio(null,queue[index])){
   const doc=win?.document||document;
   if(win)doc.title='Just Fun';
   const el=(tag,className)=>{const node=doc.createElement(tag);if(className)node.className=className;return node;};
@@ -265,12 +282,16 @@ function jfPipBuild(queue,index,win,initialRate){
   rateRow.append(rateSlider,rateValue);
   tray.append(controls,rateRow);
   panel.append(style,video,tray,status);doc.body.append(panel);
+  jfPipInstallSizing(s,ratio);
   jfPipInstallImmersion(s);
   video.addEventListener('ended',()=>jfPipStep(s,0));
   video.addEventListener('playing',()=>{if(jfPipSession===s){status.textContent='';jfAudioApply(video,'video');}});
   panel.addEventListener('pointerdown',()=>{if(jfPipSession===s)jfAudioApply(video,'video',true);},true);
   video.addEventListener('error',()=>{if(jfPipSession===s&&video.error)status.textContent='无法播放';});
-  video.addEventListener('enterpictureinpicture',()=>{if(jfPipSession===s)status.textContent='';});
+  video.addEventListener('enterpictureinpicture',()=>{
+    if(jfPipSession===s){status.textContent='';panel.hidden=true;}
+  });
+  video.addEventListener('leavepictureinpicture',()=>{panel.hidden=false;});
   if(win){
     win.addEventListener('pagehide',()=>jfPipClose(s),{once:true});
     win.addEventListener('keydown',e=>{
@@ -284,11 +305,12 @@ function jfPipBuild(queue,index,win,initialRate){
   }
   return s;
 }
-async function jfOpenPip(){
+async function jfOpenPip(native=false){
   if(jfPipOpening)return;
   const current=allItems.find(x=>x.key===currentFeedKey&&x.kind==='video');
   if(!current)return;
   const active=feedAudibleVideo(),position=Number(active?.currentTime)||0;
+  const ratio=jfPipRatio(active,current);
   const volume=active?.volume??1,muted=!!active?.muted;
   const queue=(currentRenderedItems.length?currentRenderedItems:allItems).filter(x=>x.kind==='video'&&x.mediaUrl);
   const index=queue.findIndex(x=>x.key===current.key);if(index<0)return;
@@ -296,20 +318,31 @@ async function jfOpenPip(){
   try{
     if(jfPipSession)jfPipClose();
     let win=null;
-    if(window.documentPictureInPicture?.requestWindow){
-      try{win=await window.documentPictureInPicture.requestWindow({width:420,height:340});}
+    if(!native&&window.documentPictureInPicture?.requestWindow){
+      const size=jfPipSize(ratio,420,window.screen);
+      try{win=await window.documentPictureInPicture.requestWindow({...size,preferInitialWindowPlacement:true});}
       catch{} // Native PiP remains available in insecure/unsupported contexts.
     }
     let s;
-    try{s=jfPipBuild(queue,index,win,active?.playbackRate!==1?active?.playbackRate:undefined);}
+    try{s=jfPipBuild(queue,index,win,active?.playbackRate!==1?active?.playbackRate:undefined,ratio);}
     catch(e){if(win&&!win.closed)win.close();throw e;}
     jfPipSession=s;
     s.video.volume=volume;s.video.muted=muted;
     // Pause and release the immersive player; the small window owns playback.
     closeFeed();
     jfPipMediaSession(s);jfPipLoad(s,position);
+    if(native&&!s.unavailable){
+      const token=s.generation;
+      const enter=()=>{if(s.generation===token)jfPipNative(s);};
+      if(s.video.readyState>=1)enter();else s.video.addEventListener('loadedmetadata',enter,{once:true});
+    }
   }catch(e){if(jfPipSession)jfPipClose();unifiedToast('打开画中画失败：'+e.message);}
   finally{jfPipOpening=false;}
 }
-document.getElementById('feedPip').addEventListener('click',jfOpenPip);
+const jfPipTrigger=document.getElementById('feedPip');
+jfPipTrigger.addEventListener('click',()=>jfOpenPip());
+if(document.pictureInPictureEnabled){
+  jfPipTrigger.title='画中画 · 右键使用原生等比窗口';
+  jfPipTrigger.addEventListener('contextmenu',event=>{event.preventDefault();jfOpenPip(true);});
+}
 window.addEventListener('pagehide',()=>jfPipClose());
