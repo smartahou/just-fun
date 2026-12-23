@@ -119,6 +119,8 @@ jobs:
         run: python tests/library-preference-top-v7186.py
       - name: Real Chromium - preference bottom and new video placement
         run: python tests/library-preference-divider-v7209.py
+      - name: Real Chromium - logo shortcut and starry night
+        run: python tests/starry-night-v7210.py
       - name: Real Chromium - library preference entry, tags and duel
         run: python tests/library-preference-v7168.py
       - name: LAN iPad mini - real HTTP access on private IPv4

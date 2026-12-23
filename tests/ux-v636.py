@@ -40,8 +40,11 @@ with tempfile.TemporaryDirectory(prefix='jf-architecture-test-v636-') as td:
             page.evaluate('(data)=>{window.__v636Fixture=data;window.fetch=async(input,opts={})=>{const url=String(input?.url||input);if(url.includes("/api/clips"))return {ok:true,json:async()=>({ok:true,clips:[]})};return {ok:true,status:200,json:async()=>window.__v636Fixture,text:async()=>""};}}',data)
             page.set_content(html,wait_until='load',timeout=20000)
             page.wait_for_function('typeof allItems!=="undefined" && allItems.length>=4',timeout=20000)
-            ck('Shot button is fourth toolbar control',page.evaluate('''()=>[...document.querySelectorAll('#feedToolPanel .feedTool')].slice(0,5).map(b=>b.id).join(',')==='feedBookmark,feedRangeMark,feedClipShelf,feedScreenshot,feedSetA' '''))
-            ck('Second menu row is A/B entertainment',page.evaluate('''()=>[...document.querySelectorAll('#feedToolPanel .feedTool')].slice(4,8).map(b=>b.id).join(',')==='feedSetA,feedSetB,feedABLoop,feedGhostLoop' '''))
+            rows = page.locator('#feedToolPanel .feedToolGroup')
+            def controls(index):
+                return rows.nth(index).locator('.feedTool').evaluate_all('(buttons) => buttons.map(b => b.id)')
+            ck('Shot button is fourth toolbar control',controls(0)==['feedBookmark','feedRangeMark','feedClipShelf','feedScreenshot'])
+            ck('Second menu row is PiP and A/B entertainment',controls(1)==['feedPip','feedSetA','feedSetB','feedABLoop','feedGhostLoop'])
             ck('Logo focus/keyboard semantics',page.locator('.studioBrandLogoOnly').get_attribute('role')=='button' and page.locator('.studioBrandLogoOnly').get_attribute('tabindex')=='0')
             page.evaluate('''()=>{document.querySelector('[data-media-kind="audio"]').click()}''')
             ck('Switching to audio works',page.evaluate('libraryMode')=='audio')

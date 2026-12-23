@@ -576,10 +576,7 @@ if(jfHomeBrand){
     if(document.querySelector('#feedOverlay.open'))closeFeed();
     document.querySelector('[data-media-kind="video"]')?.click();
   };
-  jfHomeBrand.addEventListener('click',goHome);
-  jfHomeBrand.addEventListener('keydown',e=>{
-    if(e.key==='Enter'||e.key===' '){e.preventDefault();goHome();}
-  });
+  jfInstallNightShortcut(jfHomeBrand,goHome);
 }
 document.querySelectorAll('[data-media-kind]').forEach(button=>{
   button.addEventListener('click',async()=>{

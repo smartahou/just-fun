@@ -52,7 +52,8 @@
     "src/client/styles/43-library-preference.css",
     "src/client/styles/44-pip.css",
     "src/client/styles/45-portrait-motion.css",
-    "src/client/styles/46-video-enhancement.css"
+    "src/client/styles/46-video-enhancement.css",
+    "src/client/styles/47-starry-night.css"
   ],
   "scripts": [
     "src/client/scripts/00-state-and-api.js",
@@ -68,6 +69,7 @@
     "src/client/scripts/60a-video-enhancement.js",
     "src/client/scripts/70-multi-window.js",
     "src/client/scripts/80-library-actions.js",
+    "src/client/scripts/81-starry-night.js",
     "src/client/scripts/99e-library-preference.js",
     "src/client/scripts/90-events-and-startup.js",
     "src/client/scripts/95-annotations.js",

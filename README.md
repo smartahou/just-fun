@@ -4,7 +4,9 @@
 >
 > Immersion first, tools second. A local-first media, reading and note-taking workspace.
 
-**当前版本：v7.209 / Current version: v7.209** · 持续迭代 / Actively evolving
+**当前版本：v7.210 / Current version: v7.210** · 持续迭代 / Actively evolving
+
+**v7.210 · 留给夜晚的彩蛋**　按住左上角的 Just Fun 标志一秒，或者聚焦标志后按 Shift + Enter。按 Esc 就能回来。平时单击仍然回到视频首页。[查看验证记录，含剧透](GOVERNANCE-CHECKPOINT-v7.210.md)。
 
 **v7.209 · 永久偏好排序与视频分水岭**　升级时保留现有偏好顺序，今后分数不再随时间衰减。偏好排序下，视频、图片、书籍都可以一键置顶或置底。点击视频卡片上的小旗设置分水岭，扫描完成后新视频会紧跟在旗帜后面，最新一批靠前。点另一面旗更换，再点金色旗帜取消。已经手动移走的视频不会被重新插回。[查看验证记录](GOVERNANCE-CHECKPOINT-v7.209.md)。
 
