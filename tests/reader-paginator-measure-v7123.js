@@ -43,8 +43,8 @@ assert.equal(pages.length,6,'ten blocks fit on each 100px leaf');
 assert.equal(pages.flat().map(x=>x.node.textContent).join(''),
   blocks.map(x=>x.node.textContent).join(''),'source text conserved');
 assert.equal(metrics.blocks,60);
-assert(metrics.singleMeasurements<=7,
-  'fit blocks must not each trigger an isolated DOM measurement');
+assert.equal(metrics.singleMeasurements,0,
+  'prose on a full leaf has no room to split and needs no isolated height probe');
 assert(metrics.reusedColumnNodes>150,
   'assembled probe must reuse existing page prefix nodes');
 assert(metrics.clonedColumnNodes<120,

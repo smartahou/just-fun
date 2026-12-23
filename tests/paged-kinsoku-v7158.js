@@ -71,4 +71,14 @@ assert.equal(headB+tailB,closerText,'every character lands exactly once');
 assert(!tailB.startsWith('》'),'a stranded 》 never opens a leaf, got '+JSON.stringify(tailB.slice(0,4)));
 const lastB=headB.slice(-1);
 assert(!'《（“【『「〈〔'.includes(lastB),'a leaf never ends with a dangling opener, got '+JSON.stringify(lastB));
+// C · 30 units remain. Taking 30 from a 48-unit paragraph would leave a
+// one-line tail. Keep this whole paragraph on the next leaf if it fits.
+const short=new Block('短'.repeat(48));
+const together=paginate([{chapter:1,node:new Block('前'.repeat(70))},
+  {chapter:1,node:short}],100,host);
+assert.equal(together[0].length,1,'no unnecessary split of a short paragraph');
+assert.equal(together[1][0].node.textContent,short.textContent);
+// D · A 118-unit block cannot move intact. A 98/20 split must still work.
+const long=paginate([{chapter:1,node:new Block('长'.repeat(118))}],100,host);
+assert.deepEqual(Array.from(long,page=>page[0].node.textContent.length),[98,20]);
 console.log('PASS v7.158: kinsoku page splits — pairs stay whole, no stranded closers/openers');

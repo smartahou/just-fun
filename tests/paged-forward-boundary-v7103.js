@@ -49,8 +49,26 @@ function testReader(chapters=4,omitted=[]){
 }
 (async()=>{
   {
+    // The current chapter fills two leaves. The right one can still change
+    // while the next chapter is being measured. Do not show it twice.
+    const r=testReader(3);
+    r.reader.turn(1);
+    r.jobs.get(1).complete();await tick();
+    assert.equal(r.ctx.jfDeskPageIndex,0,'withhold the provisional right page');
+    assert.equal(r.reader.forward(),1,'a background append must not consume the click');
+    r.ctx.jfDeskPages[3].push({chapter:2,offset:0});
+    r.jobs.get(2).complete();await tick();
+    assert.deepEqual(r.paints.map(x=>x.index),[2]);
+    assert.equal(r.reader.forward(),0);
+    r.reader.turn(1);r.reader.turn(-1);
+    assert.deepEqual(r.paints.map(x=>x.index),[2,4,2],'one next and previous must round-trip');
+  }
+  {
     const r=testReader(3);
     // The first and second right presses must survive a delayed chapter fetch.
+    // One leaf of the next spread is already mounted. Each two-leaf append
+    // completes one spread and starts the following one.
+    r.ctx.jfDeskPages.push([{chapter:0}]);
     assert.equal(r.reader.turn(1),true);
     assert.equal(r.reader.turn(1),true);
     assert.equal(r.ctx.jfDeskPageIndex,0,'must not falsely advance before fetch');

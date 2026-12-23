@@ -115,8 +115,14 @@ function spreadTest(){
     '// v7.103: a forward turn')+'\njfDeskSpreadReady',context);
   assert.equal(ready(2,2),false,'withhold incomplete future spread');
   assert.equal(ready(0,2),true,'fully mounted spread remains available');
+  assert.equal(ready(2,1),false,'the last single leaf can still absorb the following chapter');
+  context.jfDeskPages.push([block(1)]);
+  assert.equal(ready(2,2),false,'the right leaf is still being composed across chapters');
+  context.jfDeskPages.push([block(2)]);
+  assert.equal(ready(2,2),true,'a later leaf seals the facing pages');
   context.jfDeskNextReadableAfterMounted=()=>-1;
-  assert.equal(ready(2,2),true,'a genuinely final odd leaf may be displayed');
+  assert.equal(ready(4,2),true,'a genuinely final odd leaf may be displayed');
+  assert.equal(ready(4,1),true,'the final single leaf needs no lookahead');
 }
 async function censusTest(){
   const sourceSection=slice('async function jfDeskMeasureBook(geo){',

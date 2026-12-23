@@ -4,7 +4,9 @@
 >
 > Immersion first, tools second. A local-first media, reading and note-taking workspace.
 
-**当前版本：v7.202 / Current version: v7.202** · 持续迭代 / Actively evolving
+**当前版本：v7.203 / Current version: v7.203** · 持续迭代 / Actively evolving
+
+**v7.203 · EPUB 快速翻阅**　连续阅读快速滚到底部时自动接上后续章节，加载期间改变滚动方向也会按最终位置继续加载。纸书模式下快速翻页再往回翻，能回到刚读过的页面。减少短段落反复测量，保留中文标点和超长段落的分页规则。[查看验证记录](GOVERNANCE-CHECKPOINT-v7.203.md)。
 
 **v7.202 · 防误删和数据保护**　文件改名或移动后复用旧路径，新文件会获得独立标识。目录暂时不可读时保留索引。两页同时改笔记时，标题和正文可以分别合并，有冲突的编辑另存为副本。旧库遇到重复标识或超限索引会停止加载并保留原文件，请先备份并核对归属。[查看修复、验证与边界](GOVERNANCE-CHECKPOINT-v7.202.md)。
 

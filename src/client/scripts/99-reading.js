@@ -588,6 +588,7 @@ async function jfDeskOpenReader(bookId,chapter){
 // Excerpt offsets stay per-chapter: the anchor is computed inside the section that
 // owns the selection, which keeps the stored format compatible with older notes.
 let jfDeskFlow=[],jfDeskFlowBusy=false,jfDeskBackfillBusy=false;
+let jfDeskFlowCheckPending=false;
 const jfDeskPaperNotes=new Map();
 // While a saved position is being restored only the restore routine may prepend
 // chapters. Anything else inserts content above the anchor and moves the reader.
@@ -611,7 +612,7 @@ function jfDeskFlowReset(){
   jfDeskCachedGeometry=null;
   jfDeskDropFaces();
   clearTimeout(jfDeskCensusStartTimer);
-  jfDeskFlow=[];jfDeskFlowBusy=false;
+  jfDeskFlow=[];jfDeskFlowBusy=false;jfDeskFlowCheckPending=false;
   jfDeskPublishedSections=[];
   jfDeskPrefetchTask=null;
   jfDeskForwardBusy(false);
@@ -917,25 +918,37 @@ async function jfDeskShowChapterFlow(number,ratio=0,offset=null,scroll=null,anch
   })().catch(()=>{});
   if(jfDeskPaged)jfDeskPrefetchPreviousHtml();
 }
-function jfDeskFlowOnScroll(){
-  if(jfDeskRestoring)return;
-  if(jfDeskPaged||!jfDeskFlow.length||jfDeskFlowBusy)return;
+async function jfDeskFlowOnScroll(){
+  if(jfReader.hidden||jfDeskRestoring||jfDeskPaged||!jfDeskFlow.length)return;
+  // No more scroll events are guaranteed once the viewport hits an edge.
+  // Coalesce input during a fetch and check the actual position on completion.
+  if(jfDeskFlowBusy){jfDeskFlowCheckPending=true;return;}
   const total=jfDeskOutline?.chapters.length||0;
   if(!total)return;
   const c=jfReadCenter;
+  const nearBottom=c.scrollTop+c.clientHeight>c.scrollHeight-JF_FLOW_PREFETCH;
+  const nearTop=c.scrollTop<JF_FLOW_PREFETCH;
+  if(!nearTop&&!nearBottom)return;
   // Track the highest/lowest mounted chapter, not array ends: prefetch may still
   // be settling and the two must never disagree about which chapter comes next.
   let maxN=-1,minN=Infinity;
   for(const item of jfDeskFlow){if(item.n>maxN)maxN=item.n;if(item.n<minN)minN=item.n;}
-  const nearBottom=c.scrollTop+c.clientHeight>c.scrollHeight-JF_FLOW_PREFETCH;
-  const nearTop=c.scrollTop<JF_FLOW_PREFETCH;
-  if(nearBottom&&maxN<total-1){
-    jfDeskFlowBusy=true;
-    jfDeskFlowAppend(maxN+1).catch(()=>{}).finally(()=>{jfDeskFlowBusy=false;});
-  }else if(nearTop&&minN>0){
-    jfDeskFlowBusy=true;
-    jfDeskFlowPrepend(minN-1).catch(()=>{}).finally(()=>{jfDeskFlowBusy=false;});
+  const forward=nearBottom&&maxN<total-1;
+  if(!forward&&!(nearTop&&minN>0))return;
+  const epoch=jfDeskEpoch;
+  jfDeskFlowBusy=true;
+  let loaded=false;
+  try{
+    loaded=await (forward?jfDeskFlowAppend(maxN+1):jfDeskFlowPrepend(minN-1));
+  }catch(error){
+    if(epoch===jfDeskEpoch)jfDeskMessage('章节加载失败：'+error.message,true);
   }
+  if(epoch!==jfDeskEpoch)return;
+  jfDeskFlowBusy=false;
+  const checkAgain=jfDeskFlowCheckPending;
+  jfDeskFlowCheckPending=false;
+  if(checkAgain||(loaded&&forward&&c.scrollHeight-c.clientHeight-c.scrollTop<=1))
+    jfDeskFlowOnScroll();
 }
 async function jfDeskShowChapter(number,ratio=0,offset=null,scroll=null,anchorY=null){
   if(jfDeskOutline?.nativePdf)return jfDeskShowPdfPage(number);
@@ -3723,9 +3736,11 @@ function jfDeskSpreadStamp(index,step){
 }
 function jfDeskSpreadReady(index,step){
   if(!jfDeskPages[index])return false;
-  if(step===1||jfDeskPages[index+1])return true;
-  // End-of-book is the only case where a legitimately blank right leaf may
-  // be shown; a pending chapter must never masquerade as a blank leaf.
+  // Appending reflows the final leaf, even if it already contains text.
+  // Wait for one leaf beyond the destination so a chapter joining the right
+  // page cannot consume a second Next press at the very same position.
+  if(index+step<jfDeskPages.length)return true;
+  // At the true end even a lone left-hand page is complete.
   return jfDeskNextReadableAfterMounted()<0&&!jfDeskForwardInflightAppend();
 }
 // v7.103: a forward turn at the end of the mounted chapter window is not
@@ -4022,14 +4037,13 @@ function jfDeskImmersiveOnScroll(){
 
 document.getElementById('jfReadNotes').addEventListener('click',jfDeskOpenNotes);
 document.getElementById('jfReadExcerpt').addEventListener('click',jfDeskExcerpt);
-let jfDeskFlowScrollAt=0;
 jfReadCenter.addEventListener('scroll',()=>{if(jfReader.hidden||jfDeskRestoring)return;
   jfDeskImmersiveOnScroll();
   if(jfDeskOutline?.nativePdf){jfPdfJsOnScroll();return;}
   if(jfDeskPaged){jfDeskUpdateProgress();return;}
   jfDeskUpdateProgress();
-  const now=Date.now();
-  if(now-jfDeskFlowScrollAt>150){jfDeskFlowScrollAt=now;jfDeskFlowOnScroll();}},{passive:true});
+  jfDeskFlowOnScroll();
+},{passive:true});
 // In paged mode a click on the left/right half turns the page, unless the user
 // was selecting text or hit an interactive element.
 jfReadCenter.addEventListener('click',event=>{

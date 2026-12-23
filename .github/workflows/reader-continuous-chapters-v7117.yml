@@ -119,6 +119,8 @@ jobs:
         run: python tests/reader-comic-pages-v7126.py
       - name: EPUB selection - real Chromium mark and note acceptance
         run: python tests/epub-selection-v7129.py
+      - name: Real Chromium - EPUB scroll to edge and direction change during loading
+        run: python tests/reader-flow-edge-v7203.py
       - name: Real Chromium - no blank leaves, no skipped poetry, bounded window
         run: python tests/reader-page-performance-v7119.py
       - name: Real Chromium - middle-book reverse and full roundtrip

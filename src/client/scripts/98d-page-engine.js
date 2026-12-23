@@ -155,22 +155,25 @@
     if(hasImage(el))return null;
     // A short bibliography item is atomic. A genuinely oversized item may
     // split at DOM Range boundaries, preserving every source character.
-    if(el.classList?.contains('jfPrintCommentaryNote')&&
-       measure(el,host)<=pageH+EPS)return null;
+    var wholeHeight;
+    if(el.classList?.contains('jfPrintCommentaryNote')){
+      wholeHeight=measure(el,host);
+      if(wholeHeight<=pageH+EPS)return null;
+    }
     if(avail<lh*MIN_LINES)return null;
     var walk=textNodes(el);
     if(!walk.total)return null;
-    var lo=1,hi=walk.total,best=0;
+    var lo=1,hi=walk.total,best=0,bestHeight=0;
     for(var i=0;i<MAX_PROBE&&lo<=hi;i++){
       var mid=(lo+hi)>>1;
       var head=sliceBlock(el,0,mid);
       if(!head){hi=mid-1;continue;}
-      if(measure(head,host)<=avail+EPS){best=mid;lo=mid+1;}else hi=mid-1;
+      var height=measure(head,host);
+      if(height<=avail+EPS){best=mid;bestHeight=height;lo=mid+1;}else hi=mid-1;
     }
     // Never trust a split that does not reconstruct the source exactly: a lost
     // or duplicated character is worse than pushing the whole block to the next
-    // page. Candidates are kinsoku-legal boundaries only; the first one that
-    // keeps the two-line widow/orphan invariant wins.
+    // page. Only test kinsoku-legal boundaries.
     var sourceLength=el.textContent.length;
     var sourceImages=el.querySelectorAll?el.querySelectorAll('img').length:0;
     var cuts=splitCandidates(el.textContent,best);
@@ -184,11 +187,19 @@
       // when it spans a replaced image element at a text-node boundary.
       var imageCount=headEl.querySelectorAll('img').length+tailEl.querySelectorAll('img').length;
       if(imageCount!==sourceImages)continue;
-      var headLines=measure(headEl,host)/lh;
+      var headLines=(cut===best?bestHeight:measure(headEl,host))/lh;
+      // Later candidates only shorten this prefix.
+      if(headLines<MIN_LINES)return null;
       var tailLines=measure(tailEl,host)/lh;
       if(window.JF_DEBUG_SPLIT)console.info('[split] cut',cut,'headLines',headLines.toFixed(1),'tailLines',tailLines.toFixed(1));
-      if(headLines<MIN_LINES||tailLines<MIN_LINES)continue;
-      return {head:headEl,tail:tailEl,used:measure(headEl,host)};
+      if(tailLines<MIN_LINES){
+        // With a one-line tail, move a short paragraph intact. Only an
+        // oversized paragraph needs to probe earlier legal boundaries.
+        if(wholeHeight===undefined)wholeHeight=measure(el,host);
+        if(wholeHeight<=pageH+EPS)return null;
+        continue;
+      }
+      return {head:headEl,tail:tailEl};
     }
     return null;
   }
@@ -466,10 +477,9 @@
         continue;
       }
 
-      // Only overflowing blocks need an isolated height (e.g. huge figures
-      // and split/widow decisions). Do not pay this cost for normal prose.
-      var h=measure(el,host);
-      if(hasImage(el)&&h>pageH){
+      // Only figure scaling uses the full block height. For text the split
+      // probe below measures the actual fragments that might fit.
+      if(hasImage(el)&&measure(el,host)>pageH){
         var scaled=fitFigure(el,pageH,host);
         if(scaled){
           flush();
@@ -483,7 +493,7 @@
         continue;
       }
 
-      if(window.JF_DEBUG_SPLIT)console.info('[page] used',Math.round(used),'pageH',Math.round(pageH),'blockH',Math.round(h),'curLen',cur.length);
+      if(window.JF_DEBUG_SPLIT)console.info('[page] used',Math.round(used),'pageH',Math.round(pageH),'curLen',cur.length);
       // v7.78: The first probe measures a paragraph in isolation. Its margins
       // and first-child indentation can differ by up to a line when assembled
       // after the current column. Previously, a small composed overflow caused
