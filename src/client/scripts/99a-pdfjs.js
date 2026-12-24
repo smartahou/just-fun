@@ -107,6 +107,8 @@ function jfPdfJsMarksListBind(){
 }
 function jfPdfJsDispose(){
   const state=jfPdfJsState;++state.generation;
+  clearTimeout(jfPdfFitTimer);
+  jfPdfScan.reset();
   if(state.observer){state.observer.disconnect();state.observer=null;}
   if(state.raf)cancelAnimationFrame(state.raf);state.raf=0;
   jfPdfGestureReset();
@@ -160,6 +162,17 @@ function jfPdfJsError(bookId,error){
 function jfPdfJsWindowStart(index){const doc=jfPdfJsState.doc;let start=Math.max(0,Math.min(Math.max(0,doc.numPages-10),index-4));if(jfPdfJsIsSpread())start=Math.max(0,start-start%2);return start;}
 function jfPdfJsPageWidth(){return Math.min(1800,jfDeskPdfWidth());}
 function jfPdfJsIsSpread(){return jfDeskPdfZoom<.5;}
+// Fit the page again after rotating the screen or resizing the reader pane.
+let jfPdfFitTimer;
+if(typeof ResizeObserver==='function')new ResizeObserver(()=>{
+  clearTimeout(jfPdfFitTimer);
+  if(!jfPdfJsState.doc||!jfReadCenter.clientWidth)return;
+  jfPdfFitTimer=setTimeout(()=>{
+    const first=jfPdfJsState.pages.values().next().value;
+    if(!first||first.el.style.width===jfPdfJsPageWidth()+'px')return;
+    jfPdfJsResize(jfReadCenter.scrollTop>1?jfPdfJsTakeZoomAnchor():null);
+  },140);
+}).observe(jfReadCenter);
 async function jfPdfJsFlushProgress(){
   const state=jfPdfJsState;
   while(state.pendingProgress){
@@ -300,6 +313,15 @@ async function jfPdfJsRender(record){
     record.el.append(layer);record.status='ready';
     if(state.capture)jfPdfJsCaptureLayer(record);
     jfPdfJsRenderMarks();
+    if(state.sharp){
+      try{
+        const pixels=record.sourcePixels??await jfPdfScanPixels(page,mod.OPS);
+        if(state.pages.get(record.index)!==record||record.canvas!==canvas||revision!==(record.revision||0))return;
+        record.sourcePixels=pixels;
+        record.scanPixels=pixels;
+        if(pixels)jfPdfScan.schedule();
+      }catch(error){console.warn('[PDF 扫描识别] 保留普通锐化',error);}
+    }
   }finally{record.render=null;try{page.cleanup();}catch{}}
 }
 function jfPdfJsOnScroll(){
@@ -311,6 +333,7 @@ function jfPdfJsOnScroll(){
     for(const [index,record] of state.pages){const bounds=record.el.getBoundingClientRect();const distance=bounds.bottom<scanY?scanY-bounds.bottom:bounds.top>scanY?bounds.top-scanY:0;
       if(distance<min){min=distance;current=index;}}
     jfPdfJsDisplayPage(current);
+    jfPdfScan.schedule();
     if(current<=state.windowStart+1&&state.windowStart>0||current>=state.windowStart+8&&state.windowStart+10<state.doc.numPages){
       const offset=jfPdfJsPagePosition(state.pages.get(current));jfPdfJsBuildWindow(jfPdfJsWindowStart(current),current,offset);
     }
@@ -318,6 +341,9 @@ function jfPdfJsOnScroll(){
 }
 async function jfPdfJsPage(index){
   const state=jfPdfJsState,doc=state.doc;if(!doc||!jfDeskBook||!Number.isSafeInteger(index)||index<0||index>=doc.numPages)return;
+  // The loading message has vertical margins. Remove it before measuring
+  // anchors, otherwise the first open scrolls past the top of the scan.
+  document.getElementById('jfPdfPageStatus').hidden=true;document.getElementById('jfPdfPageImage').hidden=true;
   const alreadyVisible=state.pages.has(index);
   if(state.windowStart<0||!alreadyVisible||index===state.windowStart||index===state.windowStart+9)
     jfPdfJsBuildWindow(jfPdfJsWindowStart(index),index,alreadyVisible?null:18);
@@ -330,7 +356,6 @@ async function jfPdfJsPage(index){
     jfReadCenter.scrollTo({top:jfReadCenter.scrollTop+delta,behavior:'smooth'});
   else if(Math.abs(delta)>2)jfReadCenter.scrollTop+=delta;
   jfPdfJsDisplayPage(index);jfPdfJsEnqueue(record);
-  document.getElementById('jfPdfPageStatus').hidden=true;document.getElementById('jfPdfPageImage').hidden=true;
   document.getElementById('jfPdfJsSheet').hidden=false;
   document.getElementById('jfPdfGoControl').hidden=false;document.getElementById('jfPdfGoTotal').textContent='/ '+doc.numPages;
   document.getElementById('jfPdfGoPage').max=String(doc.numPages);
@@ -343,6 +368,7 @@ async function jfPdfJsPage(index){
 }
 function jfPdfJsResize(anchor=null){
   const state=jfPdfJsState;if(!state.doc||state.windowStart<0)return;
+  jfPdfScan.reset();
   const current=state.pages.get(jfDeskChapter)||[...state.pages.values()][0];
   const before=current?jfPdfJsPagePosition(current):0;
   const width=jfPdfJsPageWidth();
@@ -353,6 +379,7 @@ function jfPdfJsResize(anchor=null){
   state.queue.length=0;
   for(const record of state.pages.values()){
     record.revision=(record.revision||0)+1;
+    record.scanPixels=0;
     try{record.render?.cancel();}catch{}
     const oldW=record.el.offsetWidth||width;
     const oldH=record.el.offsetHeight||Math.round(oldW*1.42);
@@ -1176,8 +1203,6 @@ document.getElementById('jfPdfNight').addEventListener('click',()=>{
 document.getElementById('jfPdfSharpen').addEventListener('click',()=>{
   jfPdfJsState.sharp=jfPdfJsState.sharp?0:1;
   const button=document.getElementById('jfPdfSharpen');
-  const name=jfPdfJsState.sharp?'增强':'关闭';
-  button.title='PDF 锐化：'+name+'（点击切换）';button.setAttribute('aria-label','PDF 锐化：'+name);
   button.setAttribute('aria-pressed',String(jfPdfJsState.sharp!==0));
   for(const record of jfPdfJsState.pages.values())jfPdfJsApplySharp(record);
   jfPdfJsResize();
@@ -1246,13 +1271,15 @@ function jfPdfJsTakeZoomAnchor(clientX,clientY){
   }
   if(!chosen)return null;
   const {record,box}=chosen;
+  const ratioX=Math.max(0,Math.min(1,(x-box.left)/Math.max(1,box.width)));
   const ratioY=Math.max(0,Math.min(1,(y-box.top)/Math.max(1,box.height)));
-  return {index:record.index,ratioY,clientY:y,clientX:x};
+  return {index:record.index,ratioX,ratioY,clientY:y,clientX:x};
 }
 function jfPdfJsRestoreZoomAnchor(anchor){
   if(!anchor)return;
   const record=jfPdfJsState.pages.get(anchor.index);if(!record?.el.isConnected)return;
   const box=record.el.getBoundingClientRect();
+  if(Number.isFinite(anchor.ratioX))jfReadCenter.scrollLeft+=box.left+box.width*anchor.ratioX-anchor.clientX;
   const targetY=jfPdfProjection.zoomPosition(box,anchor.ratioY);
   const delta=targetY-anchor.clientY;
   if(Number.isFinite(delta)&&Math.abs(delta)>.1)jfReadCenter.scrollTop+=delta;

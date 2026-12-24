@@ -350,8 +350,9 @@ let jfDeskPdfInfo=null,jfDeskPdfZoom=1,jfDeskPdfRenderEpoch=0;
 let jfDeskPdfAbort=null,jfDeskPdfVisibleBook='',jfDeskPdfVisiblePage=-1;
 const jfDeskPdfWarm=new Map();let jfDeskPdfWarmEpoch=0;
 function jfDeskPdfWidth(zoom=jfDeskPdfZoom){
-  const viewport=Math.max(480,jfReadCenter.clientWidth-100);
-  return Math.max(zoom<.5?Math.ceil(window.innerWidth*.44):320,Math.min(1800,Math.round(Math.min(viewport,1000)*zoom)));
+  const available=Math.max(1,jfReadCenter.clientWidth-24);
+  const viewport=Math.min(available,Math.max(480,jfReadCenter.clientWidth-100));
+  return Math.max(zoom<.5?Math.ceil(window.innerWidth*.44):Math.min(320,available),Math.min(1800,Math.round(Math.min(viewport,1000)*zoom)));
 }
 function jfDeskPdfUrl(bookId,number,width){
   return '/api/reading/pdf-page?id='+encodeURIComponent(bookId)+'&page='+(number+1)+'&width='+width;

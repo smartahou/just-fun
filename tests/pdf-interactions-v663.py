@@ -85,7 +85,9 @@ with tempfile.TemporaryDirectory(prefix='jf-architecture-test-v663-') as td:
    page.evaluate('jfReadCenter.scrollTop+=jfPdfJsPagePosition(jfPdfJsState.pages.get(0))-20')
    page.wait_for_timeout(120)
    rect=overlay.bounding_box();assert rect
-   page.mouse.move(rect['x']+30,rect['y']+40);page.mouse.down();page.mouse.move(rect['x']+190,rect['y']+160,steps=5);page.mouse.up()
+   # A second capture at identical coordinates reuses the first area mark.
+   # Select another region to exercise independent mark persistence.
+   page.mouse.move(rect['x']+230,rect['y']+40);page.mouse.down();page.mouse.move(rect['x']+390,rect['y']+160,steps=5);page.mouse.up()
    page.locator('.jfPdfCaptureAccept:visible').click()
    page.locator('#jfPdfQuoteChooser').wait_for(timeout=15000)
    ck('Screenshot skips caption and opens notebook chooser',page.locator('#jfPdfCapturePanel').is_hidden())
@@ -97,6 +99,7 @@ with tempfile.TemporaryDirectory(prefix='jf-architecture-test-v663-') as td:
    ck('Image mark retained as separate source region',page.evaluate('jfDeskWorkspace.marks.some(m=>m.type==="area")'))
    status,_,raw=urlopen(root+'/api/reading/workspace');payload=json.loads(raw)
    ck('Backend returns persistent independent quotes and marks',status==200 and len(payload['notes'])==1 and len(payload['marks'])>=3)
+   ck('Both PDF regions survive the round trip',len({tuple(m['area']) for m in payload['marks'] if m['type']=='area'})==2)
    ck('Original source PDF never changed',hashlib.sha256((lib/'Reader.pdf').read_bytes()).hexdigest()==original)
    ck('No uncaught browser exception',not errors)
    browser.close()

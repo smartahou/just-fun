@@ -90,6 +90,8 @@ with tempfile.TemporaryDirectory(prefix='jf-architecture-test-v667-' ) as tmp:
    ck('Area color saved and visual updates',page.locator('.jfPdfSavedArea[data-mark-color="violet"]').count()>=1)
    rect=page.locator('.jfPdfSavedArea').first.bounding_box();page.mouse.click(rect['x']+rect['width']/2,rect['y']+rect['height']/2)
    page.locator('#jfPdfMarkMenu [data-action="excerpt"]').click()
+   # The reader awaits the original PDF crop before opening the chooser.
+   page.locator('#jfPdfQuoteChooser').wait_for(state='visible',timeout=15000)
    ck('Area excerpt opens last notebook by default',page.locator('#jfPdfQuoteChooser').is_visible() and page.evaluate('jfDeskQuoteTarget===jfDeskQuoteLast'))
    page.locator('#jfPdfQuoteCommit').click()
    page.wait_for_function('jfDeskWorkspace.notes.some(n=>n.quotes.some(q=>q.type==="image"))',timeout=18000)

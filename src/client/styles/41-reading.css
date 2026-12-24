@@ -287,9 +287,10 @@ body.jfNotesMode #jfDeskNotes .jfDeskEditor,body.jfNotesMode #jfDeskNotes .jfDes
 body.jfNotesMode #jfDeskNotes .jfDeskEditor textarea{min-height:0!important}
 @media(max-width:760px){body.jfNotesMode #jfDeskNotes{margin-left:47px!important;width:calc(100vw - 50px)!important;padding:6px 4px!important}}
 /* PDF.js virtual 10-page scroll window. Only visible pages have costly Canvas layers. */
-.jfPdfMode .jfReadCenter{scroll-behavior:auto!important;overflow-x:hidden}
+.jfPdfMode .jfReadCenter{scroll-behavior:auto!important;overflow-x:auto}
 .jfReader .jfPdfPages:has(.jfPdfVirtualPage){gap:0;padding:18px 12px 96px;min-height:100%;background:#151a1d}
-.jfReader .jfPdfJsSheet.jfPdfScrollStack{display:flex;flex-direction:column;align-items:center;gap:18px;max-width:100%;background:transparent;overflow:visible;box-shadow:none;line-height:normal}
+/* An enlarged sheet must pan, never squeeze the canvas horizontally. */
+.jfReader .jfPdfJsSheet.jfPdfScrollStack{display:flex;flex-direction:column;align-items:center;align-self:flex-start;margin-inline:auto;gap:18px;width:max-content;max-width:none;background:transparent;overflow:visible;box-shadow:none;line-height:normal}
 .jfPdfVirtualPage{position:relative;max-width:100%;flex:none;background:#fff;box-shadow:0 8px 28px #0006;overflow:hidden;contain:layout paint;box-sizing:border-box}
 .jfPdfVirtualPage canvas{display:block;max-width:100%;pointer-events:none}
 .jfPdfVirtualPage .jfPdfTextLayer{position:absolute;inset:0;overflow:hidden;text-align:initial;line-height:1;user-select:text;touch-action:pan-y}
@@ -390,6 +391,14 @@ body.jfNotesMode #jfDeskNotes{height:calc(100dvh - 91px)!important;max-height:ca
 .jfReader.jfPdfMode #jfPdfGoControl input{margin:0!important;height:32px;box-sizing:border-box}
 .jfPdfVirtualPage.jfPdfSharpStrong canvas{filter:url(#jfPdfSharpenStrong)}
 .jfPdfVirtualPage.jfPdfPageNight.jfPdfSharpStrong canvas{filter:url(#jfPdfSharpenStrong) invert(1)}
+/* The model restores edges itself. Do not convolve the result a second time. */
+.jfPdfVirtualPage.jfPdfSharpStrong canvas.jfPdfScanResult{filter:none}
+.jfPdfVirtualPage.jfPdfPageNight.jfPdfSharpStrong canvas.jfPdfScanResult{filter:invert(1)}
+#jfPdfSharpen[aria-busy=true]{box-shadow:inset 0 0 0 1px #8fdfcc88}
+@media (prefers-reduced-motion:no-preference){
+  #jfPdfSharpen[aria-busy=true] svg{animation:jfScanPulse .85s ease-in-out infinite alternate}
+  @keyframes jfScanPulse{to{opacity:.55;scale:.91}}
+}
 .jfPdfMode #jfPdfJsSheet{backface-visibility:hidden}
 
 /* v6.65 · compact in-reader annotation index, zero new global toolbars. */

@@ -73,7 +73,14 @@ with tempfile.TemporaryDirectory(prefix='jf-architecture-test-v662-') as td:
    ck('Capture directly creates image excerpt in note, not download',page.locator('.jfDeskQuoteImage').count()==1)
    imageinfo=page.evaluate("""()=>{const n=jfDeskWorkspace.notes.at(-1);const q=n?.quotes?.at(-1);return {noteId:n?.id,quote:q?{type:q.type,bookId:q.bookId,chapter:q.chapter,text:q.text,size:q.image?.length,imageHead:q.image?.slice(0,23)}:null}}""")
    ck('JPEG bounded and carries PDF page source',imageinfo['quote'] and imageinfo['quote']['size']<215001 and imageinfo['quote']['type']=='image' and imageinfo['quote']['chapter']==0 and imageinfo['quote']['imageHead']=='data:image/jpeg;base64,')
-   ck('Screenshot is displayed as a scaled thumbnail',page.locator('.jfDeskQuoteImage').evaluate('(e)=>getComputedStyle(e).maxHeight')=='370px')
+   # The note frame controls the image width. Check the actual decoded crop
+   # for clipping and stretching instead of relying on an old CSS height cap.
+   image=page.locator('.jfDeskQuoteImage')
+   image.evaluate('e=>e.decode()')
+   ck('Screenshot fits the note frame at its original aspect ratio',image.evaluate('''e=>
+     e.offsetWidth>0 && e.offsetWidth<=document.getElementById('jfDeskNotes').clientWidth &&
+     Math.abs(e.offsetWidth-e.parentNode.clientWidth)<=1 &&
+     Math.abs(e.offsetHeight-e.offsetWidth*e.naturalHeight/e.naturalWidth)<2'''))
    status,_,response=urlopen(root+'/api/reading/workspace');workspace=json.loads(response)
    ck('Image quote persisted in workspace',status==200 and workspace['notes'][-1]['quotes'][-1]['type']=='image')
    ref=workspace['notes'][-1]['quotes'][-1]
