@@ -84,6 +84,41 @@ def check_gutter(page):
         assert spread > 5, ('PDF gutter has no visible shading', spread)
 
 
+def check_scrollbar(page):
+    # Page 1 of 4 leaves the lower track clear of the thumb. Compare the
+    # painted track with the adjoining margin, including in the paper theme.
+    center = page.locator('#jfReadCenter')
+    right, y, width, overflow = center.evaluate("""el => {
+        const r = el.getBoundingClientRect();
+        return [r.right, r.top + el.clientHeight * .75,
+                el.offsetWidth - el.clientWidth, el.scrollHeight > el.clientHeight];
+    }""")
+    assert overflow
+    if not width:  # Overlay scrollbars have no permanent gutter.
+        return
+    clip = dict(x=int(right)-width-2, y=int(y), width=width+2, height=1)
+    with Image.open(BytesIO(page.screenshot(clip=clip))) as image:
+        margin = image.getpixel((0, 0))[:3]
+        track = image.getpixel((2+width//2, 0))[:3]
+        assert max(track) < 100 and max(abs(a-b) for a, b in zip(track, margin)) < 12, (track, margin)
+        print('PASS PDF scrollbar track and margin', track, margin)
+
+
+def check_night(page):
+    night = page.locator('#jfPdfNight')
+    first = page.locator('.jfPdfVirtualPage[data-pdf-index="0"] canvas')
+    night.click()
+    expect(night).to_have_attribute('aria-pressed', 'true')
+    assert 'invert(' in first.evaluate('el=>getComputedStyle(el).filter')
+    page.locator('#jfReadImmersive').click()
+    expect(page.locator('#jfReader.immersive-hidden')).to_have_count(1)
+    check_scrollbar(page)
+    page.keyboard.press('Escape')
+    expect(page.locator('#jfReader.immersive-hidden')).to_have_count(0)
+    night.click()
+    expect(night).to_have_attribute('aria-pressed', 'false')
+
+
 def check_page_number(page):
     # Use the composite pixels. CSS colours alone miss translucent layers.
     # The old paper toolbar spanned only 26 grey levels in the page field.
@@ -162,6 +197,9 @@ def exercise(page):
     expect(page.locator('#jfReader.paper')).to_be_visible()
     plain = chrome(page)
     canvas = paper(page)
+    check_night(page)
+    expect(page.locator('#jfReadCenter')).to_have_css('background-color', 'rgb(21, 26, 29)')
+    check_scrollbar(page)
 
     switch_glass(page, True)
     open_pdf(page)
@@ -174,17 +212,7 @@ def exercise(page):
     print('PASS paper theme, glass toolbar and page navigation, shaded PDF gutter, identical canvas size and paper')
     check_refraction(page)
 
-    night = page.locator('#jfPdfNight')
-    first = page.locator('.jfPdfVirtualPage[data-pdf-index="0"] canvas')
-    night.click()
-    expect(night).to_have_attribute('aria-pressed', 'true')
-    assert 'invert(' in first.evaluate('el=>getComputedStyle(el).filter')
-    night.click()
-    expect(night).to_have_attribute('aria-pressed', 'false')
-    page.locator('#jfReadImmersive').click()
-    expect(page.locator('#jfReader.immersive-hidden')).to_have_count(1)
-    page.keyboard.press('Escape')
-    expect(page.locator('#jfReader.immersive-hidden')).to_have_count(0)
+    check_night(page)
     number = page.locator('#jfPdfGoPage')
     page.locator('#jfReadNext').click()
     wait_for_page(page, 2)
@@ -225,7 +253,8 @@ def main():
         original = sha(pdf)
         proc, port, log = launch(BUILD, lib, root / 'home')
         try:
-            with pw.chromium.launch(executable_path='/usr/bin/chromium', args=['--no-sandbox']) as browser:
+            with pw.chromium.launch(executable_path='/usr/bin/chromium', args=['--no-sandbox'],
+                                    ignore_default_args=['--hide-scrollbars']) as browser:
                 page = browser.new_page(viewport=dict(width=1440, height=900))
                 page.set_default_timeout(20000)
                 errors = []

@@ -11,7 +11,7 @@ html[data-jf-glass] #jfReader{
 html[data-jf-glass] #jfReader.jfPdfMode:has(#jfPdfNight[aria-pressed=true]){
   --jf-desk-shade:linear-gradient(#0208168a,#020714c4 40%,#020714aa);
 }
-html[data-jf-glass] #jfReader #jfPdfPages{background:transparent}
+html[data-jf-glass] #jfReader.jfPdfMode #jfReadCenter{background:transparent}
 html[data-jf-glass] #jfReader.paged #jfReadCenter{background:transparent!important}
 html[data-jf-glass] #jfReader:not(.jfPdfMode,.paged) #jfReadCenter{background:#0b1219eb}
 html[data-jf-glass] #jfReader.paper:not(.jfPdfMode,.paged) #jfReadCenter{background:#ece6d9}

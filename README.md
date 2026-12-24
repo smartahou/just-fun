@@ -4,7 +4,9 @@
 >
 > Immersion first, tools second. A local-first media, reading and note-taking workspace.
 
-**当前版本：v7.223 / Current version: v7.223** · 持续迭代 / Actively evolving
+**当前版本：v7.224 / Current version: v7.224** · 持续迭代 / Actively evolving
+
+**v7.224 · PDF 夜览**　右侧滚动条轨道与页边背景融为一体，沿用纸张主题也不会露出米白色亮条。液态玻璃模式保留渐变背景。[查看验证记录](GOVERNANCE-CHECKPOINT-v7.224.md)。
 
 **v7.223 · 阅读器液态玻璃**　开启顶栏水滴开关，书名、阅读工具和翻页控件会浮在连贯的蓝紫背景上。PDF 夜览时背景同步压暗，正文和纸张保留原有呈现。[查看验证记录](GOVERNANCE-CHECKPOINT-v7.223.md)。
 
