@@ -4,7 +4,9 @@
 >
 > Immersion first, tools second. A local-first media, reading and note-taking workspace.
 
-**当前版本：v7.213 / Current version: v7.213** · 持续迭代 / Actively evolving
+**当前版本：v7.214 / Current version: v7.214** · 持续迭代 / Actively evolving
+
+**v7.214 · 液态玻璃**　点顶栏最右侧的水滴，在原有深色界面和液态玻璃之间切换。搜索、工具、排序和导航边缘会折射背后的画面，鼠标划过时高光跟随。默认使用原风格，浏览器记住上次选择。[查看验证记录](GOVERNANCE-CHECKPOINT-v7.214.md)。
 
 **v7.213 · 画中画换片保持窗形**　横竖视频切换、自动连播都保留当前窗口宽高。拖动独立小窗画面内的右下角斜纹或内沿，金色轮廓预览当前视频的比例，松手后调整。单击斜纹可直接贴合。页内小窗拖左上角实时等比缩放。[查看验证记录](GOVERNANCE-CHECKPOINT-v7.213.md)。
 

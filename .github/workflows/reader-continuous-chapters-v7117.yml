@@ -122,7 +122,9 @@ jobs:
       - name: Real Chromium - logo shortcut and starry night
         run: python tests/starry-night-v7210.py
       - name: Real Chromium - icon motion and stable controls
-        run: python tests/icon-motion-v7211.py
+        run: |
+          python tests/icon-motion-v7211.py
+          python tests/liquid-glass-v7214.py
       - name: Real Chromium - library preference entry, tags and duel
         run: python tests/library-preference-v7168.py
       - name: LAN iPad mini - real HTTP access on private IPv4

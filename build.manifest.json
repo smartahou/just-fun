@@ -56,7 +56,8 @@
     "src/client/styles/47-starry-night.css",
     "src/client/styles/48-studio-symbols.css",
     "src/client/styles/49-media-symbols.css",
-    "src/client/styles/50-player-symbols.css"
+    "src/client/styles/50-player-symbols.css",
+    "src/client/styles/51-liquid-glass.css"
   ],
   "scripts": [
     "src/client/scripts/00-state-and-api.js",
@@ -73,6 +74,7 @@
     "src/client/scripts/70-multi-window.js",
     "src/client/scripts/80-library-actions.js",
     "src/client/scripts/81-starry-night.js",
+    "src/client/scripts/82-liquid-glass.js",
     "src/client/scripts/99e-library-preference.js",
     "src/client/scripts/90-events-and-startup.js",
     "src/client/scripts/95-annotations.js",

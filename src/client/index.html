@@ -54,6 +54,18 @@
       </div>
     </div>
   </div>
+  <button type="button" id="jfGlassToggle" title="开启液态玻璃" aria-label="液态玻璃" aria-pressed="false">
+    <svg width="24" height="24" viewBox="0 0 24 24" fill="none" aria-hidden="true">
+      <defs>
+        <linearGradient id="jfDropTint" x2=".42" y2="1">
+          <stop stop-color="#fff"/><stop offset=".36" stop-color="#c7faff"/>
+          <stop offset=".73" stop-color="#79b8ff"/><stop offset="1" stop-color="#ecdaff"/>
+        </linearGradient>
+      </defs>
+      <path class="jfDrop" d="M12 2.25c.32 0 .55.17.8.48 2.25 2.86 6.43 7.42 6.43 11.33a7.23 7.23 0 1 1-14.46 0c0-3.91 4.18-8.47 6.43-11.33.25-.31.48-.48.8-.48Z" fill="url(#jfDropTint)" stroke="currentColor" stroke-width="1.65"/>
+      <path class="jfDropGlint" d="M8.15 14.3c.02 1.73 1.27 3.15 2.87 3.52" stroke="currentColor" stroke-width="1.85" stroke-linecap="round"/>
+    </svg>
+  </button>
   <div id="creatorPanel" class="creatorPanel collapsed"><div id="creatorTags" class="creatorTags"></div></div>
   <div class="studioStatus"><span class="studioStatusDot" aria-hidden="true"></span><div id="status" class="status" role="status" aria-live="polite">读取中…</div></div>
 </header>
