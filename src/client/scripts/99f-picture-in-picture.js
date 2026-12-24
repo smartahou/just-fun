@@ -150,6 +150,7 @@ function jfPipLoad(s,position=0){
   s.status.textContent='';
   video.pause();
   video.loop=s.mode==='loop';video.autoplay=true;
+  if(video.dataset.itemKey&&video.dataset.itemKey!==item.key)jfAudioResetVideoNoise(video);
   video.dataset.itemKey=item.key;
   if(item.cover)video.poster=new URL(item.cover,location.href).href;else video.removeAttribute('poster');
   const restore=()=>{
@@ -339,6 +340,7 @@ async function jfOpenPip(native=false){
     catch(e){if(win&&!win.closed)win.close();throw e;}
     jfPipSession=s;
     s.video.volume=volume;s.video.muted=muted;
+    if(jfVideoNoise.has(active))jfVideoNoise.set(s.video,jfVideoNoise.get(active));
     // Pause and release the immersive player; the small window owns playback.
     closeFeed();
     jfPipMediaSession(s);jfPipLoad(s,position);

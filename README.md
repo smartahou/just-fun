@@ -4,7 +4,9 @@
 >
 > Immersion first, tools second. A local-first media, reading and note-taking workspace.
 
-**当前版本：v7.211 / Current version: v7.211** · 持续迭代 / Actively evolving
+**当前版本：v7.212 / Current version: v7.212** · 持续迭代 / Actively evolving
+
+**v7.212 · 视频 AI 降噪按需开启**　视频不再沿用上次的 AI 降噪档位。手动开启后，暂停续播或转到画中画会保留，换片或关闭后重开会关闭。独立音频设置不变。[查看验证记录](GOVERNANCE-CHECKPOINT-v7.212.md)。
 
 **v7.211 · 会回应的图标**　顶栏将常用工具与排序分成两组，选中位置随排序切换。鼠标悬停时，双剑轻碰、表针转动、场记板合拢，画面和点击位置保持稳定。图库、书架和视频播放控件同步精修，支持系统的减少动态效果设置。修复离开笔记后遮挡媒体页，以及库刷新时画中画评分和收藏图标偶尔未及时更新的问题。[查看验证记录](GOVERNANCE-CHECKPOINT-v7.211.md)。
 

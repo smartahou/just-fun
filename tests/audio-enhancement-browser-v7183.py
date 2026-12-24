@@ -12,9 +12,66 @@ def fixture(lib):
         subprocess.run(args+['-c:a','pcm_s16le',str(lib/name)],check=True,timeout=30)
     subprocess.run(['ffmpeg','-loglevel','error','-nostdin','-y','-f','lavfi','-i','testsrc2=size=160x120:rate=15:duration=35','-f','lavfi','-i','sine=frequency=550:sample_rate=48000:duration=35','-af','volume=0.10','-c:v','libx264','-preset','ultrafast','-pix_fmt','yuv420p','-c:a','aac','-shortest',str(lib/'quiet.mp4')],check=True,timeout=40)
 
+def video_noise_session(page):
+    # Simulate an upgrade with an old AI choice for both profiles.
+    page.evaluate("""localStorage.setItem(JF_AUDIO_KEY, JSON.stringify({
+        video:{noise:'strong'},audio:{gain:1.1,noise:'medium'}
+    }))""")
+    page.reload(wait_until='domcontentloaded')
+    page.wait_for_function("allItems.filter(x=>x.kind==='video').length===2&&!document.body.classList.contains('jfBooting')")
+    page.evaluate("""()=>{
+        window.graph=m=>jfAudioRecords.get(m)?.graph;
+        rememberMediaFolder('all');render();openFeed(currentRenderedItems.find(x=>x.kind==='video').key)
+    }""")
+    page.wait_for_function("feedAudibleVideo()?.currentTime>.1")
+    page.evaluate("document.getElementById('feedSoundEnhance').click()")
+    dialog=page.locator('dialog.jfAudioEnhanceDialog[open]')
+    noise=dialog.locator('[data-noise]')
+    assert noise.input_value()=='off'
+    assert page.evaluate("!graph(feedAudibleVideo())&&!jfAudioRnnoiseLoad&&jfAudioProfiles.audio.noise==='medium'")
+    noise.select_option('strong')
+    page.wait_for_function("graph(feedAudibleVideo())?.aiReady",timeout=20000)
+    assert page.evaluate("JSON.parse(localStorage.getItem(JF_AUDIO_KEY)).video.noise==='off'")
+    dialog.locator('[data-close]').click()
+    page.evaluate("""async()=>{
+        const v=feedAudibleVideo(); v.pause(); v.volume=.45; await v.play()
+    }""")
+    page.wait_for_function("graph(feedAudibleVideo())?.aiReady&&graph(feedAudibleVideo()).settings.noise==='strong'")
+    for direction in [1,-1]:
+        page.evaluate("d=>{window.old=feedAudibleVideo();stepFeed(d)}",direction)
+        page.wait_for_function("feedAudibleVideo()!==old&&feedAudibleVideo()?.currentTime>0&&!feedAudibleVideo().paused")
+        assert page.evaluate("!graph(old)&&!graph(feedAudibleVideo())")
+    page.evaluate("document.getElementById('feedSoundEnhance').click()")
+    noise.select_option('medium')
+    page.wait_for_function("graph(feedAudibleVideo())?.aiReady")
+    dialog.locator('[data-close]').click()
+    page.evaluate("Object.defineProperty(window,'documentPictureInPicture',{value:undefined});void 0")
+    page.evaluate("jfOpenPip()")
+    page.wait_for_function("graph(jfPipSession.video)?.aiReady")
+    page.evaluate("window.keyBefore=jfPipSession.video.dataset.itemKey;jfPipStep(jfPipSession,1)")
+    page.wait_for_function("jfPipSession.video.dataset.itemKey!==keyBefore&&jfPipSession.video.currentTime>.1")
+    assert page.evaluate("!graph(jfPipSession.video)")
+    page.evaluate("jfPipClose()")
+    # Reopening a clip after the speech preset keeps EQ and gain, never AI.
+    page.evaluate("openFeed(keyBefore)")
+    page.wait_for_function("feedAudibleVideo()?.currentTime>0")
+    page.evaluate("document.getElementById('feedSoundEnhance').click()")
+    dialog.locator('[data-preset=speech]').click()
+    page.wait_for_function("graph(feedAudibleVideo())?.aiReady")
+    dialog.locator('[data-close]').click()
+    page.evaluate("closeFeed();openFeed(keyBefore)")
+    page.wait_for_function("feedAudibleVideo()?.currentTime>.1&&graph(feedAudibleVideo())?.dsp")
+    assert page.evaluate("""()=>{
+        const g=graph(feedAudibleVideo());
+        return g.settings.gain===1.25&&g.settings.voice&&g.settings.auto&&g.settings.noise==='off'
+            &&!g.rnnoise&&!g.noisePending;
+    }""")
+    print('PASS legacy video AI ignored, manual activation, resume, Feed switches, PiP transfer, next and reopen',flush=True)
+
 def main():
     with tempfile.TemporaryDirectory(prefix='jf-architecture-test-audio-enhancement-') as tmp:
         root=pathlib.Path(tmp);lib=root/'library';lib.mkdir();fixture(lib)
+        subprocess.run(['ffmpeg','-nostdin','-loglevel','error','-i',str(lib/'quiet.mp4'),'-t','25','-c','copy',str(lib/'second.mp4')],check=True,timeout=30)
         proc=log=None
         try:
             proc,port,log=launch(ROOT/'dist/douyin.js',lib,root/'home')
@@ -115,6 +172,7 @@ def main():
                 page.reload(wait_until='domcontentloaded')
                 page.wait_for_function("typeof jfAudioProfiles==='object'&&jfAudioProfiles.video.gain===3&&jfAudioProfiles.audio.gain===1.1")
                 print('PASS feed, PiP shared profile, independent audio profile, persistence and player teardown',flush=True)
+                video_noise_session(page)
                 browser.close()
         finally:
             if proc:stop(proc,log)

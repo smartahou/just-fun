@@ -1141,6 +1141,7 @@ function resetFeedVideoSession(nextKey, force=false) {
   feedABStates.clear();
   jfResetVideoFilter();
   document.querySelectorAll('#feedScroller video.feedVideo').forEach(video=>{
+    jfAudioResetVideoNoise(video);
     const focus=focusZoomStates.get(video);
     if(focus){
       setFocusZoomEnabled(video,false);

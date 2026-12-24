@@ -2,8 +2,28 @@
 /* Shared realtime audio enhancement. Video/PiP and music have separate profiles.
  * Never create MediaElementAudioSource until a running context is available. */
 const JF_AUDIO_KEY='justfun-audio-enhancement-v1';
+// RNNoise is an opt-in for one playback, never a video profile default.
+const jfVideoNoise=new WeakMap();
+function jfAudioUsesAI(noise){return noise==='medium'||noise==='strong';}
+function jfAudioProfile(kind,value){
+  const s=jfAudioSettings(value);
+  if(kind==='video'&&jfAudioUsesAI(s.noise))s.noise='off';
+  return s;
+}
 let jfAudioProfiles={video:jfAudioSettings(),audio:jfAudioSettings()};
-try{const stored=JSON.parse(localStorage.getItem(JF_AUDIO_KEY)||'{}');for(const k of ['video','audio'])jfAudioProfiles[k]=jfAudioSettings(stored?.[k]||{});}catch{}
+try{const stored=JSON.parse(localStorage.getItem(JF_AUDIO_KEY)||'{}');for(const k of ['video','audio'])jfAudioProfiles[k]=jfAudioProfile(k,stored?.[k]||{});}catch{}
+function jfAudioCurrent(media,kind){
+  const profile=jfAudioProfiles[kind],noise=kind==='video'&&jfVideoNoise.get(media);
+  return noise?{...profile,noise}:profile;
+}
+function jfAudioResetVideoNoise(media){
+  if(!jfVideoNoise.delete(media))return;
+  const panel=jfAudioPanels.get(media.ownerDocument);
+  if(panel?.media===media)panel.dialog.close();
+  // Fullscreen and PiP reuse the same element. Stop even a pending worklet
+  // before loading the next source, without disconnecting native playback.
+  jfAudioRelease(media,true);
+}
 let jfAudioContext=null,jfAudioDynamicsLoad=null,jfAudioRnnoiseLoad=null,jfAudioResume=null;
 const jfAudioRecords=new WeakMap(),jfAudioLive=new Set(),jfAudioPanels=new WeakMap();
 const JF_AUDIO_PANEL_CSS=`
@@ -55,12 +75,12 @@ function jfAudioGraph(media,kind,ctx){
     const source=ctx.createMediaElementSource(media);
     rec={ctx,source,graph:null,direct:true,status:''};jfAudioRecords.set(media,rec);
     source.connect(ctx.destination); // exception-safe audible bypass
-    media.addEventListener('volumechange',()=>{const g=rec.graph;if(g)jfAudioConfigure(g,jfAudioProfiles[g.kind]);});
+    media.addEventListener('volumechange',()=>{const g=rec.graph;if(g)jfAudioConfigure(g,jfAudioCurrent(media,g.kind));});
     media.addEventListener('seeking',()=>{const g=rec.graph;if(g?.rnnoise)jfAudioNoiseRoute(g,false);});
     for(const name of ['seeked','emptied'])media.addEventListener(name,()=>{const g=rec.graph;if(g){g.dsp?.port.postMessage({type:'reset'});if(g.rnnoise){jfAudioNoiseRoute(g,false);g.rnnoise.port.postMessage({type:'reset'});}}});
   }
   if(rec.graph)return rec.graph;
-  const g={media,kind,ctx,source:rec.source,closed:false,seq:0,rnnoise:null,dsp:null,noisePending:false,aiReady:false,noiseError:'',noiseTimer:0,settings:jfAudioProfiles[kind]};
+  const g={media,kind,ctx,source:rec.source,closed:false,seq:0,rnnoise:null,dsp:null,noisePending:false,aiReady:false,noiseError:'',noiseTimer:0,settings:jfAudioCurrent(media,kind)};
   try{
     for(const key of ['input','bypass','dry','wet','noiseIn','nativeGain','nativeOut','dspOut','output'])g[key]=ctx.createGain();
     g.high=ctx.createBiquadFilter();g.high.type='highpass';g.high.Q.value=.707;
@@ -87,7 +107,7 @@ function jfAudioReport(g){
   if(g.closed)return;
   let label=g.dsp?'实时增强 · 峰值保护':'增益 + 压缩兼容模式';
   if(g.settings.noise==='light')label+=g.dsp?' · 轻度噪声门':' · 仅滤波';
-  if(['medium','strong'].includes(g.settings.noise)){
+  if(jfAudioUsesAI(g.settings.noise)){
     label+=g.aiReady?' · RNNoise AI 降噪'+(g.settings.noise==='strong'?' + 噪声门':''):g.noiseError?' · AI 不可用，'+(g.dsp?'轻度降噪':'滤波')+'保留：'+g.noiseError:' · 正在初始化 RNNoise（原声通路保留）';
   }
   jfAudioStatus(g.media,label);
@@ -155,14 +175,14 @@ function jfAudioConfigure(g,settings){
   jfAudioSetParam(g.nativeComp.threshold,settings.auto?-18:-3,c);
   jfAudioSetParam(g.nativeComp.ratio,settings.auto?4:16,c);
   if(g.dsp)g.dsp.port.postMessage({type:'settings',settings:jfAudioDspConfig(g)});
-  const ai=['medium','strong'].includes(settings.noise);
+  const ai=jfAudioUsesAI(settings.noise);
   if(!ai){if(g.rnnoise||g.noisePending)jfAudioRemoveNoise(g);g.noiseError='';}
   else if(!g.rnnoise&&!g.noisePending&&!g.noiseError)jfAudioLoadNoise(g);
   jfAudioReport(g);
 }
 function jfAudioApply(media,kind=jfAudioKind(media),gesture=false){
   if(!media||!kind||!media.isConnected)return;
-  const settings=jfAudioProfiles[kind];
+  const settings=jfAudioCurrent(media,kind);
   if(!jfAudioEnabled(settings)){jfAudioRelease(media,true);jfAudioStatus(media,'原声 · 未启用增强');return;}
   try{
     if(!jfAudioContext&&!gesture&&!navigator.userActivation?.hasBeenActive){jfAudioStatus(media,'点击播放器后启用音频增强');return;}
@@ -176,8 +196,12 @@ function jfAudioApply(media,kind=jfAudioKind(media),gesture=false){
     const g=jfAudioGraph(media,kind,ctx);jfAudioConfigure(g,settings);
   }catch(e){jfAudioStatus(media,'音频增强不可用，保留原声：'+e.message);}
 }
-function jfAudioSave(kind,next){
-  jfAudioProfiles[kind]=jfAudioSettings(next);
+function jfAudioSave(kind,next,media){
+  if(kind==='video'&&media){
+    if(jfAudioUsesAI(next.noise))jfVideoNoise.set(media,next.noise);
+    else jfVideoNoise.delete(media);
+  }
+  jfAudioProfiles[kind]=jfAudioProfile(kind,next);
   try{localStorage.setItem(JF_AUDIO_KEY,JSON.stringify(jfAudioProfiles));}catch{}
 }
 function jfAudioOpenPanel(media,kind){
@@ -197,20 +221,20 @@ function jfAudioOpenPanel(media,kind){
   doc.body.append(dialog);
   const volume=dialog.querySelector('[data-volume]'),gain=dialog.querySelector('[data-gain]'),auto=dialog.querySelector('[data-auto]'),noise=dialog.querySelector('[data-noise]'),voice=dialog.querySelector('[data-voice]'),status=dialog.querySelector('.jfAudioEnhanceStatus');
   const syncVolume=()=>{volume.value=String(Math.round(media.volume*100));dialog.querySelector('.jfAudioEnhanceVolumeValue').textContent=media.muted?'已静音':volume.value+'%';};
-  const sync=()=>{const s=jfAudioProfiles[kind];gain.value=String(Math.round(s.gain*100));dialog.querySelector('.jfAudioEnhanceGainValue').textContent=gain.value+'%';auto.checked=s.auto;noise.value=s.noise;voice.checked=s.voice;syncVolume();
+  const sync=()=>{const s=jfAudioCurrent(media,kind);gain.value=String(Math.round(s.gain*100));dialog.querySelector('.jfAudioEnhanceGainValue').textContent=gain.value+'%';auto.checked=s.auto;noise.value=s.noise;voice.checked=s.voice;syncVolume();
     for(const b of dialog.querySelectorAll('[data-preset]')){const p=b.dataset.preset;const on=p==='original'?!jfAudioEnabled(s):p==='quiet'?s.gain===1.6&&s.auto&&!s.voice&&s.noise==='off':s.gain===1.25&&s.auto&&s.voice&&s.noise==='medium';b.setAttribute('aria-pressed',String(on));}
   };
   volume.addEventListener('input',()=>{media.volume=Number(volume.value)/100;media.muted=false;if(kind==='audio')try{localStorage.setItem(BGM_VOLUME_KEY,String(media.volume));}catch{}syncVolume();jfAudioApply(media,kind,true);});
   media.addEventListener('volumechange',syncVolume);
-  const apply=()=>{jfAudioSave(kind,{gain:Number(gain.value)/100,auto:auto.checked,voice:voice.checked,noise:noise.value});sync();jfAudioApply(media,kind,true);};
+  const apply=()=>{jfAudioSave(kind,{gain:Number(gain.value)/100,auto:auto.checked,voice:voice.checked,noise:noise.value},media);sync();jfAudioApply(media,kind,true);};
   gain.addEventListener('input',apply);for(const input of [auto,voice,noise])input.addEventListener('change',apply);
   for(const button of dialog.querySelectorAll('[data-preset]'))button.onclick=()=>{
     const presets={original:{},quiet:{gain:1.6,auto:true},speech:{gain:1.25,auto:true,voice:true,noise:'medium'}};
-    jfAudioSave(kind,presets[button.dataset.preset]);sync();
+    jfAudioSave(kind,presets[button.dataset.preset],media);sync();
     const g=jfAudioRecords.get(media)?.graph;if(g?.noiseError)g.noiseError='';
     jfAudioApply(media,kind,true);
   };
-  noise.addEventListener('change',()=>{const g=jfAudioRecords.get(media)?.graph;if(g?.noiseError&&['medium','strong'].includes(noise.value)){g.noiseError='';jfAudioApply(media,kind,true);}});
+  noise.addEventListener('change',()=>{const g=jfAudioRecords.get(media)?.graph;if(g?.noiseError&&jfAudioUsesAI(noise.value)){g.noiseError='';jfAudioApply(media,kind,true);}});
   dialog.querySelector('[data-close]').onclick=()=>dialog.close();
   dialog.addEventListener('close',()=>{media.removeEventListener('volumechange',syncVolume);if(jfAudioPanels.get(doc)?.dialog===dialog)jfAudioPanels.delete(doc);dialog.remove();},{once:true});
   jfAudioPanels.set(doc,{dialog,media,status});sync();
