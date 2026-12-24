@@ -89,3 +89,86 @@ body.jfBooksMode .jfBookTileInfo{display:none}
 body.jfBooksMode .jfBookCoverText{-webkit-line-clamp:2;line-clamp:2;font-size:clamp(12px,1.1vw,16px);font-weight:500;line-height:1.45;overflow-wrap:anywhere}
 body.jfBooksMode .jfBookTileTitle{display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;line-clamp:2;white-space:normal;line-height:1.45;max-height:2.9em;overflow:hidden;text-overflow:ellipsis;word-break:break-word;margin-top:3px}
 body.jfBooksMode .jfBookTileInfo{display:none!important}
+
+/* PDF copy creation stays in the action row, away from the delete control. */
+.jfBookExportButton{
+  display:inline-grid;place-items:center;position:relative;vertical-align:middle;
+  width:29px;height:27px;margin:4px 0 0 4px;padding:0;border:0;border-radius:9px;cursor:pointer;
+  color:#bbece4;background:#8adac915;box-shadow:inset 0 0 0 1px #a0dcdb30;
+}
+.jfBookExportButton svg{width:17px;height:17px;pointer-events:none}
+.jfBookExportButton:is(:hover,:focus-visible){color:#edfffc;background:#7ee6d632}
+.jfBookExportButton:is([data-status=running],[data-status=ready])::after{
+  content:'';position:absolute;top:-2px;right:-2px;width:7px;height:7px;
+  background:#f7d598;border-radius:50%;box-shadow:0 0 0 2px #11212c;
+}
+.jfBookExportButton[data-status=ready]::after{background:#8bf1ca}
+#jfBookExportDialog{
+  width:min(378px,calc(100vw - 28px));padding:20px;max-height:90dvh;overflow:auto;
+  color:#edf7ff;font:14px/1.45 system-ui,"Microsoft YaHei",sans-serif;
+  background:linear-gradient(145deg,#192936,#101923 78%);border:1px solid #bbd9ee30;
+  border-radius:22px;box-shadow:inset 0 1px #e0f1ff12,0 24px 85px #0008;
+}
+#jfBookExportDialog::backdrop{background:#03081099;backdrop-filter:blur(8px)}
+#jfBookExportDialog [hidden]{display:none!important}
+#jfBookExportDialog svg{display:block;flex:none;width:18px;height:18px;pointer-events:none}
+.jfBookExportHead,.jfBookExportActions{display:flex;align-items:center;gap:12px}
+.jfBookExportHead>div{min-width:0;flex:1}
+#jfBookExportDialog .jfBookExportHead>svg{color:#aff1e0;width:26px;height:26px}
+#jfBookExportTitle{font-weight:600;font-size:16px}
+#jfBookExportName,#jfBookExportStatus,#jfBookExportSize{font-size:12px;color:#afc2d3}
+#jfBookExportName{margin-top:2px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+#jfBookExportDialog :is(button,a){
+  display:inline-flex;align-items:center;justify-content:center;gap:6px;min-height:38px;
+  text-decoration:none;font:inherit;font-size:13px;cursor:pointer;border-radius:13px;
+  padding:0 15px;color:#112727;background:#a7ebda;border:0;flex:none;
+}
+#jfBookExportDialog #jfBookExportClose,#jfBookExportDialog #jfBookExportCancel{background:#b3d2f014;color:#d4e1ef}
+#jfBookExportDialog #jfBookExportClose{border-radius:50%;padding:0;width:34px;min-height:34px}
+#jfBookExportDialog #jfBookExportRelease{margin-left:auto;padding:0;width:34px;color:#aabaca;background:transparent}
+#jfBookExportDialog #jfBookExportRelease:is(:hover,:focus-visible){color:#ffc5b9;background:#ff99851a}
+#jfBookExportDialog :is(button,a):hover{filter:brightness(1.12)}
+#jfBookExportDialog button:disabled{opacity:.6;cursor:default}
+#jfBookExportDialog fieldset{
+  min-width:0;display:grid;grid-template-columns:repeat(3,minmax(0,1fr));margin:20px 0 0;
+  padding:4px;gap:4px;border:1px solid #a3d6ea1b;border-radius:16px;background:#0610207a;
+}
+#jfBookExportDialog label{
+  position:relative;display:flex;justify-content:center;align-items:center;gap:6px;min-height:40px;
+  border-radius:12px;font-size:13px;color:#c3d3e3;cursor:pointer;
+}
+#jfBookExportDialog label input{position:absolute;inset:0;width:100%;height:100%;margin:0;cursor:inherit;opacity:0}
+#jfBookExportDialog label:hover{color:#fff}
+#jfBookExportDialog label.ready:not(:has(:checked))::after{
+  content:'';position:absolute;top:6px;right:6px;width:5px;height:5px;background:#8bf1ca;border-radius:50%;pointer-events:none;
+}
+#jfBookExportDialog label:has(:checked){
+  color:#aff6e6;background:#89ead420;box-shadow:inset 0 0 0 1px #a2f4e235;
+}
+#jfBookExportDialog fieldset:disabled label{cursor:default}
+#jfBookExportDialog fieldset:disabled label:not(:has(:checked)){opacity:.52}
+#jfBookExportDialog label:has(:focus-visible),#jfBookExportDialog :is(button,a):focus-visible,
+.jfBookExportButton:focus-visible{outline:2px solid #b7e9ff;outline-offset:1px}
+#jfBookExportStatus{margin:11px 2px 0;overflow-wrap:anywhere}
+#jfBookExportStatus.error{color:#ffc0b7}
+#jfBookExportDialog progress{display:block;width:100%;height:5px;margin:9px 0 0;accent-color:#a2efde}
+.jfBookExportActions{margin-top:20px;justify-content:space-between;gap:6px}
+#jfBookExportDialog progress:not([hidden])+.jfBookExportActions{margin-top:6px}
+#jfBookExportSize{color:#c8d7e4;font-variant-numeric:tabular-nums}
+html[data-jf-glass] #jfBookExportDialog{
+  background:var(--jf-frost);box-shadow:var(--jf-frost-shadow);
+  -webkit-backdrop-filter:blur(22px) saturate(155%);backdrop-filter:blur(22px) saturate(155%);
+}
+html[data-jf-glass] .jfBookExportButton{background:var(--jf-glass);box-shadow:var(--jf-glass-edge)}
+@media(max-width:370px){
+  #jfBookExportDialog{padding:16px}
+  #jfBookExportDialog label{gap:4px}
+  #jfBookExportDialog #jfBookExportDownload{padding:0 10px}
+}
+@media(max-width:350px){#jfBookExportDialog #jfBookExportDownload svg{display:none}}
+@media(hover:none){.jfBookExportButton{height:33px}}
+@media(hover:hover) and (prefers-reduced-motion:no-preference){
+  .jfBookExportButton svg path:last-child{transform-origin:17px 7px;transition:transform .32s var(--jf-symbol-ease)}
+  .jfBookExportButton:hover svg path:last-child{transform:rotate(90deg) scale(1.15)}
+  #jfBookExportDialog label{transition:color .18s,background .18s,box-shadow .18s}
+}

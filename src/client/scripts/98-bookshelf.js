@@ -79,7 +79,9 @@ function jfBooksRenderView(){
     remove.addEventListener('click',async event=>{event.preventDefault();event.stopPropagation();await jfBooksConfirmDelete(book,remove);});
     const tags=jfPrefButton('标签',()=>jfPrefOpenTags('books',[book.id]));tags.className='jfBookTagButton';
     tags.title='编辑标签';tags.setAttribute('aria-label','编辑标签：'+book.title);tags.innerHTML=jfPrefTagIcon();
-    tileWrap.append(remove,tags);if(jfPrefSort.books){const rank=document.createElement('template');rank.innerHTML=jfPrefRankMarkup('books',book);tileWrap.append(rank.content);}frag.append(tileWrap);
+    tileWrap.append(remove,tags);
+    if(book.ext==='PDF'&&jfBookExports.local)tileWrap.append(jfBookExports.button(book));
+    if(jfPrefSort.books){const rank=document.createElement('template');rank.innerHTML=jfPrefRankMarkup('books',book);tileWrap.append(rank.content);}frag.append(tileWrap);
   }
   grid.append(frag);
   document.getElementById('jfBooksMore').hidden=visible.length<=jfBooksLimit;
@@ -120,6 +122,7 @@ async function jfBooksLoad(force=false){
     jfBooks=result.books;jfBooksSignature=signature;
     status.textContent=result.total+' 本书'+(result.truncated?' · 扫描达到安全上限':'')+(result.skipped?' · 部分目录不可读取':'');
     if(changed)jfBooksRender();
+    if(force&&jfBookExports.local&&jfBooks.some(book=>book.ext==='PDF'))void jfBookExports.resume();
   }catch(error){if(epoch===jfBooksEpoch && document.body.classList.contains('jfBooksMode'))status.textContent='扫描失败：'+error.message;}
   finally{
     jfBooksLoading=false;

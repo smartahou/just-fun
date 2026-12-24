@@ -93,6 +93,28 @@ function bundleVendor() {
 }
 
 
+// This is a separate Node worker. Do not ship the PDF writer to every
+// browser, or require a node_modules tree beside the installed single file.
+function bundlePdfExport(){
+  const sources=['src/client/scripts/98e-pdf-scan-model.js','src/shared/pdf-scan-worker.js',
+    'src/workers/pdf-export.js'];
+  const result=require('esbuild').buildSync({
+    stdin:{contents:sources.map(read).join('\n'),resolveDir:root,sourcefile:'pdf-export.js'},
+    bundle:true,platform:'node',format:'cjs',target:'node18',minify:true,write:false,
+    legalComments:'inline'
+  });
+  const notices=['pdf-lib/LICENSE.md','@pdf-lib/standard-fonts/LICENSE.md','@pdf-lib/upng/LICENSE',
+    'pako/LICENSE','tslib/CopyrightNotice.txt','tslib/LICENSE.txt','jpeg-js/LICENSE','pdfjs-dist/LICENSE']
+    .map(file=>file+'\n'+read('node_modules/'+file));
+  for(const file of ['encoder','decoder']){
+    const src=read('node_modules/jpeg-js/lib/'+file+'.js');
+    notices.push(src.slice(0,src.indexOf('*/',src.indexOf('Copyright'))+2));
+  }
+  const code='/* '+notices.join('\n').replaceAll('*/','* /')+' */\n'+result.outputFiles[0].text;
+  new vm.Script(code,{filename:'pdf-export-worker.js'});
+  return Buffer.from(code).toString('base64');
+}
+
 // v7.110: the user's exact 2017 Source Han Serif CN OTFs were converted into
 // licensed, renamed WOFF2 subsets (400+600) by scripts/build-book-fonts-v7110.py.
 // Keep both files offline and fail the build on any unexpected font bytes.
@@ -366,6 +388,8 @@ function build() {
   const pdfAssetIndex=pieces.findIndex(x=>x.includes('__JUSTFUN_PDFJS_ASSETS__'));
   if(pdfAssetIndex<0)throw Error('Missing PDF.js asset placeholder');
   pieces[pdfAssetIndex]=replaceOnce(pieces[pdfAssetIndex],'__JUSTFUN_PDFJS_ASSETS__',pdfPayload);
+  const exportIndex=manifest.server.indexOf('src/server/47a-pdf-export.js');
+  pieces[exportIndex]=replaceOnce(pieces[exportIndex],'__JUSTFUN_PDF_EXPORT_WORKER__',bundlePdfExport());
   const rnnoise=fs.readFileSync(path.join(root,'assets/audio/rnnoise-sync.mjs'));
   const rnnoiseGitSha=crypto.createHash('sha1').update('blob '+rnnoise.length+'\0').update(rnnoise).digest('hex');
   if(rnnoiseGitSha!=='d054e0640b918141ee80f7b6e2eb5bcac9fe38a4')throw Error('RNNoise vendor integrity mismatch');

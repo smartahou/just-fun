@@ -4,6 +4,12 @@
 
 本项目构建时使用锁定的 **pdfjs-dist@6.4.299**。正式离线依赖包的 package.json 声明 **Apache License 2.0**。Git 仓库不提交 node_modules/，但构建后的运行 JS 会嵌入 PDF.js 模块与相关资源。未来发行打包产物时，需要核查并保留适用的许可证、版权声明及 NOTICE 文件；以上游软件包自带文本为准。
 
+## PDF 导出 / PDF export
+
+离线导出使用 **pdf-lib@1.17.1**（MIT）和 **jpeg-js@0.4.4**（BSD-3-Clause）。构建时将两者、随附依赖的许可文本以及 JPEG 编解码器源码中的 Adobe、PDF.js 版权与许可说明嵌入导出线程。发行时请一并保留。
+
+The offline export worker embeds pdf-lib, jpeg-js and their dependency notices, including the Adobe encoder and PDF.js decoder notices. Retain these with distributions.
+
 ## HLS.js
 
 浏览器端离线播放使用 **hls.js@1.6.15**，上游采用 **Apache License 2.0**。构建后的单文件包含 HLS.js 代码，不依赖外部 CDN。发行或再分发时需保留适用的许可证及版权声明，遵循上游软件包自带文本。
