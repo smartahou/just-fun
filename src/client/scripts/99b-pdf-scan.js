@@ -42,6 +42,10 @@ function jfPdfScanWorker(model){
     if(paper<samples*.52||color>samples*.22)return null;
     const a=luma;
     const ring=(p,x,y)=>(a[p-x]+a[p+x]+a[p-y]+a[p+y])*.25;
+    const direction=(p,x,y)=>Math.abs(a[p-x]+a[p+x]-a[p-y]-a[p+y])*.5;
+    const slope=(p,x,y)=>(Math.abs(a[p-x]-a[p+x])+Math.abs(a[p-y]-a[p+y]))*.5;
+    const column=p=>(a[p]+a[p-w]+a[p+w])/3;
+    const line=p=>(a[p]+a[p-1]+a[p+1])/3;
     for(let y=7;y<h-7;y+=256){
       const strip=ctx.getImageData(0,y,w,Math.min(256,h-7-y)),rgba=strip.data;
       for(let row=0;row<strip.height;row++)for(let x=7;x<w-7;x++){
@@ -49,24 +53,56 @@ function jfPdfScanWorker(model){
         const low=Math.min(a[p-2],a[p+2],a[p-w*2],a[p+w*2],a[p-4],a[p+4],a[p-w*4],a[p+w*4]);
         const high=Math.max(a[p-2],a[p+2],a[p-w*2],a[p+w*2],a[p-4],a[p+4],a[p-w*4],a[p+w*4]);
         const span=Math.max(v,high)-Math.min(v,low);
-        if(span<12)continue;
+        if(span<=1)continue;
         const i=(row*w+x)*4,r=rgba[i],g=rgba[i+1],b=rgba[i+2];
         if(Math.max(r,g,b)-Math.min(r,g,b)>54)continue;
         const d1=v-ring(p,1,w),d2=v-ring(p,w-1,w+1);
         const d3=v-ring(p,2,w*2),d4=v-ring(p,w*2-2,w*2+2);
         const d5=v-ring(p,4,w*4),d6=v-ring(p,w*4-4,w*4+4);
+        // Neighbouring pixels in a stroke agree. In a grainy paper patch,
+        // use a bounded local average instead of running the neural network.
+        let weight=Math.min(1,Math.max(0,(span-12)/34)),paperDelta=0;
+        if(v>165&&span<58){
+          const signal=Math.abs((d1+d2-d5-d6)*.5);
+          const support=Math.min(1,Math.max(0,(signal-3)/12,(span-25)/21));
+          weight*=support;
+          paperDelta=(1-support)*Math.max(-5,Math.min(5,-.3*d1-.45*d3));
+        }
+        if(weight===0){
+          rgba[i]+=paperDelta;rgba[i+1]+=paperDelta;rgba[i+2]+=paperDelta;
+          continue;
+        }
         const d7=v-ring(p,7,w*7),d8=v-low,d9=high-v;
+        const d10=direction(p,2,w*2),d11=direction(p,4,w*4);
+        const d12=direction(p,w-1,w+1),d13=direction(p,w*2-2,w*2+2);
+        const d14=slope(p,1,w),d15=slope(p,2,w*2);
+        // Compare neighbouring three-pixel runs on both sides. This lets
+        // the model distinguish the gap in 目 from an isolated white speck.
+        const c=column(p),s=line(p);
+        const l1=column(p-1),r1=column(p+1),t1=line(p-w),b1=line(p+w);
+        const l2=column(p-2),r2=column(p+2),t2=line(p-w*2),b2=line(p+w*2);
+        const gap1=Math.max(c-Math.max(l1,r1),s-Math.max(t1,b1));
+        const ink1=Math.max(Math.min(l1,r1)-c,Math.min(t1,b1)-s);
+        const gap2=Math.max(c-Math.max(l2,r2),s-Math.max(t2,b2));
+        const ink2=Math.max(Math.min(l2,r2)-c,Math.min(t2,b2)-s);
         let delta=model.bias;
         for(let k=0;k<units.length;k++){
           const u=units[k];
           const activation=v*u[0]+d1*u[1]+d2*u[2]+d3*u[3]+d4*u[4]+d5*u[5]+
-            d6*u[6]+d7*u[7]+d8*u[8]+d9*u[9]+u[10];
-          if(activation>0)delta+=activation*u[11];
+            d6*u[6]+d7*u[7]+d8*u[8]+d9*u[9]+d10*u[10]+d11*u[11]+
+            d12*u[12]+d13*u[13]+d14*u[14]+d15*u[15]+gap1*u[16]+ink1*u[17]+
+            gap2*u[18]+ink2*u[19]+u[20];
+          delta+=Math.max(0,activation)*u[21];
         }
-        // Don't bleach a thin stroke or add a bright halo. Taper the ink
-        // boost off in quiet paper texture and bound it on high contrast edges.
-        const ink=Math.min(64,Math.max(0,high-v));
-        delta=Math.min(-ink*.36,Math.max(-108,delta*.85-ink*.45))*Math.min(.9,(span-12)/42);
+        // Reopen the gaps between strokes without whitening the paper.
+        const lift=Math.min(32,Math.max(0,d9),Math.max(0,d3*2+d4));
+        delta=Math.min(lift,Math.max(-118,delta*1.18+d3*.45-Math.min(64,Math.max(0,d9))*.15));
+        if(gap1>2&&d9>20&&delta<0){
+          const keep=Math.min(.8,(gap1-2)/10)*Math.min(1,(d9-20)/36);
+          delta+=(Math.min(26,d9,(gap1-2)*1.4)-delta)*keep;
+        }
+        // Crisp black-on-white edges already have enough contrast.
+        delta=paperDelta+delta*weight*Math.min(1,(255-span)/110);
         rgba[i]+=delta;rgba[i+1]+=delta;rgba[i+2]+=delta;
       }
       ctx.putImageData(strip,0,y);
@@ -159,7 +195,10 @@ const jfPdfScan=(()=>{
   function finish(task,result){
     if(!valid(task)){result?.close();return;}
     const {record,canvas}=task;
-    if(!result)record.scanPixels=0;
+    if(!result){
+      record.scanPixels=0;
+      record.el.classList.remove('jfPdfScanPage');
+    }
     else if(visible().includes(record)){
       const view=canvas.cloneNode(false);
       view.width=result.width;view.height=result.height;
@@ -177,6 +216,7 @@ const jfPdfScan=(()=>{
     if(job!==task)return;
     console.warn('[PDF 扫描增强] 保留普通锐化',error);
     task.record.scanPixels=0;
+    task.record.el.classList.remove('jfPdfScanPage');
     stop();describe();schedule();
   }
   async function pump(){

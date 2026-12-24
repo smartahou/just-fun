@@ -4,7 +4,9 @@
 >
 > Immersion first, tools second. A local-first media, reading and note-taking workspace.
 
-**当前版本：v7.217 / Current version: v7.217** · 持续迭代 / Actively evolving
+**当前版本：v7.218 / Current version: v7.218** · 持续迭代 / Actively evolving
+
+**v7.218 · 扫描件细字优化**　重新训练本地增强模型，减轻纸面颗粒，分开挨得很近的笔画，保留浅色小数点。仍然点夜览旁的纸张星光图标，计算时先显示原页。[查看验证记录](GOVERNANCE-CHECKPOINT-v7.218.md)。
 
 **v7.217 · 扫描 PDF 本地增强**　阅读时点夜览旁的「纸张带星光」图标，浅底扫描页会在本机增强模糊、偏淡的笔画，再点一次还原。无需下载模型，不上传文件，截图摘录仍取原页。放大后可横向移动，窄屏下保持原比例。[查看验证记录](GOVERNANCE-CHECKPOINT-v7.217.md)。
 

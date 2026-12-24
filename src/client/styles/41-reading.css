@@ -391,9 +391,9 @@ body.jfNotesMode #jfDeskNotes{height:calc(100dvh - 91px)!important;max-height:ca
 .jfReader.jfPdfMode #jfPdfGoControl input{margin:0!important;height:32px;box-sizing:border-box}
 .jfPdfVirtualPage.jfPdfSharpStrong canvas{filter:url(#jfPdfSharpenStrong)}
 .jfPdfVirtualPage.jfPdfPageNight.jfPdfSharpStrong canvas{filter:url(#jfPdfSharpenStrong) invert(1)}
-/* The model restores edges itself. Do not convolve the result a second time. */
-.jfPdfVirtualPage.jfPdfSharpStrong canvas.jfPdfScanResult{filter:none}
-.jfPdfVirtualPage.jfPdfPageNight.jfPdfSharpStrong canvas.jfPdfScanResult{filter:invert(1)}
+/* Keep both the original preview and the model result free of convolution. */
+.jfPdfVirtualPage.jfPdfSharpStrong.jfPdfScanPage canvas{filter:none}
+.jfPdfVirtualPage.jfPdfPageNight.jfPdfSharpStrong.jfPdfScanPage canvas{filter:invert(1)}
 #jfPdfSharpen[aria-busy=true]{box-shadow:inset 0 0 0 1px #8fdfcc88}
 @media (prefers-reduced-motion:no-preference){
   #jfPdfSharpen[aria-busy=true] svg{animation:jfScanPulse .85s ease-in-out infinite alternate}

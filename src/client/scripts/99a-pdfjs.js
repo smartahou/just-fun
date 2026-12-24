@@ -266,6 +266,9 @@ function jfPdfJsBuildWindow(start,anchorIndex=null,anchorOffset=null){
 function jfPdfJsApplySharp(record){
   const element=record.el;element.classList.remove('jfPdfSharpSoft');
   element.classList.toggle('jfPdfSharpStrong',jfPdfJsState.sharp===1);
+  // Keep the original page visible until classification. Convolution on an
+  // upscaled scan would briefly flash an exaggerated pixel grid.
+  element.classList.toggle('jfPdfScanPage',!!jfPdfJsState.sharp&&record.sourcePixels!==0);
 }
 function jfPdfJsEnqueue(record){
   const state=jfPdfJsState;if(record.status!=='new'||record.generation!==state.generation)return;
@@ -320,7 +323,11 @@ async function jfPdfJsRender(record){
         record.sourcePixels=pixels;
         record.scanPixels=pixels;
         if(pixels)jfPdfScan.schedule();
-      }catch(error){console.warn('[PDF 扫描识别] 保留普通锐化',error);}
+        else record.el.classList.remove('jfPdfScanPage');
+      }catch(error){
+        if(record.canvas===canvas)record.el.classList.remove('jfPdfScanPage');
+        console.warn('[PDF 扫描识别] 保留普通锐化',error);
+      }
     }
   }finally{record.render=null;try{page.cleanup();}catch{}}
 }
@@ -380,6 +387,7 @@ function jfPdfJsResize(anchor=null){
   for(const record of state.pages.values()){
     record.revision=(record.revision||0)+1;
     record.scanPixels=0;
+    jfPdfJsApplySharp(record);
     try{record.render?.cancel();}catch{}
     const oldW=record.el.offsetWidth||width;
     const oldH=record.el.offsetHeight||Math.round(oldW*1.42);
@@ -1204,7 +1212,6 @@ document.getElementById('jfPdfSharpen').addEventListener('click',()=>{
   jfPdfJsState.sharp=jfPdfJsState.sharp?0:1;
   const button=document.getElementById('jfPdfSharpen');
   button.setAttribute('aria-pressed',String(jfPdfJsState.sharp!==0));
-  for(const record of jfPdfJsState.pages.values())jfPdfJsApplySharp(record);
   jfPdfJsResize();
 });
 document.getElementById('jfPdfCapture').addEventListener('click',jfPdfJsToggleCapture);
