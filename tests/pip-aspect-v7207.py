@@ -49,20 +49,34 @@ def check_window(page):
     assert pip.evaluate("document.elementFromPoint(innerWidth-19,innerHeight-22).tagName==='VIDEO'")
     pip.mouse.move(120,90)
     start=pip.locator('video').evaluate('v=>v.currentTime')
-    drag(pip,'.jfPipGrip',140,8)
+    drag(pip,'.jfPipGrip',140,79)
     expect(panel).to_have_css('width','560px')
     assert size(panel)==(560,315),size(panel)
     pip.wait_for_function("start=>document.querySelector('video').currentTime>start",arg=start)
     drag(pip,'.jfPipEdge[data-edge="n"]',0,45)
     expect(panel).to_have_css('width','480px')
     assert size(panel)==(480,270)
-    pip.mouse.move(60,22)
-    panel.get_by_role('button',name='下一个视频').click()
-    pip.wait_for_function("document.querySelector('video').videoHeight===640 && innerHeight===480")
-    assert size(panel)==(270,480),size(panel)
-    # Simulate a browser rejecting a resize. No timer should keep requesting it.
     pip.evaluate("""()=>{
       window.attempts=0;window.restoreResize=window.resizeBy;
+      window.resizeBy=(...args)=>{attempts++;window.restoreResize(...args)};
+    }""")
+    pip.mouse.move(60,22)
+    panel.get_by_role('button',name='下一个视频').click()
+    pip.wait_for_function("document.querySelector('video').videoHeight===640")
+    # A viewport notification without a size change is not a drag.
+    pip.evaluate("window.dispatchEvent(new Event('resize'))")
+    pip.wait_for_timeout(300)
+    assert size(panel)==(480,270) and pip.evaluate('attempts')==0,size(panel)
+    # Manual movement uses the new 9:16 ratio, not the unchanged window ratio.
+    drag(pip,'.jfPipGrip',18,32)
+    expect(panel).to_have_css('height','512px')
+    assert size(panel)==(288,512),size(panel)
+    drag(pip,'.jfPipEdge[data-edge="e"]',-18,0)
+    expect(panel).to_have_css('width','270px')
+    assert size(panel)==(270,480)
+    # Simulate a browser rejecting a resize. No timer should keep requesting it.
+    pip.evaluate("""()=>{
+      window.attempts=0;
       window.resizeBy=()=>{attempts++;throw new DOMException('denied','NotAllowedError')};
     }""")
     drag(pip,'.jfPipGrip',0,-40)
@@ -81,28 +95,66 @@ def check_window(page):
     expect(panel).to_have_css('height','551px')
     pip.mouse.move(25,20)
     panel.get_by_role('button',name='上一个视频').click()
-    pip.wait_for_function("document.querySelector('video').videoWidth===640 && innerWidth===551")
+    pip.wait_for_function("document.querySelector('video').videoWidth===640")
+    pip.wait_for_timeout(300)
+    assert size(panel)==(310,551),size(panel)
+    panel.locator('.jfPipGrip').click()
+    expect(panel).to_have_css('width','551px')
     assert size(panel)==(551,310)
     assert page.evaluate('!jfPipSession.video.paused')
-    # Consume the activation granted by evaluate() before natural advance.
-    # Playback continues while the window waits for a fresh fit gesture.
+    # Even with a fresh activation, auto-advance may not adjust either axis.
     pip.evaluate("""()=>new Promise((resolve,reject)=>{
+      window.attempts=0;
+      window.resizeBy=(...args)=>{attempts++;window.restoreResize(...args)};
       const v=document.querySelector('video');
       const timer=setTimeout(()=>reject(new Error('next track timeout')),6000);
       v.addEventListener('loadedmetadata',()=>{clearTimeout(timer);resolve()},{once:true});
       v.currentTime=v.duration-.4;
-      window.resizeBy(0,1);
     })""")
-    expect(panel.locator('.jfPipGrip.needsFit')).to_have_count(1)
+    pip.wait_for_timeout(300)
     assert panel.locator('video').evaluate('v=>v.videoWidth')==360
-    assert size(panel)==(551,311)
+    assert size(panel)==(551,310) and pip.evaluate('attempts')==0
     pip.mouse.move(120,110)
     panel.locator('.jfPipGrip').click()
     expect(panel).to_have_css('width','310px')
     expect(panel).to_have_css('height','551px')
     assert not panel.locator('video').evaluate('v=>v.paused')
+    # A switch while the pointer is still captured must discard the pending fit.
+    pip.mouse.move(294,535)
+    pip.mouse.down()
+    pip.mouse.move(320,595,steps=4)
+    expect(panel.locator('.jfPipSizePreview')).to_be_visible()
+    assert size(panel)==(310,551)
+    page.evaluate("jfPipStep(jfPipSession,1)")
+    pip.wait_for_function("document.querySelector('video').videoWidth===640")
+    pip.mouse.up()
+    expect(panel.locator('.jfPipSizePreview')).to_be_hidden()
+    assert size(panel)==(310,551) and pip.evaluate('attempts')==1
     page.evaluate('jfPipClose()')
     print('PASS Document PiP drag, track changes, rejected resize, and refit',flush=True)
+
+
+def check_scaled_grip(page):
+    feed(page)
+    with page.context.expect_page() as opened:
+        page.locator('#feedPip').click()
+    pip=opened.value
+    panel=pip.locator('#jfPipPlayer')
+    pip.wait_for_function("document.querySelector('video')?.currentTime>0")
+    w,h=size(panel)
+    pip.mouse.move(w-18,h-18)
+    assert pip.evaluate("document.elementFromPoint(innerWidth-18,innerHeight-18).classList.contains('jfPipGrip')")
+    assert pip.evaluate("document.elementFromPoint(innerWidth-19,innerHeight-22).tagName==='VIDEO'")
+    pip.mouse.down()
+    pip.mouse.move(w+46,h+18,steps=6)
+    expect(panel.locator('.jfPipSizePreview')).to_be_visible()
+    pip.mouse.up()
+    pip.wait_for_function('w=>innerWidth>w+50',arg=w)
+    width,height=size(panel)
+    assert abs(width-height*16/9)<3,(width,height)
+    assert panel.locator('video').evaluate('v=>v.currentTime<12')
+    page.evaluate('jfPipClose()')
+    print('PASS scaled grip drag without seeking',w,h,width,height,flush=True)
 
 
 def check_dock(page):
@@ -126,13 +178,17 @@ def check_dock(page):
     page.mouse.move(x,y)
     page.mouse.up()
     assert size(panel)==(420,236)
-    drag(page,'.jfPipGrip',-140,-13)
+    drag(page,'.jfPipGrip',-140,-79)
     assert size(panel)==(560,315),size(panel)
     drag(page,'.jfPipEdge[data-edge="w"]',80,0)
     assert size(panel)==(480,270),size(panel)
     panel.hover()
     panel.get_by_role('button',name='下一个视频').click()
     page.wait_for_function('jfPipSession.video.videoWidth===360')
+    assert size(panel)==(480,270)
+    drag(page,'.jfPipGrip',-18,-32)
+    assert size(panel)==(288,512)
+    drag(page,'.jfPipEdge[data-edge="w"]',18,0)
     expect(panel).to_have_css('height','480px')
     assert size(panel)==(270,480)
     page.set_viewport_size({'width':320,'height':430})
@@ -144,6 +200,15 @@ def check_dock(page):
     panel.hover()
     panel.locator('.jfPipGrip').press('ArrowUp')
     assert size(panel)==(288,512)
+    box=panel.locator('.jfPipGrip').bounding_box()
+    page.mouse.move(box['x']+12,box['y']+12)
+    page.mouse.down()
+    page.mouse.move(box['x']-6,box['y']-20,steps=4)
+    assert size(panel)==(306,544)
+    page.evaluate("jfPipStep(jfPipSession,1)")
+    page.wait_for_function('jfPipSession.video.videoWidth===640')
+    page.mouse.up()
+    assert size(panel)==(306,544)
     page.evaluate('jfPipClose()')
     print('PASS dock resize, portrait, viewport bounds and keyboard',flush=True)
 
@@ -169,19 +234,21 @@ def main():
         fixture(lib)
         proc,port,log=launch(BUILD,lib,root/'home')
         try:
-            browser=pw.chromium.launch(executable_path='/usr/bin/chromium',
-                args=['--no-sandbox','--screen-info={1920x1080}','--force-device-scale-factor=1'])
-            context=browser.new_context(no_viewport=True)
             errors=[]
-            context.on('page',lambda p:p.on('pageerror',lambda e:errors.append(str(e))))
-            context.set_default_timeout(8000)
-            for check in (check_window,check_native,check_dock):
-                page=context.new_page()
-                page.goto(f'http://127.0.0.1:{port}',wait_until='domcontentloaded')
-                page.wait_for_function("allItems.filter(x=>x.kind==='video').length===2&&!document.body.classList.contains('jfBooting')",timeout=30000)
-                check(page)
-                page.close()
-            browser.close()
+            for scale,screen,checks in [(1,'1920x1080',(check_window,check_native,check_dock)),
+                                        (1.5,'2880x1620',(check_scaled_grip,))]:
+                browser=pw.chromium.launch(executable_path='/usr/bin/chromium',
+                    args=['--no-sandbox','--screen-info={'+screen+'}',f'--force-device-scale-factor={scale}'])
+                context=browser.new_context(no_viewport=True)
+                context.on('page',lambda p:p.on('pageerror',lambda e:errors.append(str(e))))
+                context.set_default_timeout(8000)
+                for check in checks:
+                    page=context.new_page()
+                    page.goto(f'http://127.0.0.1:{port}',wait_until='domcontentloaded')
+                    page.wait_for_function("allItems.filter(x=>x.kind==='video').length===2&&!document.body.classList.contains('jfBooting')",timeout=30000)
+                    check(page)
+                    page.close()
+                browser.close()
             assert not errors,errors
         finally:
             stop(proc,log)

@@ -4,7 +4,9 @@
 >
 > Immersion first, tools second. A local-first media, reading and note-taking workspace.
 
-**当前版本：v7.212 / Current version: v7.212** · 持续迭代 / Actively evolving
+**当前版本：v7.213 / Current version: v7.213** · 持续迭代 / Actively evolving
+
+**v7.213 · 画中画换片保持窗形**　横竖视频切换、自动连播都保留当前窗口宽高。拖动独立小窗画面内的右下角斜纹或内沿，金色轮廓预览当前视频的比例，松手后调整。单击斜纹可直接贴合。页内小窗拖左上角实时等比缩放。[查看验证记录](GOVERNANCE-CHECKPOINT-v7.213.md)。
 
 **v7.212 · 视频 AI 降噪按需开启**　视频不再沿用上次的 AI 降噪档位。手动开启后，暂停续播或转到画中画会保留，换片或关闭后重开会关闭。独立音频设置不变。[查看验证记录](GOVERNANCE-CHECKPOINT-v7.212.md)。
 

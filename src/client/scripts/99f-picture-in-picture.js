@@ -32,8 +32,8 @@ const jfPipCSS=`
 .jfPipStatus:empty,.jfPipPanel.jfPipImmersive .jfPipTray,.jfPipPanel.jfPipImmersive .jfPipStatus{display:none}
 .jfPipPanel.jfPipImmersive{cursor:none}
 .jfPipEdge,.jfPipPanel .jfPipGrip{position:absolute;z-index:2;touch-action:none;user-select:none}
-.jfPipPanel .jfPipGrip{bottom:0;right:0;width:24px;height:24px;border-radius:7px;cursor:nwse-resize;color:#ffffffb8;clip-path:polygon(0 85%,85% 0,100% 0,100% 100%,0 100%)}
-.jfPipPanel .jfPipGrip:after{content:"";width:14px;height:14px;background:linear-gradient(135deg,transparent 44%,currentColor 45% 52%,transparent 53% 66%,currentColor 67% 74%,transparent 75%);filter:drop-shadow(0 1px 2px #000)}
+.jfPipPanel .jfPipGrip{bottom:0;right:0;width:32px;max-width:none;height:32px;border-radius:7px;cursor:nwse-resize;color:#ffffffb8;clip-path:polygon(0 80%,80% 0,100% 0,100% 100%,0 100%)}
+.jfPipPanel .jfPipGrip:after{content:"";width:16px;height:16px;transform:translate(3px,3px);background:linear-gradient(135deg,transparent 44%,currentColor 45% 52%,transparent 53% 66%,currentColor 67% 74%,transparent 75%);filter:drop-shadow(0 1px 2px #000)}
 .jfPipPanel .jfPipGrip.needsFit,.jfPipPanel .jfPipGrip:hover{color:#f4c577}
 .jfPipDock .jfPipGrip{inset:0 auto auto 0;transform:rotate(180deg)}
 .jfPipDock .jfPipControls{padding-left:6px}
@@ -45,8 +45,10 @@ const jfPipCSS=`
 .jfPipEdge[data-edge=ne]{left:auto;right:0;cursor:nesw-resize}
 .jfPipEdge[data-edge=sw]{top:auto;bottom:0;cursor:nesw-resize}
 .jfPipImmersive :is(.jfPipGrip,.jfPipEdge){opacity:0;cursor:none}
-.jfPipSizePreview{position:absolute;top:50%;left:50%;transform:translate(-50%,-50%);z-index:3;padding:5px 10px;border-radius:8px;background:#080d16bf;font-variant-numeric:tabular-nums;pointer-events:none}
-.jfPipSizePreview:empty,.jfPipPanel:has(.jfPipSizePreview:not(:empty)) .jfPipStatus{display:none}
+.jfPipSizePreview:not([hidden]){position:absolute;inset:0;margin:auto;z-index:3;display:grid;place-items:center;width:108px;height:108px;border-radius:18px;background:#070c16cf;box-shadow:inset 0 0 0 1px #ffffff24;pointer-events:none}
+.jfPipSizePreview:before,.jfPipSizePreview:after{content:"";grid-area:1/1;box-sizing:border-box;border-radius:4px}
+.jfPipSizePreview:before{width:var(--from-width);height:var(--from-height);border:1px dashed #ffffff88}
+.jfPipSizePreview:after{width:var(--to-width);height:var(--to-height);border:2px solid #f4c577;background:#f4c57722}
 `;
 const jfPipIcons={
   prev:'<path d="M5 5v14m13-14L8 12l10 7z"/>',
@@ -147,6 +149,7 @@ function jfPipLoad(s,position=0){
   if(jfPipSession!==s)return;
   const item=jfPipFresh(jfPipCurrent(s)),video=s.video;
   const token=++s.generation;
+  s.resetSizing(item);
   s.status.textContent='';
   video.pause();
   video.loop=s.mode==='loop';video.autoplay=true;

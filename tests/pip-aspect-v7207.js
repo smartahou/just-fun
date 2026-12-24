@@ -3,6 +3,14 @@ const fs=require('node:fs'),vm=require('node:vm');
 const context=vm.createContext({});
 vm.runInContext(fs.readFileSync('src/client/scripts/99e-pip-sizing.js','utf8'),context);
 const {jfPipRatio:ratio,jfPipSize:size}=context;
+const drag=context.jfPipDragSpan;
+const wide={width:480,height:270};
+assert.equal(drag(16/9,wide,64,36,true,true),544);
+assert.equal(drag(16/9,wide,36,-64,true,true),480);
+assert.equal(drag(9/16,wide,18,32,true,true),512);
+assert.equal(drag(9/16,wide,-192,0,true,false),512);
+assert.equal(drag(9/16,wide,0,242,false,true),512);
+assert.equal(drag(16/9,wide,0,-45,false,true),400);
 
 assert.equal(ratio({videoWidth:360,videoHeight:640},{resolution:'640×360'}),9/16);
 assert.equal(ratio({videoWidth:0,videoHeight:0},{resolution:'1080×1920'}),9/16);
