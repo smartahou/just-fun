@@ -39,6 +39,25 @@ def check_state(page, enabled):
     assert page.locator('html').get_attribute('data-jf-glass') == ('on' if enabled else None)
 
 
+def check_search_focus(page):
+    wrap = page.locator('.studioSearchWrap')
+    field = wrap.locator('input:visible')
+    bounds = wrap.bounding_box()
+    idle = wrap.evaluate("e=>getComputedStyle(e).boxShadow")
+    for method in ('click', 'keyboard'):
+        if method == 'click':
+            field.click()
+            page.mouse.move(10, 790)
+        else:
+            page.keyboard.press('Shift+Tab')
+        expect(field).to_be_focused()
+        expect(field).to_have_css('outline-style', 'none')
+        expect(wrap).not_to_have_css('box-shadow', idle)
+        assert wrap.bounding_box() == bounds
+        page.keyboard.press('Tab')
+        expect(wrap).to_have_css('box-shadow', idle)
+
+
 def check_refraction(page):
     # Stripes behind the empty end of the search pill must bend. Compare with
     # the same material and blur, disabling only the displacement filter.
@@ -152,6 +171,8 @@ def main():
             for width in [1440, 768, 390, 320]:
                 page.set_viewport_size({'width': width, 'height': 820})
                 page.mouse.move(10, 790)
+                if width in (1440, 390):
+                    check_search_focus(page)
                 before = header_boxes(page)
                 classic = surfaces(page)
                 toggle.click()
@@ -159,6 +180,8 @@ def main():
                 check_state(page, True)
                 assert header_boxes(page) == before, width
                 assert all(a != b for a, b in zip(classic, surfaces(page))), width
+                if width in (1440, 390):
+                    check_search_focus(page)
                 if width == 1440:
                     check_refraction(page)
                 if width == 768:
@@ -184,6 +207,8 @@ def main():
             assert tools.evaluate("el=>el.style.getPropertyValue('--jf-shine-x')")
             page.emulate_media(forced_colors='active')
             expect(page.locator('filter[id^=jfLens]')).to_have_count(0)
+            page.locator('#search').click()
+            expect(page.locator('.studioSearchWrap')).to_have_css('outline-style', 'solid')
             check_state(page, True)
             page.emulate_media(forced_colors='none')
             expect(page.locator('filter[id^=jfLens]').first).to_be_attached()

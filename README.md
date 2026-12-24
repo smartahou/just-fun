@@ -4,7 +4,9 @@
 >
 > Immersion first, tools second. A local-first media, reading and note-taking workspace.
 
-**当前版本：v7.215 / Current version: v7.215** · 持续迭代 / Actively evolving
+**当前版本：v7.216 / Current version: v7.216** · 持续迭代 / Actively evolving
+
+**v7.216 · 搜索框聚焦**　点击或用键盘进入顶栏搜索框时，只沿整个搜索框外缘高亮，输入区不再出现第二圈边框。[查看验证记录](GOVERNANCE-CHECKPOINT-v7.216.md)。
 
 **v7.215 · 视频库与播放器的液态玻璃**　打开顶栏水滴，光带延伸至页面底部，封面上的评分和操作收进悬浮玻璃条。播放时，角落按钮和工具面板边缘会折射背后的画面，时间轴、倍速和评分浮层也使用同一套材质。悬停时视频尺寸保持不变。[查看验证记录](GOVERNANCE-CHECKPOINT-v7.215.md)。
 

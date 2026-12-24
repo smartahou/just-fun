@@ -66,7 +66,8 @@ html[data-jf-glass] .studioHeader .studioActions{
   --jf-glass-rim:inset 0 1px #fff5d4aa,inset 0 0 0 1px #ffe4b051,
     inset 0 -2px 6px #ffbd5533,0 1px 5px #14112655;
 }
-html[data-jf-glass] .studioHeader :is(.studioSearchWrap,.studioTools,.studioSort,#jfGlassToggle),
+html[data-jf-glass] .studioHeader .studioSearchWrap,
+html[data-jf-glass] .studioHeader :is(.studioTools,.studioSort,#jfGlassToggle),
 html[data-jf-glass] body>:is(#studioRailToggle,#studioMediaRail.mediaTabs){
   --jf-light:radial-gradient(100px 48px at var(--jf-shine-x,20%) var(--jf-shine-y,-24px),#f6fcff30,transparent);
   background:var(--jf-light),var(--jf-glass)!important;
@@ -80,7 +81,8 @@ html[data-jf-glass] .studioHeader .studioSearchWrap{position:relative}
 html[data-jf-glass] .studioSearchWrap input{text-shadow:0 1px 3px #03102c9c}
 html[data-jf-glass] .studioSearchWrap input::placeholder{color:#d0dcf0;opacity:.94}
 html[data-jf-glass] .studioHeader .studioSearchWrap:focus-within{
-  box-shadow:var(--jf-glass-edge),0 0 0 3px #bbebff40!important;
+  border-color:#b6e8ff99!important;
+  box-shadow:var(--jf-glass-edge),0 0 0 3px #bbebff26,0 0 14px #80d5ff55!important;
 }
 /* A hairline of reflected light on opposite sides of the rim. */
 html[data-jf-glass] .studioHeader :is(.studioSearchWrap,.studioTools,.studioSort,#jfGlassToggle)::after,

@@ -38,7 +38,11 @@ button:disabled {cursor:not-allowed}
 .studioSearchWrap {display:flex;align-items:center;gap:10px;flex:1 1 230px;min-width:170px;height:43px;background:#101c2a;border:1px solid var(--studio-line);border-radius:11px;padding:0 12px;color:#7f98b5;transition:border-color .15s}
 .studioSearchWrap:focus-within {border-color:#5c87bc;box-shadow:0 0 0 3px #547eb323}
 .studioSearchWrap svg {width:17px;height:17px;flex:0 0 17px}
-.studioSearchWrap #search {width:100%;height:100%;min-width:0;padding:0;color:var(--studio-text);background:transparent;border:0;outline:none;box-shadow:none;font-size:13px}
+/* The shared capsule owns the focus indicator, including the search icon. */
+.studioSearchWrap #search {width:100%;height:100%;min-width:0;padding:0;color:var(--studio-text);background:transparent;border:0;outline:0!important;box-shadow:none;font-size:13px}
+@media (forced-colors:active){
+  .studioSearchWrap:focus-within{outline:2px solid Highlight;outline-offset:-2px}
+}
 .studioSearchWrap #search::-webkit-search-cancel-button {cursor:pointer}
 .studioSearchWrap kbd {white-space:nowrap;border:1px solid #324960;border-radius:5px;font-size:10px;font-weight:500;padding:3px 5px;color:#829ab6;background:#1b2b3d}
 .studioActions {display:flex;align-items:center;gap:7px;flex-wrap:wrap}
