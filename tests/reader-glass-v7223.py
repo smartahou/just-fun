@@ -26,8 +26,20 @@ def make_books(lib):
 
 def open_pdf(page):
     page.locator('.jfBookTile').filter(has_text='合成扫描书').click()
-    page.wait_for_function("jfPdfJsState.pages.get(0)?.status==='ready'")
-    expect(page.locator('#jfPdfGoPage')).to_have_value('1')
+    wait_for_page(page, 1)
+
+
+def wait_for_page(page, number):
+    # The field updates before the smooth scroll starts. Check that the
+    # requested page really reached the top inset before interacting again.
+    page.wait_for_function("""index => {
+        const record = jfPdfJsState.pages.get(index);
+        if (record?.status !== 'ready' || jfDeskChapter !== index) return false;
+        const top = parseFloat(getComputedStyle(jfPdfPages).paddingTop);
+        return Math.abs(jfPdfJsPagePosition(record) - top) <= 1 &&
+               record.el.offsetWidth === Math.round(jfPdfJsPageWidth());
+    }""", arg=number-1)
+    expect(page.locator('#jfPdfGoPage')).to_have_value(str(number))
 
 
 def switch_glass(page, enabled):
@@ -175,15 +187,15 @@ def exercise(page):
     expect(page.locator('#jfReader.immersive-hidden')).to_have_count(0)
     number = page.locator('#jfPdfGoPage')
     page.locator('#jfReadNext').click()
-    expect(number).to_have_value('2')
+    wait_for_page(page, 2)
     number.fill('1')
     number.press('Enter')
-    page.wait_for_function("jfDeskChapter===0 && jfPdfJsState.pages.get(0)?.status==='ready'")
-    expect(number).to_have_value('1')
+    wait_for_page(page, 1)
     print('PASS PDF night filter, immersive mode, next and jump')
 
     for width in (390, 320):
         page.set_viewport_size(dict(width=width, height=780))
+        wait_for_page(page, 1)
         check_width(page)
         expect(number).to_be_in_viewport(ratio=.99)
     page.locator('#jfReadBack').click()
