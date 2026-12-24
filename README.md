@@ -4,7 +4,9 @@
 >
 > Immersion first, tools second. A local-first media, reading and note-taking workspace.
 
-**当前版本：v7.218 / Current version: v7.218** · 持续迭代 / Actively evolving
+**当前版本：v7.219 / Current version: v7.219** · 持续迭代 / Actively evolving
+
+**v7.219 · 旧书扫描件**　点夜览旁的纸张星光图标，阅读器会在本机减轻书脊阴影、泛黄和轻微透字，保留纸张暖色，增强黄色荧光笔下的字迹。再点一次即可查看原页。[查看验证记录](GOVERNANCE-CHECKPOINT-v7.219.md)。
 
 **v7.218 · 扫描件细字优化**　重新训练本地增强模型，减轻纸面颗粒，分开挨得很近的笔画，保留浅色小数点。仍然点夜览旁的纸张星光图标，计算时先显示原页。[查看验证记录](GOVERNANCE-CHECKPOINT-v7.218.md)。
 

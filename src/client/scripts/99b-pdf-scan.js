@@ -2,6 +2,92 @@
 // correction, not characters. Keep PDF.js pixels for selections and exports.
 function jfPdfScanWorker(model){
   const units=model.units.map(row=>new Float32Array(row));
+  // Estimate illumination from the lighter part of each tile. Combine the
+  // long row/column profiles to avoid treating an inset picture as a shadow.
+  function balancePaper(ctx,luma,w,h,tint){
+    const size=Math.max(12,Math.min(w,h)/36);
+    const nx=Math.max(1,Math.round(w/size)),ny=Math.max(1,Math.round(h/size));
+    const levels=new Float32Array(nx*ny),hist=new Uint32Array(256);
+    const step=Math.max(1,Math.floor(size/14));
+    for(let j=0;j<ny;j++)for(let i=0;i<nx;i++){
+      hist.fill(0);
+      let count=0;
+      const right=Math.round((i+1)*w/nx),bottom=Math.round((j+1)*h/ny);
+      for(let y=Math.round(j*h/ny);y<bottom;y+=step){
+        for(let x=Math.round(i*w/nx);x<right;x+=step){
+          hist[luma[y*w+x]]++;count++;
+        }
+      }
+      let level=255,tail=count*.24;
+      while(level>0&&(tail-=hist[level])>0)level--;
+      levels[j*nx+i]=level;
+    }
+    const quantile=(data,f)=>data.sort()[Math.floor((data.length-1)*f)];
+    const rows=new Float32Array(ny),cols=new Float32Array(nx);
+    for(let j=0;j<ny;j++)rows[j]=quantile(levels.slice(j*nx,(j+1)*nx),.7);
+    for(let i=0;i<nx;i++)cols[i]=quantile(Float32Array.from(rows,(_,j)=>levels[j*nx+i]),.7);
+    const middle=quantile(rows.slice(),.7),bright=quantile(levels.slice(),.9);
+    const target=Math.min(242,Math.max(bright,tint?232:0));
+    if(!tint&&Math.min(...rows,...cols)>=target-12)return;
+    // Interpolate between cell centres, including margins and strip seams.
+    function profile(cells,length){
+      const values=new Float32Array(length);
+      // Black scanner borders are not evidence of the paper illumination.
+      let first=0,last=cells.length-1;
+      while(first<last&&cells[first]<90)first++;
+      while(last>first&&cells[last]<90)last--;
+      cells.fill(cells[first],0,first);
+      cells.fill(cells[last],last+1);
+      // A sudden step usually belongs to a panel or photograph. Do not
+      // project that change in brightness across the entire row or column.
+      if(cells.some((v,i)=>i&&Math.abs(v-cells[i-1])>36))return values.fill(middle);
+      for(let p=0;p<length;p++){
+        const x=(p+.5)*cells.length/length-.5;
+        const i=Math.max(0,Math.min(cells.length-2,Math.floor(x)));
+        values[p]=cells[i]+(x-i)*(cells[i+1]-cells[i]);
+      }
+      return values;
+    }
+    const across=profile(cols,w),down=profile(rows,h);
+    // Retain two original rows to distinguish sharp faint marks from
+    // diffuse show-through, even at the boundary between two strips.
+    const history=new Uint8Array(w*2);
+    for(let y=0;y<h;y+=256){
+      const strip=ctx.getImageData(0,y,w,Math.min(256,h-y)),rgba=strip.data;
+      for(let row=0;row<strip.height;row++)for(let x=0;x<w;x++){
+        const p=(y+row)*w+x,i=(row*w+x)*4,v=luma[p];
+        const slot=p%(2*w),above=history[slot];
+        history[slot]=v;
+        const base=across[x]+down[y+row]-middle;
+        if(base<90||v<60)continue;
+        const r=rgba[i],g=rgba[i+1],b=rgba[i+2];
+        // Protect coloured annotations, especially pale ink on yellow paper.
+        const spread=Math.max(r,g,b)-Math.min(r,g,b);
+        const mismatch=tint?Math.abs(r-g-v*tint.rg)+Math.abs(g-b-v*tint.gb):spread;
+        const strength=Math.min(1,(tint?53-mismatch:32-spread)/24,(base-90)/36,(v-60)/40);
+        if(strength<=0)continue;
+        const depth=Math.max(0,base-v);
+        const gain=Math.min(85,Math.max(0,target-base))*.89;
+        const light=Math.max(0,1-Math.max(0,depth-14)/110);
+        // Feather the lift near dark ink and illustrations. Gently reduce
+        // low-contrast background haze without thresholding pencil marks.
+        let haze=0;
+        if(depth<30&&x>1&&x<w-2&&p>=2*w&&p<luma.length-2*w){
+          const below=luma[p+2*w],left=history[slot-2],right=luma[p+2];
+          const edge=Math.max(Math.abs(above-v),Math.abs(below-v),Math.abs(left-v),Math.abs(right-v));
+          const nearby=base-Math.min(v,above,below,left,right);
+          haze=depth*.64*Math.max(0,Math.min(1,(26-nearby)/10,(15-edge)/9));
+        }
+        const lift=strength*(gain*light*light+haze);
+        const fade=tint ? .52*light*strength : 0;
+        rgba[i]=r+lift+(v-r)*fade;
+        rgba[i+1]=g+lift+(v-g)*fade;
+        rgba[i+2]=b+lift+(v-b)*fade;
+        luma[p]=(77*rgba[i]+150*rgba[i+1]+29*rgba[i+2])>>8;
+      }
+      ctx.putImageData(strip,0,y);
+    }
+  }
   function enhance({bitmap,pixels}){
     // PDF.js can replicate individual pixels at high zoom. Sample the centre
     // of each source pixel before interpolation, so the model doesn't treat
@@ -23,9 +109,8 @@ function jfPdfScanWorker(model){
     }else ctx.drawImage(bitmap,0,0);
     bitmap.close();
     const luma=new Uint8Array(w*h);
-    let paper=0,color=0,samples=0;
-    // Keep an immutable luminance plane. Read/write RGBA in short strips so
-    // neighbouring strips share the same context without seams.
+    let paper=0,color=0,samples=0,warm=0,rg=0,gb=0,warmColor=0;
+    // Sample the page tint separately from marks and illustrations.
     for(let y=0;y<h;y+=256){
       const rgba=ctx.getImageData(0,y,w,Math.min(256,h-y)).data;
       for(let i=0,p=y*w;i<rgba.length;i+=4,p++){
@@ -33,13 +118,21 @@ function jfPdfScanWorker(model){
         luma[p]=(77*r+150*g+29*b)>>8;
         if(p%101===0){
           samples++;
-          if(luma[p]>174)paper++;
-          if(Math.max(r,g,b)-Math.min(r,g,b)>54)color++;
+          const v=luma[p],chroma=Math.max(r,g,b)-Math.min(r,g,b);
+          const cream=v>=145&&r-b>=12&&r-b<90&&r>=g-2&&g>=b+3&&r-g<1.8*(g-b)+4;
+          if(v>174||cream)paper++;
+          if(chroma>54)color++;
+          if(cream){
+            warm++;rg+=(r-g)/v;gb+=(g-b)/v;
+            if(chroma>54)warmColor++;
+          }
         }
       }
     }
     // Skip full-page photos, dark artwork and predominantly coloured pages.
-    if(paper<samples*.52||color>samples*.22)return null;
+    const tint=warm>samples*.52?{rg:rg/warm,gb:gb/warm}:null;
+    if(paper<samples*.52||color-(tint?warmColor:0)>samples*.22)return null;
+    balancePaper(ctx,luma,w,h,tint);
     const a=luma;
     const ring=(p,x,y)=>(a[p-x]+a[p+x]+a[p-y]+a[p+y])*.25;
     const direction=(p,x,y)=>Math.abs(a[p-x]+a[p+x]-a[p-y]-a[p+y])*.5;
@@ -55,7 +148,16 @@ function jfPdfScanWorker(model){
         const span=Math.max(v,high)-Math.min(v,low);
         if(span<=1)continue;
         const i=(row*w+x)*4,r=rgba[i],g=rgba[i+1],b=rgba[i+2];
-        if(Math.max(r,g,b)-Math.min(r,g,b)>54)continue;
+        const colored=Math.max(r,g,b)-Math.min(r,g,b)>54;
+        let highlightInk=1;
+        if(colored){
+          // Permit dark print inside a yellow highlighter stroke. Demand
+          // lighter pixels on BOTH sides so its border doesn't turn black.
+          if(Math.min(r,g)-b<44||Math.abs(r-g)>32||v>=184)continue;
+          const surround=Math.max(Math.min(a[p-4],a[p+4]),Math.min(a[p-w*4],a[p+w*4]));
+          highlightInk=Math.min(.85,(184-v)/24,(surround-v-10)/24);
+          if(highlightInk<=0)continue;
+        }
         const d1=v-ring(p,1,w),d2=v-ring(p,w-1,w+1);
         const d3=v-ring(p,2,w*2),d4=v-ring(p,w*2-2,w*2+2);
         const d5=v-ring(p,4,w*4),d6=v-ring(p,w*4-4,w*4+4);
@@ -103,6 +205,7 @@ function jfPdfScanWorker(model){
         }
         // Crisp black-on-white edges already have enough contrast.
         delta=paperDelta+delta*weight*Math.min(1,(255-span)/110);
+        if(colored)delta=Math.min(0,delta)*highlightInk;
         rgba[i]+=delta;rgba[i+1]+=delta;rgba[i+2]+=delta;
       }
       ctx.putImageData(strip,0,y);
