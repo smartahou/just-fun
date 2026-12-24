@@ -26,14 +26,6 @@
 .jfPrefActions [data-jf-pref-divider][aria-pressed=true]{
   background:#473721;color:var(--jf-amber);box-shadow:inset 0 0 0 1px #ffd88861
 }
-#grid .jfCoverTile .iconActions :is(.jfCardTagEdit,.unifiedMore,.multiBtn){
-  display:grid;place-items:center;color:#edf4fe!important;background:#0e182a99!important;
-  border:0!important;border-radius:9px!important;box-shadow:inset 0 0 0 1px #dbebff33;
-  padding:0!important;min-width:27px!important;width:27px!important;height:27px!important
-}
-#grid .jfCoverTile .iconActions :is(.jfCardTagEdit,.unifiedMore,.multiBtn):is(:hover,:focus-visible){
-  background:#405574d9!important;box-shadow:inset 0 0 0 1px #dbebff4d
-}
 #grid.pictureWall .pictureTile .jfPhotoTagEdit,#grid.pictureWall .pictureTile .unifiedMore{
   background:#0e182abd;color:#edf4fe;border:0;border-radius:9px;
   box-shadow:inset 0 0 0 1px #dbebff33;width:30px;height:30px

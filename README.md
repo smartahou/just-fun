@@ -4,7 +4,9 @@
 >
 > Immersion first, tools second. A local-first media, reading and note-taking workspace.
 
-**当前版本：v7.224 / Current version: v7.224** · 持续迭代 / Actively evolving
+**当前版本：v7.225 / Current version: v7.225** · 持续迭代 / Actively evolving
+
+**v7.225 · 视频封面**　文件名按内容收紧，已评分的视频用一颗金星和分数标记。悬停或键盘聚焦时展开半星评分、作者、标签、多开和更多操作。触屏保留直接操作。[查看验证记录](GOVERNANCE-CHECKPOINT-v7.225.md)。
 
 **v7.224 · PDF 夜览**　右侧滚动条轨道与页边背景融为一体，沿用纸张主题也不会露出米白色亮条。液态玻璃模式保留渐变背景。[查看验证记录](GOVERNANCE-CHECKPOINT-v7.224.md)。
 

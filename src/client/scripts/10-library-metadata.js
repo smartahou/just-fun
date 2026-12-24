@@ -49,6 +49,7 @@ function card(item) {
   if (rotation === 90 || rotation === 270) [frameW,frameH] = [frameH,frameW];
   const orientation = frameW && frameH && frameW >= frameH ? 'landscape' : 'portrait';
   const ratio = frameW && frameH ? Math.max(.52, Math.min(2.35,frameW/frameH)) : (orientation==='landscape'?16/9:9/16);
+  const author = String(item.creator || '').trim();
   return `
   <article class="card mediaTile jfCoverTile${mediaSelectedKeys.has(item.key) ? ' unifiedSelected' : ''}" data-key="${esc(item.key)}" tabindex="0" data-media-key="${esc(item.key)}" data-orientation="${orientation}" style="--jf-video-ratio:${ratio}" data-favorite="${item.favorite ? 'true' : 'false'}">
     <button type="button" class="mediaTileCheck" data-media-select="${esc(item.key)}" aria-label="选择媒体">✓</button>
@@ -59,21 +60,23 @@ function card(item) {
         ${item.durationText ? '<span class="badge">' + esc(item.durationText) + '</span>' : ''}
         ${item.resolution ? '<span class="badge">' + esc(item.resolution) + '</span>' : ''}
       </div>
-      <div class="body jfCoverInfo">
-        <div class="creatorRow">
-          <span class="creatorText" data-key="${esc(item.key)}" title="双击修改作者">${esc(item.creator || '未设置创作者')}</span>
-          <button class="creatorEditBtn" type="button" data-key="${esc(item.key)}" title="修改作者" aria-label="修改作者">${studioIcon('rename')}</button>
-          ${item.creatorLink ? '<a class="creatorLinkBtn" href="' + esc(item.creatorLink) + '" target="_blank" rel="noopener noreferrer" title="访问作者链接" aria-label="访问作者链接">↗</a>' : ''}
-          <button class="creatorLinkBtn creatorLinkCardEdit" type="button" data-creator="${esc(item.creator || '')}" title="编辑作者链接" aria-label="编辑作者链接">${studioIcon('link')}</button>
+      <div class="jfCoverInfo">
+        <div class="jfCoverDetails">
+          <div class="creatorRow">
+            <span class="creatorText" data-key="${esc(item.key)}" title="双击修改作者">${esc(author)}</span>
+            ${item.creatorLink ? '<a class="creatorLinkBtn" href="' + esc(item.creatorLink) + '" target="_blank" rel="noopener noreferrer" title="访问作者链接" aria-label="访问作者链接">↗</a>' : ''}
+            ${author ? `<button class="creatorLinkBtn creatorLinkCardEdit" type="button" data-creator="${esc(author)}" title="编辑作者链接" aria-label="编辑作者链接">${studioIcon('link')}</button>` : ''}
+          </div>
+          ${Array.isArray(item.tags) ? item.tags.map(t=>`<button type="button" class="jfTagChip" data-jf-tag="${esc(t)}" title="搜索标签：${esc(t)}">${esc(t)}</button>`).join('') : ''}
         </div>
         <span class="titleText" data-key="${esc(item.key)}" title="双击修改名称">${esc(item.displayName || item.title || '未命名')}</span>
-        ${Array.isArray(item.tags)&&item.tags.length?'<div class="jfTagRow">'+item.tags.map(t=>'<span class="jfTagChip" data-jf-tag="'+esc(t)+'" title="搜索标签：'+esc(t)+'">'+esc(t)+'</span>').join('')+'</div>':''}
         <div class="actions">
           <div class="stars" data-key="${esc(item.key)}" data-rating="${Number(item.rating || 0)}">${stars}<span class="ratingValue">${Number(item.rating || 0).toFixed(1)}</span></div>
           <div class="iconActions">
+            <button class="creatorEditBtn" type="button" data-key="${esc(item.key)}" title="修改作者" aria-label="修改作者">${studioIcon(author ? 'rename' : 'addCreator')}</button>
             <button type="button" class="iconBtn jfCardTagEdit" data-jf-edit-tags="${esc(item.key)}" title="编辑标签" aria-label="编辑标签">${jfPrefTagIcon()}</button>
-            <button type="button" class="unifiedMore" data-media-more="${esc(item.key)}" title="更多文件操作" aria-label="更多文件操作">${studioIcon('more')}</button>
             <button class="iconBtn multiBtn" type="button" data-key="${esc(item.key)}" title="多开" aria-label="多开">${studioIcon('multi')}</button>
+            <button type="button" class="unifiedMore" data-media-more="${esc(item.key)}" title="更多文件操作" aria-label="更多文件操作">${studioIcon('more')}</button>
             <button class="iconBtn deleteBtn" type="button" data-key="${esc(item.key)}" title="删除媒体" aria-label="删除媒体">${studioIcon('delete')}</button>
           </div>
         </div>

@@ -125,6 +125,7 @@ jobs:
         run: |
           python tests/icon-motion-v7211.py
           python tests/liquid-glass-v7214.py
+          python tests/video-cover-v7225.py
           python tests/reader-glass-v7223.py
       - name: Real Chromium - offline PDF scan restoration
         run: |

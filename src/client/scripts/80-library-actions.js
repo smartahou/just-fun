@@ -65,6 +65,7 @@ function toggleUnifiedSelection(key,shift=false) {
 // 影格 Studio 统一线性图标：与播放器工具栏同为 24px 视口、1.75px 描边。
 function studioIcon(name) {
   const paths={
+    addCreator:'<circle cx="9" cy="7.2" r="3.8"/><path d="M2.5 20v-1.2a5 5 0 0 1 5-5h3a5 5 0 0 1 5 5V20m3.5-13v6m-3-3h6"/>',
     multi:'<path d="M5.5 15a3 3 0 0 1-3-3V6a3 3 0 0 1 3-3H13a3 3 0 0 1 3 3"/><rect x="8" y="8.5" width="13.5" height="12" rx="3" fill="currentColor" fill-opacity=".15"/>',
     more:'<g fill="currentColor" stroke="none"><circle cx="4.5" cy="12" r="2.15"/><circle cx="12" cy="12" r="2.15"/><circle cx="19.5" cy="12" r="2.15"/></g>',
     grid:'<rect x="2.75" y="2.75" width="7.25" height="7.25" rx="2.15"/><rect x="14" y="2.75" width="7.25" height="7.25" rx="2.15"/><rect x="2.75" y="14" width="7.25" height="7.25" rx="2.15"/><rect x="14" y="14" width="7.25" height="7.25" rx="2.15"/>',
@@ -379,13 +380,6 @@ async function jfApplyVideoCover(item,file){
     unifiedToast('封面已更新');
   }catch(error){alert('设置封面失败：'+error.message);}
 }
-// Custom tags for videos: free-form labels used for grouping and search.
-(function(){
-  if(document.getElementById('jfTagStyles'))return;
-  const s=document.createElement('style');s.id='jfTagStyles';
-  s.textContent='.jfTagRow{display:flex;flex-wrap:wrap;gap:4px;margin-top:4px}.jfTagChip{font-size:11px;line-height:1.4;padding:1px 7px;border-radius:999px;background:#ffffff1a;color:#e8eef7;border:1px solid #ffffff2e;max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;cursor:pointer}.jfTagChip:hover{background:#ffffff2e}';
-  document.head.appendChild(s);
-})();
 // Re-render after a metadata edit without losing the page's scroll position.
 function jfRenderKeepScroll(){return render();}
 function jfEditMediaTags(item){if(item)jfPrefOpenTags(item.kind,[item.key]);}
