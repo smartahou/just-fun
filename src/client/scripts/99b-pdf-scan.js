@@ -11,7 +11,7 @@ function jfPdfScanWorker(model){
     return net;
   }
   const net=createNetwork(),block=256;
-  function predictStrip(a,w,h,sy){
+  function predictStrip(a,w,h,sy,paper,faint){
     // Five 3x3 layers after pixel unshuffle need ten source pixels on each
     // side. Keep even phase, replicate only the outermost page boundary and
     // discard the overlap. No full-page activation maps.
@@ -28,7 +28,10 @@ function jfPdfScanWorker(model){
         for(let x=0;x<pitch;x++){
           const v=a[line+Math.max(0,Math.min(w-1,sx+x-pad))];
           low=Math.min(low,v);high=Math.max(high,v);
-          data[y*pitch+x]=(235-v)/192;
+          // Increase model input contrast without changing the reference
+          // used to verify the ink, gaps and coloured annotations below.
+          const boost=faint*1.65*Math.max(0,paper-v-3);
+          data[y*pitch+x]=(235-v+boost)/192;
         }
       }
       if(high===low)continue;
@@ -146,6 +149,21 @@ function jfPdfScanWorker(model){
     }
     return Math.max(middle,target);
   }
+  // If even the darkest type is faint, suppressing show-through can wipe
+  // out a whole page. Ignore isolated dust, flat paper and symmetric noise.
+  function faintPage(a,w,h){
+    const hist=new Uint32Array(256);
+    // Leave out the scanner frame and the outer gutter.
+    const mx=Math.floor(w/24),my=Math.floor(h/24);
+    for(let y=my;y<h-my;y++)for(let x=mx;x<w-mx;x++)hist[a[y*w+x]]++;
+    function quantile(f){
+      let v=0,count=(w-2*mx)*(h-2*my)*f;
+      while(v<255&&(count-=hist[v])>0)v++;
+      return v;
+    }
+    const paper=quantile(.5),ink=paper-quantile(.0005),grain=quantile(.995)-paper;
+    return Math.max(0,Math.min(1,(33-ink)/10,(ink-grain-8)/8));
+  }
   function enhance({bitmap,pixels}){
     // PDF.js can replicate individual pixels at high zoom. Sample the centre
     // of each source pixel before interpolation, so the model doesn't treat
@@ -191,13 +209,14 @@ function jfPdfScanWorker(model){
     const tint=warm>samples*.52?{rg:rg/warm,gb:gb/warm}:null;
     if(paper<samples*.52||color-(tint?warmColor:0)>samples*.22)return null;
     const background=balancePaper(ctx,luma,w,h,tint);
+    const faint=faintPage(luma,w,h);
     const a=luma,confidence=evidence(a,w,h,background,pixels);
     const col=q=>a[q]+a[q-w]+a[q+w];
     const line=q=>a[q]+a[q-1]+a[q+1];
     const across=(q,d)=>Math.min(a[q-d],a[q+d])-a[q];
     const along=(p,d,n)=>Math.min(across(p-d,n),across(p,n),across(p+d,n));
     for(let y=0;y<h;y+=block){
-      const corrections=predictStrip(a,w,h,y);
+      const corrections=predictStrip(a,w,h,y,background,faint);
       const strip=ctx.getImageData(0,y,w,Math.min(block,h-y)),rgba=strip.data;
       for(let row=Math.max(0,4-y);row<strip.height&&y+row<h-4;row++)for(let x=4;x<w-4;x++){
         const k=row*w+x,p=y*w+k,v=a[p];
@@ -221,7 +240,7 @@ function jfPdfScanWorker(model){
         // lighter paper is evidence even when the whole line is very faint.
         const ink=high-v;
         const ridge=Math.max(Math.min(left,right),Math.min(up,down),Math.min(west,east),Math.min(north,south))-v;
-        let support=Math.min(1,Math.max(confidence(x,y+row),(span-26)/24));
+        let support=Math.min(1,Math.max(faint,confidence(x,y+row),(span-26)/24));
         // A long, faint rule can have no strong feature anywhere in the
         // patch. Preserve its centre if the same ridge continues both ways.
         if(support<1&&ridge>4&&ink<32){
@@ -249,6 +268,10 @@ function jfPdfScanWorker(model){
           delta=delta*support-smooth*.7*(1-support)-haze*.68*(1-support*signal);
         }
         delta*=Math.min(1,(255-span)/110);
+        if(faint&&ink>5){
+          const keep=Math.min(50,(ink-5)*3,(background-v-4)*4);
+          delta+=faint*Math.max(0,keep-delta);
+        }
         if(colored)delta=Math.max(0,delta)*highlightInk;
         rgba[i]-=delta;rgba[i+1]-=delta;rgba[i+2]-=delta;
       }

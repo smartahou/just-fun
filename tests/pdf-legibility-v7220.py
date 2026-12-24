@@ -79,6 +79,59 @@ def restore(page, image):
     return Image.open(BytesIO(b64decode(encoded))).convert('RGB')
 
 
+def check_pale_page(page):
+    # On a sparse page without dark text, these weak marks are the only
+    # foreground. No reverse-side print is present to justify erasing them.
+    positions = ((32, 31), (269, 87), (145, 162), (45, 249), (282, 280))
+    mask = Image.new('L', (448, 318))
+    draw = ImageDraw.Draw(mask)
+    for x, y in positions:
+        draw.rectangle((x, y, x+10, y+12), outline=255)
+        draw.line((x, y+6, x+10, y+6), fill=255)
+        draw.line((x+18, y+5, x+30, y+5), fill=255)
+        draw.line((x+24, y, x+24, y+12), fill=255)
+        draw.line((x+18, y+12, x+30, y+12), fill=255)
+        draw.rectangle((x+38, y+1, x+49, y+12), outline=255)
+        draw.line((x+44, y, x+44, y+12), fill=255)
+        draw.line((x+38, y+6, x+49, y+6), fill=255)
+        for offset in (58, 63, 68):
+            draw.line((x+offset, y, x+offset, y+12), fill=255)
+
+    # The one-pixel glyphs approximate 70% ink coverage at a contrast of 50.
+    samples = [('Thin glyphs', mask, 35)]
+    fang = Path('C:/Windows/Fonts/simfang.ttf')
+    if fang.exists():
+        text = Image.new('L', mask.size)
+        font = ImageFont.truetype(str(fang), 16)
+        for xy in positions:
+            ImageDraw.Draw(text).text(xy, '旧书小字 128 页', font=font, fill=255)
+        samples.append(('FangSong 16px', text, 50))
+
+    for label, truth, contrast in samples:
+        rng = Random(7221)
+        blurred = truth.filter(ImageFilter.GaussianBlur(1.12))
+        levels = [round(contrast*v/255 + rng.gauss(0, 2)) for v in blurred.tobytes()]
+        sheet = Image.new('RGB', truth.size)
+        sheet.putdata([(234-d, 222-d, 199-d) for d in levels])
+        buf = BytesIO()
+        sheet.save(buf, 'JPEG', quality=69)
+        buf.seek(0)
+        source = Image.open(buf).convert('RGB')
+        result = restore(page, source)
+
+        def visibility(image):
+            gray = image.convert('L')
+            paper = median(gray.crop((410, 14, 440, 303)).tobytes())
+            cores = [paper-v for v, ink in zip(gray.tobytes(), truth.tobytes()) if ink >= 120]
+            return median(cores), mean(v >= 8 for v in cores)
+
+        before, after = visibility(source), visibility(result)
+        print(label, 'pale page ink, visible cores', before, after, flush=True)
+        assert before[1] >= .80, 'The input must contain visible strokes'
+        assert after[1] >= before[1] - .05, f'{label}: too many pale strokes disappeared'
+        assert after[0] >= before[0] * .9, f'{label}: pale strokes became weaker'
+
+
 def check_folio(page):
     # Keep an executable version of the pale folio from the reading preview.
     # SimSun is separate from both training fonts. Also run a portable control.
@@ -206,6 +259,7 @@ def main():
             page.wait_for_function("!document.body.classList.contains('jfBooting')")
             check_tile_seams(page)
             check_folio(page)
+            check_pale_page(page)
             result = restore(page, original)
             browser.close()
         finally:

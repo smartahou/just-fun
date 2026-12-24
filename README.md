@@ -4,7 +4,9 @@
 >
 > Immersion first, tools second. A local-first media, reading and note-taking workspace.
 
-**当前版本：v7.220 / Current version: v7.220** · 持续迭代 / Actively evolving
+**当前版本：v7.221 / Current version: v7.221** · 持续迭代 / Actively evolving
+
+**v7.221 · 极淡小字保护**　整页墨色都很浅时，阅读器会调低去透字力度，保留模糊小字的细笔画。仍用夜览旁的纸张星光按钮切换。[查看验证记录](GOVERNANCE-CHECKPOINT-v7.221.md)。
 
 **v7.220 · 扫描页细字修复**　点夜览旁的纸张星光图标，可在本地增强模糊扫描页。新模型结合相邻笔画处理浅色页码、小数点和细线，保留字缝。再点即可查看原页。原文件、选区和摘录不变。[查看验证记录](GOVERNANCE-CHECKPOINT-v7.220.md)。
 
