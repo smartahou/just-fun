@@ -4,7 +4,9 @@
 >
 > Immersion first, tools second. A local-first media, reading and note-taking workspace.
 
-**当前版本：v7.214 / Current version: v7.214** · 持续迭代 / Actively evolving
+**当前版本：v7.215 / Current version: v7.215** · 持续迭代 / Actively evolving
+
+**v7.215 · 视频库与播放器的液态玻璃**　打开顶栏水滴，光带延伸至页面底部，封面上的评分和操作收进悬浮玻璃条。播放时，角落按钮和工具面板边缘会折射背后的画面，时间轴、倍速和评分浮层也使用同一套材质。悬停时视频尺寸保持不变。[查看验证记录](GOVERNANCE-CHECKPOINT-v7.215.md)。
 
 **v7.214 · 液态玻璃**　点顶栏最右侧的水滴，在原有深色界面和液态玻璃之间切换。搜索、工具、排序和导航边缘会折射背后的画面，鼠标划过时高光跟随。默认使用原风格，浏览器记住上次选择。[查看验证记录](GOVERNANCE-CHECKPOINT-v7.214.md)。
 

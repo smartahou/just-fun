@@ -5,8 +5,11 @@
   if(!toggle)return;
   const root=document.documentElement,key='jf-liquid-glass';
   const surfaces=[...document.querySelectorAll(
-    '.studioSearchWrap,.studioTools,.studioSort,#jfGlassToggle,#studioRailToggle,#studioMediaRail'
+    '.studioSearchWrap,.studioTools,.studioSort,#jfGlassToggle,#studioRailToggle,#studioMediaRail,'+
+    '#feedOverlay .feedHeader>button,#feedToolPanel,#studioRatingDock,#feedFilmstrip,'+
+    '#feedABQuickActions,#feedOverlay .jfFilterPanel'
   )];
+  const lists=document.querySelectorAll('#grid,#feedScroller');
   const svg=tag=>document.createElementNS('http://www.w3.org/2000/svg',tag);
   const quiet=matchMedia('(prefers-reduced-motion: reduce), (hover: none)');
   const opaque=matchMedia('(prefers-reduced-transparency: reduce), (forced-colors: active)');
@@ -14,14 +17,14 @@
 
   // Displace the backdrop, never the icons. A flat central region preserves
   // detail. In the rounded rim the normal bends the sample inwards. One map
-  // per visible pill, in CSS pixels, regenerated only if its dimensions change.
-  function lensMap(width,height){
+  // per fixed control, in CSS pixels, regenerated only if its dimensions change.
+  function lensMap(width,height,r){
     const canvas=document.createElement('canvas');
     canvas.width=width;canvas.height=height;
     const ctx=canvas.getContext('2d');
     if(!ctx)return null;
     const image=ctx.createImageData(width,height),pixels=image.data;
-    const r=Math.min(width,height)/2,bevel=Math.min(12,r*.55);
+    const bevel=Math.min(12,r*.55);
     for(let y=0,i=0;y<height;y++){
       const dy=y+.5-Math.max(r,Math.min(height-r,y+.5));
       for(let x=0;x<width;x++,i+=4){
@@ -60,8 +63,11 @@
         if(!width||!height)continue;
         const previous=lenses.get(target);
         if(previous?.width===width&&previous.height===height)continue;
+        const radius=getComputedStyle(target).borderTopLeftRadius;
+        const r=Math.min(width/2,height/2,radius.endsWith('px')?parseFloat(radius):Infinity);
+        if(!r)continue;
         let map;
-        try{map=lensMap(width,height);}catch{continue;}
+        try{map=lensMap(width,height,r);}catch{continue;}
         if(!map)continue;
         const id='jfLens'+surfaces.indexOf(target);
         const filter=svg('filter'),image=svg('feImage'),displace=svg('feDisplacementMap');
@@ -87,9 +93,9 @@
     for(const el of surfaces)observer.observe(el);
   }
 
-  function shine(event){
+  function shine(event,el=event.currentTarget){
     if(quiet.matches||opaque.matches||event.pointerType==='touch')return;
-    const el=event.currentTarget,box=el.getBoundingClientRect();
+    const box=el.getBoundingClientRect();
     const button=el.classList.contains('studioTools')&&event.target.closest('button');
     if(button)el.style.setProperty('--jf-glide',button.offsetLeft+'px');
     el.style.setProperty('--jf-shine-x',Math.round(event.clientX-box.left)+'px');
@@ -101,16 +107,30 @@
     el.style.removeProperty('--jf-glide');
   }
   const rest=event=>resetLight(event.currentTarget);
+  // Recycled cards and timelines share their parent's listeners, never a
+  // displacement map or an observer per media item.
+  function listLight(event){
+    const item=event.target.closest('.jfCoverTile,.jfTimeline');
+    if(!item)return;
+    if(event.type==='pointerout'){
+      if(!item.contains(event.relatedTarget))resetLight(item);
+    }else shine(event,item);
+  }
   function setGlass(on){
     if(on)root.dataset.jfGlass='on';
     else delete root.dataset.jfGlass;
     toggle.setAttribute('aria-pressed',String(on));
     toggle.title=on?'关闭液态玻璃':'开启液态玻璃';
+    const method=on?'addEventListener':'removeEventListener';
     for(const el of surfaces){
-      const method=on?'addEventListener':'removeEventListener';
       el[method]('pointermove',shine);
       el[method]('pointerleave',rest);
       if(!on)resetLight(el);
+    }
+    for(const list of lists){
+      list[method]('pointermove',listLight);
+      list[method]('pointerout',listLight);
+      if(!on)list.querySelectorAll('[style*="--jf-shine-x"]').forEach(resetLight);
     }
     installRefraction();
   }

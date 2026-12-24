@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Exercise the header appearance switch in an isolated Chromium library."""
+"""Exercise the appearance switch, media cards and player in an isolated Chromium library."""
 from pathlib import Path
 from io import BytesIO
 import runpy
@@ -59,6 +59,76 @@ def check_refraction(page):
     assert sum(abs(a-b)>8 for a,b in zip(lens,baseline))>100
     for style in [plain,bg]:
         style.evaluate("el=>el.remove()")
+
+
+def check_media(page):
+    page.set_viewport_size({'width': 1340, 'height': 900})
+    page.locator('#search').fill('B')
+    card = page.locator('#grid .jfCoverTile')
+    expect(card).to_have_count(1)
+    info = card.locator('.jfCoverInfo')
+    classic = info.evaluate('e=>getComputedStyle(e).backgroundImage')
+    before = card.bounding_box()
+    toggle = page.locator('#jfGlassToggle')
+    toggle.click()
+    card.hover()
+    expect(info).not_to_have_css('backdrop-filter', 'none')
+    assert card.evaluate("e=>e.style.getPropertyValue('--jf-shine-x')")
+    assert info.evaluate("""e=>{
+        const bar=e.getBoundingClientRect(), cover=e.parentNode.getBoundingClientRect();
+        return bar.left>cover.left && bar.right<cover.right && bar.bottom<cover.bottom &&
+               parseFloat(getComputedStyle(e).borderRadius)>8;
+    }""")
+    assert card.bounding_box() == before
+    # With one result, the lower right corner should still have visible light bands.
+    sky = Image.open(BytesIO(page.screenshot(clip=dict(x=810, y=635, width=500, height=235)))).convert('L')
+    low, high = sky.getextrema()
+    assert high-low > 24, (low, high)
+    card.click()
+    page.wait_for_function("feedAudibleVideo()?.currentTime>0")
+    overlay = page.locator('#feedOverlay')
+    panel = overlay.locator('#feedToolPanel')
+    timeline = overlay.locator('.jfTimeline').first
+    geometry = """()=>{const v=feedAudibleVideo(), r=v.getBoundingClientRect();
+        return [v.currentSrc, r.x, r.y, r.width, r.height, getComputedStyle(v).filter]}"""
+    page.mouse.move(100, 40)
+    original = page.evaluate(geometry)
+    overlay.locator('#feedToolsToggle').click()
+    expect(panel).to_be_visible()
+    page.wait_for_function("""()=>[...document.querySelectorAll('#feedToolPanel,.feedHeader>button')]
+        .every(el=>getComputedStyle(el).backdropFilter.includes('jfLens'))""")
+    panel.locator('#feedSetA').hover()
+    assert panel.evaluate("e=>e.style.getPropertyValue('--jf-shine-x')")
+    expect(panel.locator('#feedSetA')).not_to_have_css('background-image', 'none')
+    assert panel.locator('.feedTool').evaluate_all(
+        "els=>els.every(e=>getComputedStyle(e).backdropFilter==='none')")
+    assert page.evaluate(geometry) == original
+    for width in [1340, 390]:
+        page.set_viewport_size({'width': width, 'height': 800})
+        panel.locator('#feedBookmark').hover()
+        assert panel.evaluate("""e=>[...e.querySelectorAll('button:not([hidden])')].every(b=>{
+            const r=b.getBoundingClientRect();
+            return b.contains(document.elementFromPoint(r.x+r.width/2,r.y+r.height/2));
+        })""")
+        assert timeline.evaluate("e=>parseFloat(getComputedStyle(e).borderRadius)>=20")
+    overlay.locator('#feedRatingToggle').click()
+    expect(overlay.locator('#studioRatingDock')).to_be_visible()
+    page.wait_for_function("getComputedStyle(document.querySelector('#studioRatingDock')).backdropFilter.includes('jfLens')")
+    overlay.locator('#feedRatingToggle').click()
+    timeline.locator('.jfTimelineRate').click()
+    expect(timeline.locator('.jfRatePopup')).to_be_visible()
+    expect(timeline.locator('.jfRatePopup')).not_to_have_css('backdrop-filter', 'none')
+    timeline.locator('.jfTimelineRate').click()
+    overlay.locator('#feedToolsToggle').click()
+    page.emulate_media(forced_colors='active')
+    expect(panel).to_have_css('backdrop-filter', 'none')
+    expect(info).to_have_css('backdrop-filter', 'none')
+    page.emulate_media(forced_colors='none')
+    overlay.locator('#feedClose').click()
+    toggle.click()
+    expect(info).to_have_css('background-image', classic)
+    expect(page.locator('filter[id^=jfLens]')).to_have_count(0)
+    print('PASS lower light bands, inset card, player lenses, stable video, desktop and narrow tool targets')
 
 
 def main():
@@ -126,6 +196,7 @@ def main():
                     toggle.click()
                     check_state(page, False)
             print('PASS keyboard and pointer activation, persisted on and off')
+            check_media(page)
         browser.close()
 
 

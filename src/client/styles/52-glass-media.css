@@ -1,0 +1,129 @@
+/* Dark enough for a white recording, with a cool reflected edge even over
+   black letterboxing. Only the chrome samples the picture behind it. */
+html[data-jf-glass]{
+  --jf-media-glass:
+    radial-gradient(ellipse 80% 105% at 0 0,#a4dfff40,transparent 78%),
+    radial-gradient(ellipse 80% 110% at 100% 100%,#a59dff35,transparent 80%),
+    linear-gradient(141deg,#15294db5,#091632bd 54%,#0e214bb8);
+  --jf-media-edge:inset 0 1px #ffffffb5,inset 0 0 0 1px #d7efff40,
+    inset 0 -1px 2px #b4dfff70,inset 0 0 10px #a7dbff29,0 3px 10px -3px #030a1e80;
+  --jf-media-blur:blur(12px) saturate(160%);
+  --jf-media-key:linear-gradient(145deg,#f0faff29,#d8eeff0a 64%,#d0e6ff1f);
+  --jf-media-key-edge:inset 0 1px #ffffff63,inset 0 0 0 1px #e4f5ff22,
+    inset 0 -1px 2px #c0deff2e,0 2px 4px #03112926;
+}
+
+html[data-jf-glass] #assetFolders :is(.jfFoldIconBtn,.unifiedFolderNew),
+html[data-jf-glass] #folderTiles .unifiedFolderTile>.folderEntry{
+  background:var(--jf-media-key),#15305b54!important;
+  box-shadow:var(--jf-media-edge)!important;
+  color:#f0f7ff!important;
+}
+html[data-jf-glass] #assetFolders .jfFoldIconBtn.on{
+  background:linear-gradient(145deg,#ffe0a568,#edab5030),#211f36a3!important;
+  color:#ffe3ab!important;
+}
+html[data-jf-glass] #assetFolders :is(.jfFoldIconBtn,.unifiedFolderNew):hover,
+html[data-jf-glass] #folderTiles .unifiedFolderTile>.folderEntry:hover{
+  box-shadow:var(--jf-media-edge),inset 0 0 19px #b6ebff4a!important;
+}
+
+/* The footer floats inside the existing cover. Keep its action row and the
+   separate landscape creator popover in the original hit-testing order. */
+html[data-jf-glass] #grid .jfCoverTile .coverWrap{
+  background:var(--jf-media-glass),#09132a!important;
+}
+html[data-jf-glass] #grid .jfCoverTile .empty{background:transparent;color:#c2d5f0}
+html[data-jf-glass] #grid .jfCoverTile .coverWrap>.jfCoverInfo,
+html[data-jf-glass] #grid .jfCoverTile[data-orientation=landscape] .jfCoverInfo>.creatorRow,
+html[data-jf-glass] #grid .jfCoverTile .badges .badge,
+html[data-jf-glass] #grid .jfCoverTile:is(:hover,:focus-within)>.jfPrefActions{
+  background:radial-gradient(110px 46px at var(--jf-shine-x,22%) -12px,#e4f7ff52,transparent),var(--jf-media-glass)!important;
+  -webkit-backdrop-filter:var(--jf-media-blur)!important;backdrop-filter:var(--jf-media-blur)!important;
+  border-radius:14px!important;border-color:transparent!important;
+  box-shadow:var(--jf-media-edge)!important;
+}
+html[data-jf-glass] #grid .jfCoverTile .coverWrap>.jfCoverInfo{
+  left:6px!important;right:6px!important;bottom:6px!important;padding:8px!important;
+}
+html[data-jf-glass] #grid .jfCoverTile[data-orientation=landscape] .coverWrap>.jfCoverInfo{
+  padding:5px 8px!important;
+}
+html[data-jf-glass] #grid .jfCoverTile[data-orientation=landscape] .jfCoverInfo>.creatorRow{
+  left:0!important;margin:0!important;
+}
+html[data-jf-glass] #grid .jfCoverTile .jfCoverInfo :is(.creatorText,.titleText){
+  color:#f4f8ff!important;text-shadow:0 1px 3px #07122699!important;
+}
+html[data-jf-glass] :is(#grid .jfCoverTile,#studioRatingDock) .ratingStarBase{color:#d4e6ff85}
+html[data-jf-glass] #grid .jfCoverTile .ratingValue{
+  color:white!important;background:#09173352;border-color:#deefff33;border-radius:10px;
+}
+html[data-jf-glass] #grid .jfCoverTile .iconActions :is(.jfCardTagEdit,.unifiedMore,.multiBtn){
+  border-radius:50%!important;border-color:transparent!important;
+  background:var(--jf-media-key)!important;box-shadow:var(--jf-media-key-edge)!important;
+}
+html[data-jf-glass] #grid .jfCoverTile .iconActions button:is(:hover,:focus-visible){
+  background-color:#b7daff44!important;
+}
+@container (width < 154px){
+  html[data-jf-glass] #grid .jfCoverTile .coverWrap>.jfCoverInfo{
+    left:4px!important;right:4px!important;padding-inline:5px!important;
+  }
+  html[data-jf-glass] #grid .jfCoverTile .ratingValue{padding-inline:3px;margin-left:2px!important}
+}
+
+/* Each panel has one optical surface. Avoid nested backdrop filters on the
+   individual keys, which would repeatedly darken the same frame. */
+html[data-jf-glass] #feedOverlay :is(.feedHeader>button,#feedToolPanel,#studioRatingDock,
+  #feedFilmstrip,#feedABQuickActions,.jfFilterPanel,.jfTimeline,.jfRatePopup){
+  background:
+    radial-gradient(105px 85px at var(--jf-shine-x,22%) var(--jf-shine-y,-30px),#f4faff47,transparent),
+    var(--jf-media-glass)!important;
+  border-color:transparent!important;
+  box-shadow:var(--jf-media-edge),0 12px 30px -10px #07143475!important;
+  -webkit-backdrop-filter:var(--jf-media-blur)!important;
+  backdrop-filter:blur(5px) saturate(165%) var(--jf-lens,blur(9px))!important;
+}
+html[data-jf-glass] #feedOverlay :is(#feedToolPanel,#studioRatingDock,.jfTimeline){border-radius:24px!important}
+html[data-jf-glass] #feedOverlay .feedHeader>:is(#feedRatingToggle,#feedToolsToggle,#feedRailToggle):is([aria-pressed=true],[aria-expanded=true]){
+  background:radial-gradient(ellipse at 28% 0,#ffe7af72,transparent 65%),#392a1dbd!important;
+  color:#ffe2a3!important;
+  box-shadow:var(--jf-media-edge),inset 0 0 14px #ffd28291!important;
+}
+html[data-jf-glass] #feedOverlay #feedToolPanel .feedTool{
+  border-radius:16px!important;
+  -webkit-backdrop-filter:none!important;backdrop-filter:none!important;
+}
+html[data-jf-glass] #feedOverlay #feedToolPanel .feedTool:not(.active,.set,.done,.armed,[aria-pressed=true],[aria-busy=true],#feedDelete){
+  background:var(--jf-media-key)!important;border-color:transparent!important;
+  box-shadow:var(--jf-media-key-edge)!important;
+  color:#f6faff!important;
+}
+html[data-jf-glass] #feedOverlay #feedToolPanel #feedDelete:not(.armed){
+  color:#ffcede!important;background:var(--jf-media-key),#78294459!important;
+  box-shadow:var(--jf-media-key-edge)!important;
+}
+html[data-jf-glass] #feedOverlay #feedToolPanel #feedDelete.armed{
+  color:white!important;background:#a42442!important;border-color:#ffb8ca!important;
+}
+html[data-jf-glass] #feedOverlay #feedToolPanel .feedTool:enabled:is(:hover,:focus-visible):not(.active,.set,.done,.armed,[aria-pressed=true],#feedDelete){
+  background:linear-gradient(150deg,#e7fcff57,#b2dcff21),#325ca33b!important;
+  box-shadow:var(--jf-media-edge),inset 0 0 11px #badeff40!important;
+}
+html[data-jf-glass] #feedOverlay :is(.feedHeader>button,.feedTool,.jfTimeline button) svg{
+  filter:drop-shadow(0 1px 2px #05133270);
+}
+html[data-jf-glass] #feedOverlay .jfTimeline .jfTimelineRate:not([aria-expanded=true]){
+  background:var(--jf-media-key);box-shadow:var(--jf-media-key-edge);border-radius:16px;
+}
+html[data-jf-glass] #feedOverlay .jfTimeline .jfVideoSeek{
+  background:linear-gradient(90deg,#b0eaff var(--jf-video-progress,0%),#e3efff47 var(--jf-video-progress,0%));
+}
+@media (prefers-reduced-transparency:reduce),(forced-colors:active){
+  html[data-jf-glass]{--jf-media-glass:#101c31;--jf-media-blur:none}
+  html[data-jf-glass] #feedOverlay :is(.feedHeader>button,#feedToolPanel,#studioRatingDock,
+    #feedFilmstrip,#feedABQuickActions,.jfFilterPanel,.jfTimeline,.jfRatePopup){
+    -webkit-backdrop-filter:none!important;backdrop-filter:none!important;
+  }
+}

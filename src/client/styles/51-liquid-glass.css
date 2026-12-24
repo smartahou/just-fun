@@ -35,7 +35,10 @@ html[data-jf-glass] body{background:transparent!important}
 html[data-jf-glass] body::before{
   content:"";position:fixed;inset:0;z-index:-1;pointer-events:none;
   background:
-    linear-gradient(180deg,#060c1c10,#060c1c57 190px,#070d1ad9 65%,#080e1bf2),
+    linear-gradient(180deg,#060c1c10,#060c1c57 190px,#070d1aac 48%,#060c1c25 90%),
+    radial-gradient(ellipse 93% 90% at 116% 158%,#24385c 67%,#3d7394 85%,#9fe6faad 99.4%,#64d9ff17 100%,transparent 115%),
+    radial-gradient(ellipse 84% 105% at -6% 173%,#262d68 76%,#4658ac99 94%,#a8c9ff96 99.6%,#6382ff30 100%,transparent 110%),
+    radial-gradient(ellipse 80% 89% at 95% 133%,#585189cc 68%,#48478391 92%,#ccbcff6b 99.5%,transparent 100%),
     radial-gradient(ellipse 79% 88% at 127% -54%,transparent 69%,#c2f6ff14 86%,#a7d5ff73 96%,#d9eeffc7 99.6%,#b1c6ff38 100%,transparent 114%),
     radial-gradient(ellipse 79% 91% at -20% -54%,#050c2133 72%,#448dcc55 89%,#64d4ed99 99.5%,#71e4ff13 100%,transparent 114%),
     radial-gradient(ellipse 79% 112% at 82% 107%,#0b142c 70%,#16397477 91%,#94bfff4d 99.7%,transparent 100%),
@@ -108,7 +111,6 @@ html[data-jf-glass] #studioRailToggle[aria-expanded=true]{color:#ffe0a3!importan
 html[data-jf-glass] :is(#assetFolders,#folderContext,#photoToolbar,.jfPreferenceBar){
   background:transparent!important;border-color:#ffffff14!important;color:#d8e6f6!important;
 }
-html[data-jf-glass] #folderTiles .unifiedFolderTile>.folderEntry,
 html[data-jf-glass] #grid:is(.videoTextGrid,.audioFileGrid) :is(.mediaTile,.audioFileTile):not(.unifiedSelected,.isActive){
   border-color:#e6f7ff1c!important;background:var(--jf-glass)!important;
   box-shadow:var(--jf-frost-shadow)!important;
@@ -118,16 +120,13 @@ html[data-jf-glass] #grid :is(.jfCoverTile,.pictureTile):not(.unifiedSelected){
   box-shadow:0 1px 0 #fff3 inset,0 9px 24px -9px #0008;
 }
 html[data-jf-glass] #grid :is(.jfCoverTile,.pictureTile):hover{border-color:#e6f4ff88!important}
-html[data-jf-glass] #grid .jfCoverTile .badge,
-html[data-jf-glass] #grid .jfCoverTile .iconActions :is(.jfCardTagEdit,.unifiedMore,.multiBtn),
 html[data-jf-glass] #grid.pictureWall .pictureTile :is(.jfPhotoTagEdit,.unifiedMore),
-html[data-jf-glass] #grid :is(.jfCoverTile,.pictureTile):is(:hover,:focus-within)>.jfPrefActions{
+html[data-jf-glass] #grid .pictureTile:is(:hover,:focus-within)>.jfPrefActions{
   border-radius:14px!important;background:linear-gradient(155deg,#c5e9ff26,#0f172b33),#081222a6!important;
   box-shadow:inset 0 1px #ffffff52,inset 0 0 0 1px #ffffff19,0 2px 5px #0002;
 }
 html[data-jf-glass] :is(.unifiedBatchBar,.unifiedContext,.unifiedRenamePanel,.jfPrefDialog,#creatorPanel),
-html[data-jf-glass] #audioDock:not(.isMinimized,[hidden]),
-html[data-jf-glass] #feedOverlay :is(.feedHeader>button,.jfTimeline,#feedToolPanel){
+html[data-jf-glass] #audioDock:not(.isMinimized,[hidden]){
   background:var(--jf-frost)!important;border-color:#ffffff1a!important;
   box-shadow:var(--jf-frost-shadow)!important;
   -webkit-backdrop-filter:blur(22px) saturate(155%);backdrop-filter:blur(22px) saturate(155%);
