@@ -7,7 +7,8 @@
   const surfaces=[...document.querySelectorAll(
     '.studioSearchWrap,.studioTools,.studioSort,#jfGlassToggle,#studioRailToggle,#studioMediaRail,'+
     '#feedOverlay .feedHeader>button,#feedToolPanel,#studioRatingDock,#feedFilmstrip,'+
-    '#feedABQuickActions,#feedOverlay .jfFilterPanel'
+    '#feedABQuickActions,#feedOverlay .jfFilterPanel,'+
+    '#jfReader .jfReaderBook,#jfReader .jfReaderTools,#jfReadFooter'
   )];
   const lists=document.querySelectorAll('#grid,#feedScroller');
   const svg=tag=>document.createElementNS('http://www.w3.org/2000/svg',tag);

@@ -59,7 +59,8 @@
     "src/client/styles/49-media-symbols.css",
     "src/client/styles/50-player-symbols.css",
     "src/client/styles/51-liquid-glass.css",
-    "src/client/styles/52-glass-media.css"
+    "src/client/styles/52-glass-media.css",
+    "src/client/styles/53-glass-reader.css"
   ],
   "scripts": [
     "src/client/scripts/00-state-and-api.js",

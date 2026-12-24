@@ -1,0 +1,154 @@
+/* Keep the reader's flex slots, scrollport and paper surfaces intact.
+   Only the controls refract light. The wallpaper stays fixed behind the book. */
+.jfReaderBook{display:contents}
+.jfGlassGlyph{display:none}
+html[data-jf-glass] #jfReader{
+  --jf-desk-shade:linear-gradient(180deg,#060f2442,transparent 16%,transparent 82%,#0b17342b);
+  --jf-reader-edge:radial-gradient(ellipse 49% 66% at -28% 73%,#5b9cbc3d 55%,#80c9ef49 77%,#9ddfff80 78%,transparent 78.4%),
+    radial-gradient(ellipse 50% 84% at 130% 84%,#536ba549 72%,#b0bdff73 83%,transparent 83.5%);
+  background:var(--jf-desk-shade),var(--jf-reader-edge),var(--jf-glass-wallpaper);
+}
+html[data-jf-glass] #jfReader.jfPdfMode:has(#jfPdfNight[aria-pressed=true]){
+  --jf-desk-shade:linear-gradient(#0208168a,#020714c4 40%,#020714aa);
+}
+html[data-jf-glass] #jfReader #jfPdfPages{background:transparent}
+html[data-jf-glass] #jfReader.paged #jfReadCenter{background:transparent!important}
+html[data-jf-glass] #jfReader:not(.jfPdfMode,.paged) #jfReadCenter{background:#0b1219eb}
+html[data-jf-glass] #jfReader.paper:not(.jfPdfMode,.paged) #jfReadCenter{background:#ece6d9}
+html[data-jf-glass] #jfReader #jfReadCenter{scrollbar-color:#c8e2ff73 transparent}
+html[data-jf-glass] #jfReader .jfPdfVirtualPage{
+  box-shadow:0 1px 2px #0610254a,0 10px 32px -8px #02071899,0 0 0 1px #e7f3ff45;
+}
+html[data-jf-glass] #jfReader #jfReadProgressFill{
+  background:linear-gradient(90deg,#76d6f4,#c6ebff);box-shadow:0 0 10px #85ddff73;
+}
+
+/* The title and tools are separate lenses, leaving the middle open. */
+html[data-jf-glass] #jfReader .jfReaderHeader{
+  justify-content:space-between;gap:12px;background:transparent;border:0;box-shadow:none;
+  -webkit-backdrop-filter:none;backdrop-filter:none;
+}
+html[data-jf-glass] #jfReader :is(.jfReaderBook,.jfReaderTools,#jfReadFooter){
+  --jf-reader-light:radial-gradient(106px 54px at var(--jf-shine-x,25%) var(--jf-shine-y,-32px),#f6fcff42,transparent);
+  background:var(--jf-reader-light),var(--jf-glass);
+  box-shadow:var(--jf-glass-edge),inset 1px 0 1px #daf7ff42,inset -1px 0 1px #e0ecff3b;
+  border:0;border-radius:999px;box-sizing:border-box;
+  -webkit-backdrop-filter:blur(14px) saturate(150%);
+  backdrop-filter:blur(5px) saturate(150%) var(--jf-lens,blur(7px));
+  color:#f4f8ff;
+}
+html[data-jf-glass] #jfReader .jfReaderBook{
+  display:flex;align-items:center;min-width:0;gap:8px;padding:4px 20px 4px 4px;
+}
+html[data-jf-glass] #jfReader .jfReaderIdentity{
+  flex:0 1 auto;min-width:0;gap:1px;line-height:1.3;text-shadow:0 1px 3px #00143c66;
+}
+html[data-jf-glass] #jfReader .jfReaderIdentity span{color:#d0e9ff;font-weight:550;letter-spacing:.15em}
+html[data-jf-glass] #jfReader .jfReaderTools{
+  flex:none;gap:3px;padding:4px 6px;max-width:none;overflow:visible;
+}
+html[data-jf-glass] #jfReader .jfReadIcon{
+  width:38px;height:38px;padding:0;color:#f5f9ff;border-radius:50%;border-color:transparent;
+}
+html[data-jf-glass] #jfReader #jfReadBack{
+  background:#e1f3ff10!important;border-color:#f0faff24!important;
+}
+html[data-jf-glass] #jfReader .jfReadIcon svg{
+  display:block;width:20px;height:20px;filter:drop-shadow(0 1px 2px #03132e61);
+}
+html[data-jf-glass] #jfReader .jfClassicGlyph,
+html[data-jf-glass] #jfReader.jfPdfMode #jfReadPaged{display:none}
+html[data-jf-glass] #jfReader #jfPdfCapture{margin-left:10px;position:relative}
+html[data-jf-glass] #jfReader #jfPdfCapture::before{
+  content:"";position:absolute;left:-8px;height:19px;width:1px;background:#ecf8ff45;pointer-events:none;
+}
+html[data-jf-glass] #jfReader .jfReaderTools .jfReadIcon:is([aria-pressed=true],[aria-expanded=true]){
+  color:#fff0bc!important;background:var(--jf-glass-active)!important;
+  box-shadow:var(--jf-glass-rim);border-color:transparent;
+}
+/* A backdrop filter on an ancestor prevents the open popover from
+   sampling the text behind it. Let the popover own the blur while open. */
+html[data-jf-glass] #jfReader .jfReaderTools:has(#jfReadTypographyPanel:not([hidden])){
+  -webkit-backdrop-filter:none;backdrop-filter:none;
+}
+html[data-jf-glass] #jfReader .jfReadTypographyPanel{
+  max-width:min(490px,calc(100vw - 24px));box-sizing:border-box;flex-wrap:wrap;
+  color:#eff7ff;background:var(--jf-frost);background-color:#0e1f37df;box-shadow:var(--jf-frost-shadow);
+  -webkit-backdrop-filter:blur(20px);backdrop-filter:blur(20px);
+}
+html[data-jf-glass] #jfReader .jfReadTypographyPanel :is(#jfReadTypographyTitle,.jfReadSideControl){color:#e0edff}
+html[data-jf-glass] #jfReader .jfReadTypographyPanel .jfReadPrefSelect{background:#253852;color:#f5fbff}
+
+/* Centre the footer with flex alignment, not a transform. Immersion still
+   owns the slide-out transform and [hidden] still removes native PDF controls. */
+html[data-jf-glass] #jfReader #jfReadFooter{
+  align-self:center;width:fit-content;max-width:calc(100% - 16px);
+  height:42px;margin:7px auto;padding:3px 5px;
+  font-variant-numeric:tabular-nums;
+}
+html[data-jf-glass] #jfReader #jfReadFooter :is(#jfReadPrev,#jfReadNext){
+  flex:0 0 36px;width:36px;height:36px;border-radius:50%;color:#f1f8ff;
+}
+html[data-jf-glass] #jfReader #jfReadFooter :is(#jfReadPrev,#jfReadNext) svg{
+  width:18px;height:18px;flex-basis:18px;
+}
+html[data-jf-glass] #jfReader #jfReadFooter :is(#jfReadChapters,#jfReadProgress,#jfPdfGoControl){color:#e5efff}
+html[data-jf-glass] #jfReader #jfReadFooter #jfPdfGoPage{
+  width:calc(5ch + 10px);height:30px;appearance:textfield;
+  color:white;background:#0618394d;border:1px solid #d2ebff30;border-radius:16px;
+  font-weight:600;box-shadow:inset 0 1px 3px #0b1b3b55;
+}
+html[data-jf-glass] #jfReader #jfPdfGoTotal{margin:0 8px 0 3px;font-size:13px;white-space:nowrap}
+html[data-jf-glass] #jfReader #jfReadProgress{min-width:0;text-align:center}
+html[data-jf-glass] #jfReader #jfReadFooter #jfPdfGoPage:focus{
+  background:#304d76;border-color:#caefff;outline:none;
+}
+html[data-jf-glass] #jfReader :is(.jfReaderHeader,#jfReadFooter) :is(button,select):focus-visible{
+  outline:2px solid #cbf5ff;outline-offset:0;
+}
+@media (hover:hover){
+  html[data-jf-glass] #jfReader :is(.jfReaderHeader,#jfReadFooter) button.jfReadIcon:hover:not(:disabled),
+  html[data-jf-glass] #jfReader #jfReadFooter :is(#jfReadPrev,#jfReadNext):hover:not(:disabled){
+    background-color:#edfaff26!important;box-shadow:inset 0 1px 1px #fff6,inset 0 0 0 1px #fff2;
+  }
+}
+@media (hover:hover) and (prefers-reduced-motion:no-preference){
+  html[data-jf-glass] #jfReader :is(.jfReaderHeader,#jfReadFooter) button svg{
+    transition:scale .26s var(--jf-symbol-ease),translate .26s var(--jf-symbol-ease);
+  }
+  html[data-jf-glass] #jfReader .jfReaderTools button:hover:not(:disabled) svg{scale:1.11}
+  html[data-jf-glass] #jfReader :is(#jfReadBack,#jfReadPrev):hover:not(:disabled) svg{translate:-2px}
+  html[data-jf-glass] #jfReader #jfReadNext:hover:not(:disabled) svg{translate:2px}
+}
+@media(max-width:850px){
+  html[data-jf-glass] #jfReader .jfReaderHeader{gap:7px;padding-inline:9px}
+  html[data-jf-glass] #jfReader .jfReaderTools{gap:1px;padding:3px 4px}
+  html[data-jf-glass] #jfReader .jfReaderBook{padding:3px 13px 3px 3px;gap:6px}
+  html[data-jf-glass] #jfReader .jfReadIcon{width:35px;height:35px}
+  html[data-jf-glass] #jfReader .jfReadIcon svg{width:18px;height:18px}
+}
+@media(max-width:510px){
+  html[data-jf-glass] #jfReader .jfReaderIdentity{display:none}
+  html[data-jf-glass] #jfReader .jfReaderBook{padding:3px;flex:none}
+  html[data-jf-glass] #jfReader .jfReaderTools{gap:0;flex:0 1 auto;min-width:0}
+  html[data-jf-glass] #jfReader .jfReaderTools>.jfReadIcon{min-width:0;flex-shrink:1}
+  html[data-jf-glass] #jfReader #jfPdfCapture{margin-left:0}
+  html[data-jf-glass] #jfReader #jfPdfCapture::before{display:none}
+}
+@media(max-width:620px){
+  html[data-jf-glass] #jfReader #jfReadFooter{margin-block:5px}
+  html[data-jf-glass] #jfReader .jfReadTypographyPanel{width:max-content}
+}
+@media(min-width:621px) and (max-width:850px) and (orientation:portrait){
+  html[data-jf-glass] #jfReader #jfReadFooter{margin-block:6px}
+}
+@media(min-width:355px) and (max-width:510px){
+  html[data-jf-glass] #jfReader.jfPdfMode .jfReaderTools>.jfReadIcon{width:40px;height:40px}
+}
+@media (prefers-reduced-transparency:reduce),(forced-colors:active){
+  html[data-jf-glass] #jfReader{background:#0c1526}
+  html[data-jf-glass] #jfReader :is(.jfReaderBook,.jfReaderTools,#jfReadFooter,.jfReadTypographyPanel){
+    background:#19263e;box-shadow:none;-webkit-backdrop-filter:none;backdrop-filter:none;
+    outline:1px solid #b9cfea66;
+  }
+}

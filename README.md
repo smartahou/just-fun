@@ -4,7 +4,9 @@
 >
 > Immersion first, tools second. A local-first media, reading and note-taking workspace.
 
-**当前版本：v7.222 / Current version: v7.222** · 持续迭代 / Actively evolving
+**当前版本：v7.223 / Current version: v7.223** · 持续迭代 / Actively evolving
+
+**v7.223 · 阅读器液态玻璃**　开启顶栏水滴开关，书名、阅读工具和翻页控件会浮在连贯的蓝紫背景上。PDF 夜览时背景同步压暗，正文和纸张保留原有呈现。[查看验证记录](GOVERNANCE-CHECKPOINT-v7.223.md)。
 
 **v7.222 · 扫描书导出**　书架上点 PDF 旁的星光下载图标，可选轻量、均衡或清晰，生成独立副本。原书不动，全程在本机完成。[接口与多本导出示例](docs/pdf-optimize.md) · [验证记录](GOVERNANCE-CHECKPOINT-v7.222.md)。
 

@@ -30,11 +30,7 @@ html[data-jf-glass]{
   --jf-frost-shadow:inset 0 1px 0 #ffffff4a,inset 0 0 0 1px #ebf6ff2b,
     inset 0 -1px 2px #a0c8ff18,0 14px 38px -14px #020718b3;
   --jf-text-dim:#c7d7ee;--jf-text-faint:#9bafc9;
-}
-html[data-jf-glass] body{background:transparent!important}
-html[data-jf-glass] body::before{
-  content:"";position:fixed;inset:0;z-index:-1;pointer-events:none;
-  background:
+  --jf-glass-wallpaper:
     linear-gradient(180deg,#060c1c10,#060c1c57 190px,#070d1aac 48%,#060c1c25 90%),
     radial-gradient(ellipse 93% 90% at 116% 158%,#24385c 67%,#3d7394 85%,#9fe6faad 99.4%,#64d9ff17 100%,transparent 115%),
     radial-gradient(ellipse 84% 105% at -6% 173%,#262d68 76%,#4658ac99 94%,#a8c9ff96 99.6%,#6382ff30 100%,transparent 110%),
@@ -45,6 +41,11 @@ html[data-jf-glass] body::before{
     radial-gradient(ellipse 55% 74% at 95% 8%,#9e6a97,transparent 75%),
     radial-gradient(ellipse 56% 57% at 68% -9%,#3352b6,transparent 82%),
     radial-gradient(ellipse 50% 62% at 12% 4%,#19607a,transparent 76%),#09172d;
+}
+html[data-jf-glass] body{background:transparent!important}
+html[data-jf-glass] body::before{
+  content:"";position:fixed;inset:0;z-index:-1;pointer-events:none;
+  background:var(--jf-glass-wallpaper);
 }
 html[data-jf-glass] body>.studioHeader{
   background:transparent!important;
@@ -61,7 +62,8 @@ html[data-jf-glass] body>.studioHeader::before{
 html[data-jf-glass] .studioHeader .studioBrandLogoOnly{
   border-radius:50%;-webkit-backdrop-filter:blur(12px);backdrop-filter:blur(12px);
 }
-html[data-jf-glass] .studioHeader .studioActions{
+html[data-jf-glass] .studioHeader .studioActions,
+html[data-jf-glass] #jfReader .jfReaderTools{
   --jf-glass-active:linear-gradient(150deg,#ffebb75c,#ffb3531f 72%,#ffe6ad50);
   --jf-glass-rim:inset 0 1px #fff5d4aa,inset 0 0 0 1px #ffe4b051,
     inset 0 -2px 6px #ffbd5533,0 1px 5px #14112655;
