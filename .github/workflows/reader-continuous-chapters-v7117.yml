@@ -129,6 +129,7 @@ jobs:
         run: |
           python tests/pdf-scan-v7217.py
           python tests/pdf-paper-v7219.py
+          python tests/pdf-legibility-v7220.py
       - name: Real Chromium - library preference entry, tags and duel
         run: python tests/library-preference-v7168.py
       - name: LAN iPad mini - real HTTP access on private IPv4

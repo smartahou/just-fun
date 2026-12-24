@@ -198,6 +198,24 @@ def exercise(page):
     expect(button).to_have_attribute('aria-pressed', 'false')
     print('PASS page change, color skip, narrow fit, proportional zoom and restore')
 
+    # A browser can allow a Worker but reject its WebAssembly module.
+    page.evaluate("""()=>{
+        window.savedScanKernel=jfPdfScanModel.kernel;
+        jfPdfScanModel.kernel='AA==';
+    }""")
+    page.wait_for_function("jfDeskChapter===0 && jfPdfJsState.pages.get(0)?.status==='ready'")
+    button.click()
+    page.wait_for_function("""()=>{const r=jfPdfJsState.pages.get(0);
+        return r.scanPixels===0 && !r.scanCanvas && r.canvas.isConnected &&
+               getComputedStyle(r.canvas).filter.includes('jfPdfSharpenStrong')}""")
+    button.click()
+    page.evaluate("""()=>{
+        jfPdfScanModel.kernel=window.savedScanKernel;
+        delete window.savedScanKernel;
+    }""")
+    page.wait_for_function("jfDeskChapter===0 && jfPdfJsState.pages.get(0)?.status==='ready'")
+    print('PASS fallback when the scan kernel cannot compile')
+
     page.evaluate("""()=>{
         const create=window.createImageBitmap;
         window.createImageBitmap=(src,...args)=>{

@@ -1,7 +1,78 @@
 // Local scan restoration. A small trained network predicts a luminance
-// correction, not characters. Keep PDF.js pixels for selections and exports.
+// correction. Keep the PDF.js pixels for selections and exports.
 function jfPdfScanWorker(model){
-  const units=model.units.map(row=>new Float32Array(row));
+  // Weights in PyTorch OIHW order. The worker is created lazily and reused.
+  function createNetwork(){
+    const decode=b64=>Uint8Array.from(atob(b64),c=>c.charCodeAt(0));
+    const net=new WebAssembly.Instance(new WebAssembly.Module(decode(model.kernel))).exports;
+    const params=decode(model.params);
+    new Uint8Array(net.memory.buffer,net.weights(),params.length).set(params);
+    net.prepare();
+    return net;
+  }
+  const net=createNetwork(),block=256;
+  function predictStrip(a,w,h,sy){
+    // Five 3x3 layers after pixel unshuffle need ten source pixels on each
+    // side. Keep even phase, replicate only the outermost page boundary and
+    // discard the overlap. No full-page activation maps.
+    const pad=10,bh=Math.min(block,h-sy),height=((bh+1)&~1)+2*pad;
+    const out=new Int8Array(w*bh);
+    for(let sx=0;sx<w;sx+=block){
+      const bw=Math.min(block,w-sx),pitch=((bw+1)&~1)+2*pad;
+      const offset=net.buffer(pitch,height);
+      if(!offset)throw Error('Invalid scan tile');
+      const data=new Float32Array(net.memory.buffer,offset,pitch*height);
+      let low=255,high=0;
+      for(let y=0;y<height;y++){
+        const line=Math.max(0,Math.min(h-1,y+sy-pad))*w;
+        for(let x=0;x<pitch;x++){
+          const v=a[line+Math.max(0,Math.min(w-1,sx+x-pad))];
+          low=Math.min(low,v);high=Math.max(high,v);
+          data[y*pitch+x]=(235-v)/192;
+        }
+      }
+      if(high===low)continue;
+      if(!net.run(pitch,height))throw Error('Scan inference failed');
+      for(let y=0;y<bh;y++)for(let x=0;x<bw;x++){
+        const correction=data[(y+pad)*pitch+x+pad]*192;
+        out[y*w+sx+x]=Math.round(Math.max(-85,Math.min(127,correction)));
+      }
+    }
+    return out;
+  }
+  // Measure fine ridges in overlapping windows. Blurred reverse print has
+  // little local relief. To distinguish mottling from pale ink, also measure
+  // noise on the light side of the estimated paper level.
+  function evidence(a,w,h,paper,pixels){
+    // Interpolating a scan spreads a stroke over more pixels. The contrast
+    // across a fixed three-pixel radius falls as the linear scale increases.
+    const zoom=Math.max(0,Math.min(1,(Math.sqrt(w*h/pixels)-1)/.4));
+    const threshold=14-6*zoom,transition=4+2*zoom;
+    const stride=Math.ceil(w/8)+1,rows=Math.ceil(h/8)+1;
+    const values=new Float32Array(stride*rows);
+    for(let y=0;y<rows;y++)for(let x=0;x<stride;x++){
+      const cx=Math.min(w-1,x*8),cy=Math.min(h-1,y*8);
+      let total=0,n=0,ridge=0;
+      for(let j=Math.max(3,cy-8);j<Math.min(h-3,cy+8);j+=2){
+        for(let i=Math.max(3,cx-8);i<Math.min(w-3,cx+8);i++){
+          const p=j*w+i,v=a[p];
+          const west=a[p-3]+a[p-3-w]+a[p-3+w],east=a[p+3]+a[p+3-w]+a[p+3+w];
+          const north=a[p-3*w]+a[p-3*w-1]+a[p-3*w+1],south=a[p+3*w]+a[p+3*w-1]+a[p+3*w+1];
+          const dx=.7*Math.min(west,east)+.3*Math.max(west,east)-v-a[p-w]-a[p+w];
+          const dy=.7*Math.min(north,south)+.3*Math.max(north,south)-v-a[p-1]-a[p+1];
+          ridge=Math.max(ridge,dx,dy);
+          total+=Math.max(0,Math.min(10,v-paper-3));n++;
+        }
+      }
+      const grain=Math.max(0,Math.min(1,(total/n-.22)/.38));
+      values[y*stride+x]=Math.min(1,Math.max(0,(ridge/3-threshold)/transition))*(1-grain);
+    }
+    return (x,y)=>{
+      const p=(y>>3)*stride+(x>>3),dx=(x&7)/8,dy=(y&7)/8;
+      return (values[p]*(1-dx)+values[p+1]*dx)*(1-dy)+
+        (values[p+stride]*(1-dx)+values[p+stride+1]*dx)*dy;
+    };
+  }
   // Estimate illumination from the lighter part of each tile. Combine the
   // long row/column profiles to avoid treating an inset picture as a shadow.
   function balancePaper(ctx,luma,w,h,tint){
@@ -28,7 +99,7 @@ function jfPdfScanWorker(model){
     for(let i=0;i<nx;i++)cols[i]=quantile(Float32Array.from(rows,(_,j)=>levels[j*nx+i]),.7);
     const middle=quantile(rows.slice(),.7),bright=quantile(levels.slice(),.9);
     const target=Math.min(242,Math.max(bright,tint?232:0));
-    if(!tint&&Math.min(...rows,...cols)>=target-12)return;
+    if(!tint&&Math.min(...rows,...cols)>=target-12)return middle;
     // Interpolate between cell centres, including margins and strip seams.
     function profile(cells,length){
       const values=new Float32Array(length);
@@ -49,15 +120,10 @@ function jfPdfScanWorker(model){
       return values;
     }
     const across=profile(cols,w),down=profile(rows,h);
-    // Retain two original rows to distinguish sharp faint marks from
-    // diffuse show-through, even at the boundary between two strips.
-    const history=new Uint8Array(w*2);
     for(let y=0;y<h;y+=256){
       const strip=ctx.getImageData(0,y,w,Math.min(256,h-y)),rgba=strip.data;
       for(let row=0;row<strip.height;row++)for(let x=0;x<w;x++){
         const p=(y+row)*w+x,i=(row*w+x)*4,v=luma[p];
-        const slot=p%(2*w),above=history[slot];
-        history[slot]=v;
         const base=across[x]+down[y+row]-middle;
         if(base<90||v<60)continue;
         const r=rgba[i],g=rgba[i+1],b=rgba[i+2];
@@ -69,16 +135,7 @@ function jfPdfScanWorker(model){
         const depth=Math.max(0,base-v);
         const gain=Math.min(85,Math.max(0,target-base))*.89;
         const light=Math.max(0,1-Math.max(0,depth-14)/110);
-        // Feather the lift near dark ink and illustrations. Gently reduce
-        // low-contrast background haze without thresholding pencil marks.
-        let haze=0;
-        if(depth<30&&x>1&&x<w-2&&p>=2*w&&p<luma.length-2*w){
-          const below=luma[p+2*w],left=history[slot-2],right=luma[p+2];
-          const edge=Math.max(Math.abs(above-v),Math.abs(below-v),Math.abs(left-v),Math.abs(right-v));
-          const nearby=base-Math.min(v,above,below,left,right);
-          haze=depth*.64*Math.max(0,Math.min(1,(26-nearby)/10,(15-edge)/9));
-        }
-        const lift=strength*(gain*light*light+haze);
+        const lift=strength*gain*light*light;
         const fade=tint ? .52*light*strength : 0;
         rgba[i]=r+lift+(v-r)*fade;
         rgba[i+1]=g+lift+(v-g)*fade;
@@ -87,6 +144,7 @@ function jfPdfScanWorker(model){
       }
       ctx.putImageData(strip,0,y);
     }
+    return Math.max(middle,target);
   }
   function enhance({bitmap,pixels}){
     // PDF.js can replicate individual pixels at high zoom. Sample the centre
@@ -132,81 +190,67 @@ function jfPdfScanWorker(model){
     // Skip full-page photos, dark artwork and predominantly coloured pages.
     const tint=warm>samples*.52?{rg:rg/warm,gb:gb/warm}:null;
     if(paper<samples*.52||color-(tint?warmColor:0)>samples*.22)return null;
-    balancePaper(ctx,luma,w,h,tint);
-    const a=luma;
-    const ring=(p,x,y)=>(a[p-x]+a[p+x]+a[p-y]+a[p+y])*.25;
-    const direction=(p,x,y)=>Math.abs(a[p-x]+a[p+x]-a[p-y]-a[p+y])*.5;
-    const slope=(p,x,y)=>(Math.abs(a[p-x]-a[p+x])+Math.abs(a[p-y]-a[p+y]))*.5;
-    const column=p=>(a[p]+a[p-w]+a[p+w])/3;
-    const line=p=>(a[p]+a[p-1]+a[p+1])/3;
-    for(let y=7;y<h-7;y+=256){
-      const strip=ctx.getImageData(0,y,w,Math.min(256,h-7-y)),rgba=strip.data;
-      for(let row=0;row<strip.height;row++)for(let x=7;x<w-7;x++){
-        const p=(y+row)*w+x,v=a[p];
-        const low=Math.min(a[p-2],a[p+2],a[p-w*2],a[p+w*2],a[p-4],a[p+4],a[p-w*4],a[p+w*4]);
-        const high=Math.max(a[p-2],a[p+2],a[p-w*2],a[p+w*2],a[p-4],a[p+4],a[p-w*4],a[p+w*4]);
-        const span=Math.max(v,high)-Math.min(v,low);
-        if(span<=1)continue;
-        const i=(row*w+x)*4,r=rgba[i],g=rgba[i+1],b=rgba[i+2];
+    const background=balancePaper(ctx,luma,w,h,tint);
+    const a=luma,confidence=evidence(a,w,h,background,pixels);
+    const col=q=>a[q]+a[q-w]+a[q+w];
+    const line=q=>a[q]+a[q-1]+a[q+1];
+    const across=(q,d)=>Math.min(a[q-d],a[q+d])-a[q];
+    const along=(p,d,n)=>Math.min(across(p-d,n),across(p,n),across(p+d,n));
+    for(let y=0;y<h;y+=block){
+      const corrections=predictStrip(a,w,h,y);
+      const strip=ctx.getImageData(0,y,w,Math.min(block,h-y)),rgba=strip.data;
+      for(let row=Math.max(0,4-y);row<strip.height&&y+row<h-4;row++)for(let x=4;x<w-4;x++){
+        const k=row*w+x,p=y*w+k,v=a[p];
+        const left=a[p-2],right=a[p+2],up=a[p-w*2],down=a[p+w*2];
+        const west=a[p-4],east=a[p+4],north=a[p-w*4],south=a[p+w*4];
+        const low=Math.min(v,left,right,up,down,west,east,north,south);
+        const high=Math.max(v,left,right,up,down,west,east,north,south);
+        const span=high-low;
+        if(span===255)continue;
+        const i=k*4,r=rgba[i],g=rgba[i+1],b=rgba[i+2];
         const colored=Math.max(r,g,b)-Math.min(r,g,b)>54;
         let highlightInk=1;
         if(colored){
-          // Permit dark print inside a yellow highlighter stroke. Demand
-          // lighter pixels on BOTH sides so its border doesn't turn black.
+          // Permit print under yellow highlighter, excluding the border.
           if(Math.min(r,g)-b<44||Math.abs(r-g)>32||v>=184)continue;
-          const surround=Math.max(Math.min(a[p-4],a[p+4]),Math.min(a[p-w*4],a[p+w*4]));
+          const surround=Math.max(Math.min(west,east),Math.min(north,south));
           highlightInk=Math.min(.85,(184-v)/24,(surround-v-10)/24);
           if(highlightInk<=0)continue;
         }
-        const d1=v-ring(p,1,w),d2=v-ring(p,w-1,w+1);
-        const d3=v-ring(p,2,w*2),d4=v-ring(p,w*2-2,w*2+2);
-        const d5=v-ring(p,4,w*4),d6=v-ring(p,w*4-4,w*4+4);
-        // Neighbouring pixels in a stroke agree. In a grainy paper patch,
-        // use a bounded local average instead of running the neural network.
-        let weight=Math.min(1,Math.max(0,(span-12)/34)),paperDelta=0;
-        if(v>165&&span<58){
-          const signal=Math.abs((d1+d2-d5-d6)*.5);
-          const support=Math.min(1,Math.max(0,(signal-3)/12,(span-25)/21));
-          weight*=support;
-          paperDelta=(1-support)*Math.max(-5,Math.min(5,-.3*d1-.45*d3));
+        // Keep the model anchored to actual ink. A dark centre flanked by
+        // lighter paper is evidence even when the whole line is very faint.
+        const ink=high-v;
+        const ridge=Math.max(Math.min(left,right),Math.min(up,down),Math.min(west,east),Math.min(north,south))-v;
+        let support=Math.min(1,Math.max(confidence(x,y+row),(span-26)/24));
+        // A long, faint rule can have no strong feature anywhere in the
+        // patch. Preserve its centre if the same ridge continues both ways.
+        if(support<1&&ridge>4&&ink<32){
+          const rule=Math.max(along(p,4,3*w),along(p,4*w,3));
+          // An isolated dot has lighter paper on all four sides.
+          const dot=Math.min(across(p,3),across(p,3*w));
+          support=Math.min(1,Math.max(support,(rule-5)/6,(dot-6)/14));
         }
-        if(weight===0){
-          rgba[i]+=paperDelta;rgba[i+1]+=paperDelta;rgba[i+2]+=paperDelta;
-          continue;
+        const signal=Math.max(0,Math.min(1,(Math.max(ridge,ink*.86)-7)/10+support*.42));
+        const floor=Math.max(0,Math.min(40,(ink-5)*1.55,(ridge-1)*3,(58-ink)*2));
+        let delta=Math.max(-Math.min(ink*.5,48),Math.min(ink*8,corrections[k]));
+        if(ridge>3)delta=Math.max(floor,delta);
+        // Test whole runs on both sides. A single light pixel at a crossing
+        // should never punch a hole in an otherwise continuous stroke.
+        if(ink>8){
+          const gap=Math.max(col(p)-Math.max(col(p-1),col(p+1)),line(p)-Math.max(line(p-w),line(p+w)))/3;
+          if(gap>4)delta+=(Math.min(delta,-Math.min(ink,gap*1.5,30))-delta)*Math.min(1,(gap-4)/10);
         }
-        const d7=v-ring(p,7,w*7),d8=v-low,d9=high-v;
-        const d10=direction(p,2,w*2),d11=direction(p,4,w*4);
-        const d12=direction(p,w-1,w+1),d13=direction(p,w*2-2,w*2+2);
-        const d14=slope(p,1,w),d15=slope(p,2,w*2);
-        // Compare neighbouring three-pixel runs on both sides. This lets
-        // the model distinguish the gap in 目 from an isolated white speck.
-        const c=column(p),s=line(p);
-        const l1=column(p-1),r1=column(p+1),t1=line(p-w),b1=line(p+w);
-        const l2=column(p-2),r2=column(p+2),t2=line(p-w*2),b2=line(p+w*2);
-        const gap1=Math.max(c-Math.max(l1,r1),s-Math.max(t1,b1));
-        const ink1=Math.max(Math.min(l1,r1)-c,Math.min(t1,b1)-s);
-        const gap2=Math.max(c-Math.max(l2,r2),s-Math.max(t2,b2));
-        const ink2=Math.max(Math.min(l2,r2)-c,Math.min(t2,b2)-s);
-        let delta=model.bias;
-        for(let k=0;k<units.length;k++){
-          const u=units[k];
-          const activation=v*u[0]+d1*u[1]+d2*u[2]+d3*u[3]+d4*u[4]+d5*u[5]+
-            d6*u[6]+d7*u[7]+d8*u[8]+d9*u[9]+d10*u[10]+d11*u[11]+
-            d12*u[12]+d13*u[13]+d14*u[14]+d15*u[15]+gap1*u[16]+ink1*u[17]+
-            gap2*u[18]+ink2*u[19]+u[20];
-          delta+=Math.max(0,activation)*u[21];
+        // Suppress show-through at the end. The network and the stroke
+        // checks above always see the same uninterrupted, balanced scan.
+        if(delta>0)delta*=signal*(1+.4*Math.max(0,Math.min(1,(54-span)/20)));
+        if(support<1||signal<1){
+          const smooth=(a[p-1]+a[p+1]+a[p-w]+a[p+w]+left+right+up+down)*.125-v;
+          const haze=Math.max(0,Math.min(12,background-v,(v-background+28)*1.5));
+          delta=delta*support-smooth*.7*(1-support)-haze*.68*(1-support*signal);
         }
-        // Reopen the gaps between strokes without whitening the paper.
-        const lift=Math.min(32,Math.max(0,d9),Math.max(0,d3*2+d4));
-        delta=Math.min(lift,Math.max(-118,delta*1.18+d3*.45-Math.min(64,Math.max(0,d9))*.15));
-        if(gap1>2&&d9>20&&delta<0){
-          const keep=Math.min(.8,(gap1-2)/10)*Math.min(1,(d9-20)/36);
-          delta+=(Math.min(26,d9,(gap1-2)*1.4)-delta)*keep;
-        }
-        // Crisp black-on-white edges already have enough contrast.
-        delta=paperDelta+delta*weight*Math.min(1,(255-span)/110);
-        if(colored)delta=Math.min(0,delta)*highlightInk;
-        rgba[i]+=delta;rgba[i+1]+=delta;rgba[i+2]+=delta;
+        delta*=Math.min(1,(255-span)/110);
+        if(colored)delta=Math.max(0,delta)*highlightInk;
+        rgba[i]-=delta;rgba[i+1]-=delta;rgba[i+2]-=delta;
       }
       ctx.putImageData(strip,0,y);
     }
