@@ -4,7 +4,15 @@
 >
 > Immersion first, tools second. A local-first media, reading and note-taking workspace.
 
-**当前版本：v7.225 / Current version: v7.225** · 持续迭代 / Actively evolving
+### 《碎片重组》 · Just Fun 宣传片
+
+https://github.com/user-attachments/assets/783f078f-68bd-406c-877d-fa8b89fae601
+
+58 秒 · [1080p 原片](assets/demo/just-fun-trailer.mp4) · [720p 轻量版](assets/demo/just-fun-preview.mp4) · [用宣传片开发和测试](assets/demo/README.md)
+
+**当前版本：v7.226 / Current version: v7.226** · 持续迭代 / Actively evolving
+
+**v7.226 · 宣传片与演示库**　运行 `npm run demo`，用《碎片重组》的副本体验 Just Fun。演示库与日常媒体库相互独立。[查看验证记录](GOVERNANCE-CHECKPOINT-v7.226.md)。
 
 **v7.225 · 视频封面**　文件名按内容收紧，已评分的视频用一颗金星和分数标记。悬停或键盘聚焦时展开半星评分、作者、标签、多开和更多操作。触屏保留直接操作。[查看验证记录](GOVERNANCE-CHECKPOINT-v7.225.md)。
 

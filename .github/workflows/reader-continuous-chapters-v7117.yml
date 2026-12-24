@@ -52,6 +52,8 @@ jobs:
           node tests/paged-forward-boundary-v7103.js
       - name: Install locked dependencies
         run: npm ci --no-audit --no-fund
+      - name: Verify the trailer and isolated demo library
+        run: npm run test:demo
       - name: Verify original EPUB print and build
         run: |
           npm run test:reading-print
