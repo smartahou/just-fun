@@ -35,7 +35,7 @@ const jfRemote=(()=>{
   }
   function snapshot(kind){
     if(kind==='book')return bookPosition();
-    const item=getCurrentFeedItem(),v=getCurrentFeedVideo();
+    const item=getCurrentFeedItem(),v=feedAudibleVideo();
     if(boost&&boost.video!==v)release();
     if(!item||!document.getElementById('feedOverlay').classList.contains('open'))return null;
     const duration=Number.isFinite(v?.duration)?v.duration:0,time=v?.currentTime||0;
@@ -67,8 +67,11 @@ const jfRemote=(()=>{
       }
       return;
     }
-    if(step){release();stepFeed(step);return;}
-    const v=getCurrentFeedVideo();
+    if(step){
+      release();
+      return fullscreenVideoElement()?stepNativeFullscreen(step):stepFeed(step);
+    }
+    const v=feedAudibleVideo();
     if(!v)return;
     switch(action){
       case 'boost':if(value===true)hold(v);break;
@@ -148,6 +151,7 @@ const jfRemote=(()=>{
       el.style.setProperty('--fill',100*value+'%');
     }
     paint=position=>{
+      if(video&&position.title!==state.title)cancel();
       state=position;
       get('Title').textContent=state.title;
       const progress=clamp(state.progress||0,0,1);
@@ -186,9 +190,13 @@ const jfRemote=(()=>{
       }
     };
     listen(get('Stop'),'click',()=>{cancel();stop();});
-    for(const name of ['Next','Prev','Mute','Favorite']){
-      if(get(name))listen(get(name),'click',()=>emit(name.toLowerCase()));
+    for(const name of ['Next','Prev']){
+      // Cancel the pending single tap and end a second finger's speed hold
+      // before navigation. A keyboard click has no pointerdown.
+      listen(get(name),'pointerdown',cancel);
+      listen(get(name),'click',()=>{cancel();emit(name.toLowerCase());});
     }
+    if(video)for(const id of ['Mute','Favorite'])listen(get(id),'click',()=>emit(id.toLowerCase()));
     if(video)for(const [id,delta] of [['Louder',.1],['Quieter',-.1]]){
       listen(get(id),'click',()=>{
         const level=clamp(volume.valueAsNumber+delta,0,1);

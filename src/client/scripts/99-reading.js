@@ -486,7 +486,6 @@ document.getElementById('jfPdfFit').addEventListener('click',()=>jfDeskPdfScale(
 async function jfDeskOpenReader(bookId,chapter,relay=null){
   window.JFEpubSelection?.reset?.();
   jfDeskPdfClear();jfDeskPdfInfo=null;jfDeskPdfZoom=1;
-  if(relay?.zoom)jfDeskPdfZoom=relay.zoom;
   jfReadRawText='';jfReadRawToDisplay=null;jfReadVisualText='';jfReadHtml='';
   document.getElementById('jfReadExcerpt').disabled=false;
   jfPdfJsMarksListClose();document.getElementById('jfPdfMarksListToggle').hidden=true;
@@ -566,6 +565,15 @@ async function jfDeskOpenReader(bookId,chapter,relay=null){
     if(outline.nativePdf){
       jfReadText.hidden=true;
       const saved=jfDeskWorkspace.progress[bookId];
+      // Both desk cards and tablet handoffs restore before PDF.js creates
+      // page elements or chooses the resolution of the first scan.
+      if(relay){
+        jfDeskPdfZoom=relay.zoom||1;
+        jfPdfJsState.night=relay.night===true;
+        jfPdfJsState.sharp=relay.sharp?1:0;
+        document.getElementById('jfPdfNight').setAttribute('aria-pressed',String(jfPdfJsState.night));
+        document.getElementById('jfPdfSharpen').setAttribute('aria-pressed',String(!!jfPdfJsState.sharp));
+      }
       try{
         // Use version-matched PDF.js in the SAME browser on Windows, Linux and macOS.
         // Never treat OS Poppler/PowerShell rasterization as the primary reader.
@@ -597,7 +605,7 @@ async function jfDeskOpenReader(bookId,chapter,relay=null){
       const savedScroll=explicit?null:(Number.isFinite(saved?.scroll)?saved.scroll:null);
       const savedAnchorY=explicit?null:(Number.isFinite(saved?.anchorY)?saved.anchorY:null);
       await jfDeskShowChapter(Math.max(0,Math.min(outline.chapters.length-1,start)),ratio,
-        explicit?null:(saved?.offset??null),savedScroll,savedAnchorY);
+        explicit?null:(saved?.offset??null),savedScroll,savedAnchorY,relay?.spreadStart);
     }
     document.getElementById('jfReadBack').focus({preventScroll:true});
     if(document.getElementById('jfReadError').hidden)jfRememberDeskItem();
@@ -777,11 +785,12 @@ function jfDeskFlowAppend(n){
 }
 async function jfDeskFlowPrepend(n,{keepScroll=false,fromRestore=false}={}){
   if(jfDeskRestoring&&!fromRestore)return false;
-  const bookId=jfDeskBook?.id,session=jfDeskSession;
+  const bookId=jfDeskBook?.id,session=jfDeskSession,epoch=jfDeskEpoch;
   if(!bookId)return false;
   if(jfDeskPaperOmittedChapter(n))return false;
   const html=await jfDeskFlowFetchOnce(n);
   if(html===false||jfDeskSession!==session||jfDeskBook?.id!==bookId)return false;
+  if(fromRestore&&epoch!==jfDeskEpoch)return false;
   if(jfDeskFlow.some(x=>x.n===n))return false;
   const sec=jfDeskFlowSection(n,html);
   const before=jfReadCenter.scrollHeight,top=jfReadCenter.scrollTop;
@@ -791,7 +800,7 @@ async function jfDeskFlowPrepend(n,{keepScroll=false,fromRestore=false}={}){
   if(!keepScroll)jfReadCenter.scrollTop=top+(jfReadCenter.scrollHeight-before);
   // Wait until the page list has been atomically replaced before a boundary
   // navigation uses it; the old fire-and-forget path raced the next click.
-  if(jfDeskPaged){
+  if(jfDeskPaged&&!fromRestore){
     await jfDeskPagedLayout(true,'prepend');
     if(jfDeskSession===session&&jfDeskBook?.id===bookId&&
        jfDeskPaged&&!jfDeskPublishedSections.includes(n))
@@ -821,7 +830,7 @@ function jfDeskFlowVisible(){
   }
   return null;
 }
-async function jfDeskShowChapterFlow(number,ratio=0,offset=null,scroll=null,anchorY=null){
+async function jfDeskShowChapterFlow(number,ratio=0,offset=null,scroll=null,anchorY=null,spreadStart=null){
   number=jfDeskPaperFirstReadable(number);
   const epoch=++jfDeskEpoch;
   const bookId=jfDeskBook.id;
@@ -870,6 +879,16 @@ async function jfDeskShowChapterFlow(number,ratio=0,offset=null,scroll=null,anch
   await new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve)));
   if(!alive())return;
   if(jfDeskPaged){
+    // Rebuild a surface spread's bounded chapter prefix before the one layout.
+    // A missing neighbour must never prevent opening the target chapter.
+    if(Number.isSafeInteger(spreadStart)&&spreadStart>=0&&number-spreadStart<JF_FLOW_MAX){
+      for(let n=number-1;n>=spreadStart;n--){
+        if(jfDeskPaperOmittedChapter(n))continue;
+        const loaded=await jfDeskFlowPrepend(n,{keepScroll:true,fromRestore:true}).catch(()=>false);
+        if(!alive())return;
+        if(!loaded)break;
+      }
+    }
     await jfDeskPagedLayout(false,'restore');
     if(!alive())return;
     const valid=Number.isSafeInteger(offset)&&offset>=0;
@@ -974,13 +993,13 @@ async function jfDeskFlowOnScroll(){
   if(checkAgain||(loaded&&forward&&c.scrollHeight-c.clientHeight-c.scrollTop<=1))
     jfDeskFlowOnScroll();
 }
-async function jfDeskShowChapter(number,ratio=0,offset=null,scroll=null,anchorY=null){
+async function jfDeskShowChapter(number,ratio=0,offset=null,scroll=null,anchorY=null,spreadStart=null){
   if(jfDeskOutline?.nativePdf)return jfDeskShowPdfPage(number);
   if(!jfDeskBook||!jfDeskOutline||number<0||number>=jfDeskOutline.chapters.length)return;
   number=jfDeskPaperFirstReadable(number);
   // EPUB always uses the normal chapter-window flow; TXT has its own prose
   // branch. The retired screenshot mode no longer redirects EPUB reads.
-  if(jfDeskOutline.format==='EPUB')return jfDeskShowChapterFlow(number,ratio,offset,scroll,anchorY);
+  if(jfDeskOutline.format==='EPUB')return jfDeskShowChapterFlow(number,ratio,offset,scroll,anchorY,spreadStart);
   const epoch=++jfDeskEpoch;
   try{
     const data=await jfDeskApi('chapter?id='+encodeURIComponent(jfDeskBook.id)+'&chapter='+number);

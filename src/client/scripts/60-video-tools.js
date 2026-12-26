@@ -1374,6 +1374,10 @@ function pauseInactiveFeedVideos(activeSection) {
   }
   const expected=feedAudibleVideo();
   silenceOtherFeedVideos(expected);
+  if(expected&&jfFeedSwitchMute?.key===currentFeedKey){
+    expected.muted=jfFeedSwitchMute.muted;
+    jfFeedSwitchMute=null;
+  }
   if (expected && expected.dataset.loaded==='1' && expected.paused &&
       !document.querySelector('.shotStudioBack')) {
     expected.play().catch(()=>{});

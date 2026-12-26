@@ -92,10 +92,6 @@ async function jfRelayOpenBook(book,position){
   jfDeskSaveFailed=false;
   jfDeskPrefs=point.prefs;
   jfApplyTextReadingPrefs();
-  jfPdfJsState.night=point.night;
-  jfPdfJsState.sharp=point.sharp?1:0;
-  document.getElementById('jfPdfNight').setAttribute('aria-pressed',String(point.night));
-  document.getElementById('jfPdfSharpen').setAttribute('aria-pressed',String(point.sharp));
   await jfDeskOpenReader(book.id,undefined,point);
   if(jfDeskBook?.id!==book.id||!document.getElementById('jfReadError').hidden)
     throw Error('接力书籍打开失败');

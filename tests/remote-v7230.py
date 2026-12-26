@@ -48,6 +48,85 @@ def swipe(phone, dx, dy):
     phone.mouse.up()
 
 
+def switch_video(desktop, phone, key):
+    # Observe mute at the actual call boundary. Checking it after metadata or
+    # the next remote status event would miss a short burst of sound.
+    desktop.evaluate("""()=>{
+        const play=HTMLMediaElement.prototype.play;
+        window.feedPlays=[];
+        HTMLMediaElement.prototype.play=function(...args){
+            if(this.matches('.feedVideo'))feedPlays.push([this.dataset.itemKey,this.muted]);
+            return play.apply(this,args);
+        };
+    }""")
+    swipe(phone, -90, 0)
+    desktop.wait_for_function('k=>currentFeedKey!==k && getCurrentFeedVideo()?.readyState>=2', arg=key)
+    second = desktop.evaluate('currentFeedKey')
+    desktop.wait_for_function('k=>feedPlays.some(([id])=>id===k)', arg=second)
+    plays = desktop.evaluate('feedPlays.filter(([id])=>id===currentFeedKey)')
+    assert all(muted for _, muted in plays), plays
+    phone.locator('#jfRemoteMute').tap()
+    desktop.wait_for_function('!getCurrentFeedVideo().muted')
+    desktop.evaluate('feedPlays.length=0')
+    swipe(phone, 90, 0)
+    desktop.wait_for_function('k=>currentFeedKey===k && getCurrentFeedVideo()?.readyState>=2', arg=key)
+    desktop.wait_for_function('k=>feedPlays.some(([id])=>id===k)', arg=key)
+    plays = desktop.evaluate('feedPlays.filter(([id])=>id===currentFeedKey)')
+    assert all(not muted for _, muted in plays), plays
+    print('PASS mute and unmute precede playback in both directions', flush=True)
+
+    desktop.evaluate('getCurrentFeedVideo().requestFullscreen()')
+    desktop.wait_for_function('!!fullscreenVideoElement()')
+    commands = []
+    def record(request):
+        if request.url.endswith('/api/relay/command'):
+            commands.append(request.post_data_json['action'])
+    phone.on('request', record)
+    # The first tap is still waiting for a possible double-tap when the
+    # user presses Next. It must not pause the newly selected clip.
+    touch = phone.locator('#jfRemoteTouch')
+    touch.tap()
+    phone.locator('#jfRemoteNext').tap()
+    desktop.wait_for_function('k=>currentFeedKey!==k && !nativeFullscreenSwitching', arg=key)
+    actual = desktop.evaluate("""()=>[nativeFullscreenKey,fullscreenVideoElement().dataset.itemKey]""")
+    assert actual == [second, second], actual
+    expect(phone.locator('#jfRemoteTitle')).to_have_text(desktop.evaluate("jfRemote.snapshot('video').title"))
+    phone.locator('#jfRemoteMute').tap()
+    desktop.wait_for_function('fullscreenVideoElement().muted')
+    expect(phone.locator('#jfRemoteMute')).to_have_attribute('aria-pressed', 'true')
+    assert 'toggle' not in commands and 'next' in commands, commands
+    touch.tap()
+    desktop.wait_for_function('fullscreenVideoElement().paused')
+    expect(touch).to_have_attribute('aria-label', '播放')
+    desktop.evaluate('fullscreenVideoElement().playbackRate=1.75')
+    expect(phone.locator('#jfRemoteRate')).to_have_text('1.75×')
+    track = phone.locator('#jfRemoteSeek').bounding_box()
+    phone.mouse.click(track['x'] + track['width']*.65, track['y'] + track['height']/2)
+    desktop.wait_for_function("""()=>{const v=fullscreenVideoElement();
+        return !v.seeking && Math.abs(v.currentTime/v.duration-.65)<.05}""")
+    assert desktop.evaluate("""()=>{const v=fullscreenVideoElement(),desk=jfDeskItems.current();
+        return desk.id===v.dataset.itemKey && desk.position.rate===v.playbackRate &&
+            Math.abs(desk.position.time-v.currentTime)<.05}""")
+    desktop.evaluate('document.exitFullscreen()')
+    desktop.wait_for_function('!fullscreenVideoElement() && !nativeFullscreenKey')
+    assert desktop.evaluate('getCurrentFeedVideo().muted')
+    print('PASS native fullscreen source, controls, desk capture and no delayed tap', flush=True)
+
+    # A second finger can press Previous during the long press. Keep the
+    # first pointer down until the next clip has played past two heartbeats.
+    touch.hover()
+    phone.mouse.down()
+    desktop.wait_for_function('getCurrentFeedVideo().playbackRate===2')
+    phone.locator('#jfRemotePrev').evaluate('el=>el.click()')
+    desktop.wait_for_function('k=>currentFeedKey===k && !getCurrentFeedVideo().paused', arg=key)
+    start = desktop.evaluate('getCurrentFeedVideo().currentTime')
+    desktop.wait_for_function('t=>Math.abs(getCurrentFeedVideo().currentTime-t)>.8', arg=start)
+    assert desktop.evaluate('getCurrentFeedVideo().playbackRate===1')
+    phone.mouse.up()
+    phone.remove_listener('request', record)
+    print('PASS switching cancels speed hold even before pointer release', flush=True)
+
+
 def video(desktop, phone):
     cards = desktop.locator('#grid .jfCoverTile')
     expect(cards).to_have_count(2, timeout=15000)
@@ -93,10 +172,7 @@ def video(desktop, phone):
     finally:
         phone.context.set_offline(False)
     print('PASS remote play, pause, double-tap favorite, volume, mute, seek and temporary speed', flush=True)
-    swipe(phone, -90, 0)
-    desktop.wait_for_function('k=>currentFeedKey!==k && getCurrentFeedVideo()?.readyState>=2', arg=key)
-    swipe(phone, 90, 0)
-    desktop.wait_for_function('k=>currentFeedKey===k && getCurrentFeedVideo()?.readyState>=2', arg=key)
+    switch_video(desktop, phone, key)
     desktop.evaluate('getCurrentFeedVideo().playbackRate=1.5')
     touch.hover()
     phone.mouse.down()
@@ -105,6 +181,11 @@ def video(desktop, phone):
     desktop.wait_for_function('getCurrentFeedVideo().playbackRate===1.5')
     expect(phone.locator('#jfRemotePad')).to_have_count(0)
     phone.mouse.up()
+    desktop.keyboard.press('Escape')
+    expect(desktop.locator('#feedOverlay.open')).to_have_count(0)
+    cards.first.click()
+    desktop.wait_for_function('getCurrentFeedVideo()?.readyState>=2')
+    assert not desktop.evaluate('getCurrentFeedVideo().muted')
     desktop.keyboard.press('Escape')
     expect(desktop.locator('#feedOverlay.open')).to_have_count(0)
     print('PASS bidirectional swipe and disconnect during hold restores original speed', flush=True)

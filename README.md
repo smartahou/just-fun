@@ -10,7 +10,9 @@ https://github.com/user-attachments/assets/783f078f-68bd-406c-877d-fa8b89fae601
 
 58 秒 · [1080p 原片](assets/demo/just-fun-trailer.mp4) · [720p 轻量版](assets/demo/just-fun-preview.mp4) · [用宣传片开发和测试](assets/demo/README.md)
 
-**当前版本：v7.232 / Current version: v7.232** · 持续迭代 / Actively evolving
+**当前版本：v7.232.1 / Current version: v7.232.1** · 持续迭代 / Actively evolving
+
+**v7.232.1 · 全屏遥控与书桌续读**　手机可切换电脑原生全屏视频，静音状态随播放延续。书桌恢复 PDF 的缩放、夜览和扫描增强，也会记住仿纸书跨章节排版的起点，减少切回时的页码跳动。[验证记录](GOVERNANCE-CHECKPOINT-v7.232.1.md)。
 
 **v7.232 · 悬停与编辑焦点**　移出时玻璃反光和书桌按钮底色平滑淡出。用键盘操作画中画时，移走鼠标仍能看到当前控件。编辑时间轴标注时，鼠标经过另一条标注也能保留草稿。[验证记录](GOVERNANCE-CHECKPOINT-v7.232.md)。
 

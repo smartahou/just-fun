@@ -38,7 +38,7 @@
   function reference(i){
     if(!kinds.includes(i?.kind)||!/^[\da-f]{16,32}$/i.test(i.id))return null;
     const p={};
-    for(const k of ['time','rate','chapter','ratio','x','y','zoom','offset','anchorY','mode','night','sharp','capturedAt']){
+    for(const k of ['time','rate','chapter','ratio','x','y','zoom','offset','anchorY','spreadStart','mode','night','sharp','capturedAt']){
       const v=i.position?.[k];
       if(Number.isFinite(v)||typeof v==='boolean'||(k==='mode'&&/^[a-z-]{1,16}$/i.test(v)))p[k]=v;
     }
@@ -359,7 +359,7 @@
     currentKey=current?key(current):'';
     if(current)remember(current);
     if(current?.kind==='video'){
-      const v=getCurrentFeedVideo();
+      const v=feedAudibleVideo();
       if(v&&!v.paused){pause=v;v.pause();}
       setStudioFeedPanel('tools',false);
     }
@@ -383,7 +383,7 @@
     if(!lightbox.hidden)closePreview();
     ++epoch;pick(false);drag=null;
     desk.close();
-    if(resume&&pause&&pause===getCurrentFeedVideo())pause.play().catch(()=>{});
+    if(resume&&pause&&pause===feedAudibleVideo())pause.play().catch(()=>{});
     pause=null;tiles.clear();items.clear();stage.replaceChildren();dock.replaceChildren();
   }
   async function activate(k){

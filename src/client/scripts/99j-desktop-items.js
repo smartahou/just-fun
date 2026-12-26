@@ -48,8 +48,12 @@ const jfDeskItems=(()=>{
     const capturedAt=Number.isFinite(point.capturedAt)?point.capturedAt:0;
     if(saved?.updatedAt>capturedAt)return null;
     const {chapter,ratio,offset,anchorY,mode,x,y,zoom,night,sharp}=jfRelayReadPoint(point);
-    return Number.isFinite(point.y)?{chapter,ratio,x,y,zoom,night,sharp,capturedAt}:
-      {chapter,ratio,mode,offset,anchorY,capturedAt};
+    if(Number.isFinite(point.y))return {chapter,ratio,x,y,zoom,night,sharp,capturedAt};
+    const here={chapter,ratio,mode,offset,anchorY,capturedAt};
+    const start=point.spreadStart;
+    if(mode==='paged'&&Number.isSafeInteger(start)&&start>=0&&start<chapter&&chapter-start<JF_FLOW_MAX)
+      here.spreadStart=start;
+    return here;
   }
   function bookItem(book,position,saved){
     position=bookPoint(position,saved);
@@ -89,6 +93,9 @@ const jfDeskItems=(()=>{
     if(!jfReader.hidden&&jfDeskBook){
       const point=jfRelayBookPosition();
       if(!point)return null;
+      // Adjacent EPUB chapters can share a physical leaf. The same offset
+      // repaginates differently when resumed from a later source chapter.
+      if(jfDeskPaged&&jfDeskOutline.format==='EPUB')point.spreadStart=jfDeskPublishedSections[0];
       const total=jfPdfJsState.doc?.numPages||jfDeskOutline.chapters.length;
       return bookItem(jfDeskBook,{...point,capturedAt:Date.now()},{total});
     }
@@ -97,7 +104,7 @@ const jfDeskItems=(()=>{
       return photo?mediaItem(photo):null;
     }
     if(document.getElementById('feedOverlay').classList.contains('open'))
-      return activeVideo(getCurrentFeedItem(),getCurrentFeedVideo());
+      return activeVideo(getCurrentFeedItem(),feedAudibleVideo());
     return null;
   }
 

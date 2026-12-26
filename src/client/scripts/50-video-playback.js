@@ -241,7 +241,7 @@ function restoreNativeFullscreenHost() {
   }
   applyRotationToVideo(video,origin.rotation || 0);
   if (typeof jfTimelineUpdate === 'function') jfTimelineUpdate(video);
-  return { key:activeKey, seconds:activeSeconds, sameMedia, wasPlaying };
+  return { key:activeKey, seconds:activeSeconds, sameMedia, wasPlaying, muted:video.muted };
 }
 
 // After switching to a different video while native fullscreen is open, the
@@ -565,6 +565,7 @@ function rememberFullscreenState() {
     const currentVideo=currentSection?.querySelector('video.feedVideo');
     if (restored && restored.key === currentFeedKey) {
       if (!restored.sameMedia) {
+        if(currentVideo)currentVideo.muted=restored.muted;
         jfRestoreFullscreenPlaybackTime(restored.key,restored.seconds);
       } else if (currentVideo && typeof jfTimelineUpdate === 'function') {
         jfTimelineUpdate(currentVideo);
@@ -1132,8 +1133,13 @@ let ghostRequestGeneration=0;
 
 // Video-only session state must not follow a different media item.
 // Keep the user's global volume (and mute setting) untouched.
+// The destination may be a preloaded player or may not exist until the
+// virtual window mounts it. Carry mute for this switch only, never an open.
+let jfFeedSwitchMute=null;
 function resetFeedVideoSession(nextKey, force=false) {
   if(!force && nextKey===currentFeedKey) return false;
+  const outgoing=!force&&!fullscreenVideoElement()&&feedAudibleVideo();
+  jfFeedSwitchMute=outgoing?{key:nextKey,muted:outgoing.muted}:null;
   if(currentFeedKey)jfRememberDeskItem();
   jfCloseRatePopup();
   ++ghostRequestGeneration; // invalidate an outstanding FFmpeg request

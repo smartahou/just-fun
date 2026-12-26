@@ -175,6 +175,28 @@ def exercise(page):
     expect(temporary).to_have_count(0)
     print('PASS paste and drop a private image, enlarge, release or retain only until reload')
 
+    # A new browser document has no in-memory PDF toggles. Verify both the
+    # visible page and the controls, not just the serialized position.
+    page.locator(scan+' .jfSurfaceCard').click()
+    relay['pdf_page'](page, 3)
+    page.locator('#jfPdfNight').click()
+    page.locator('#jfPdfSharpen').click()
+    page.evaluate('jfDeskPdfScale(1.45)')
+    relay['pdf_page'](page, 3)
+    page.locator('#jfBookSurface').click()
+    shown(page)
+    page.reload(wait_until='domcontentloaded')
+    page.wait_for_function("!document.body.classList.contains('jfBooting')")
+    page.locator('#jfSurfaceToggle').click()
+    shown(page)
+    page.locator(scan+' .jfSurfaceCard').click()
+    relay['pdf_page'](page, 3)
+    assert page.evaluate('jfDeskPdfZoom===1.45 && jfPdfJsState.night && !!jfPdfJsState.sharp')
+    for button in ['#jfPdfNight', '#jfPdfSharpen']:
+        expect(page.locator(button)).to_have_attribute('aria-pressed', 'true')
+    expect(page.locator('.jfPdfVirtualPage.jfPdfPageNight.jfPdfSharpStrong[data-pdf-index="3"]')).to_be_visible()
+    print('PASS PDF desk resume restores zoom, night and scan enhancement on reload')
+
 
 def main():
     with TemporaryDirectory(prefix='jf-architecture-test-surface-') as tmp, sync_playwright() as pw:
