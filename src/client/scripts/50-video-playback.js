@@ -1134,6 +1134,7 @@ let ghostRequestGeneration=0;
 // Keep the user's global volume (and mute setting) untouched.
 function resetFeedVideoSession(nextKey, force=false) {
   if(!force && nextKey===currentFeedKey) return false;
+  if(currentFeedKey)jfRememberDeskItem();
   jfCloseRatePopup();
   ++ghostRequestGeneration; // invalidate an outstanding FFmpeg request
   ghostPreparing=false;

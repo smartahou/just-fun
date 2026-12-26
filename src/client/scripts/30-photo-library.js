@@ -299,6 +299,7 @@ function showImageViewer(index) {
   viewer.classList.add('open');viewer.setAttribute('aria-hidden','false');
   document.body.classList.add('photoDetailOpen');
   document.querySelector('#photoFilmstrip .isCurrent')?.scrollIntoView({inline:'nearest',block:'center'});
+  jfRememberDeskItem();
 }
 function hideImageViewer() {
   jfResetPhotoFilter();

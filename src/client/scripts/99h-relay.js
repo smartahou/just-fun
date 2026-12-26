@@ -33,6 +33,9 @@
   el('jfBookRelay').innerHTML=icon;
   el('jfVideoRelay').querySelector('span').innerHTML=icon;
   el('jfRelaySymbol').innerHTML=icon;
+  const modes=el('jfRelayModes'),handoff=el('jfRelayModeTransfer'),control=el('jfRelayModeRemote');
+  const remoteIcon='<svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"><rect x="3.5" y="5.5" width="10" height="16" rx="3"/><circle cx="8.5" cy="11" r="2.1"/><path d="M8 18h1m7-11a4 4 0 0 1 1.7 3M17 2.8a8 8 0 0 1 4.5 7"/></svg>';
+  const disconnect=document.createElement('button');
 
   async function request(name,data,keepalive=false){
     // A tablet changing Wi-Fi may leave fetch pending well past the next
@@ -58,6 +61,8 @@
     dialog.dataset.step=mode;
     cancel.hidden=window.jfRelayClient?mode!=='retry':mode==='active';
     pair.hidden=mode!=='pair';
+    modes.hidden=pair.hidden;
+    el('jfRelaySymbol').hidden=!pair.hidden;
     join.hidden=mode!=='join';
     action.hidden=!label;
     action.textContent=label;
@@ -99,6 +104,7 @@
   }
   let host=null;
   const sameBook=s=>!jfReader.hidden&&jfDeskBook?.id===s.id;
+  const remotePosition=s=>s.kind==='book'&&!sameBook(s)?null:jfRemote.snapshot(s.kind);
   async function finish(s,result){
     if(host!==s)return;
     host=null;
@@ -106,7 +112,10 @@
     network.onchange=null;
     link.removeAttribute('href');
     dialog.close();
-    if(s.kind==='book'){
+    if(s.remote){
+      disconnect.hidden=true;
+      jfRemote.release();
+    }else if(s.kind==='book'){
       jfRelayHoldBook(false,!result);
       if(result&&sameBook(s)){
         try{await jfRelayApplyBookPosition(result.position);}
@@ -124,6 +133,7 @@
     const s=host;
     if(!s||s.stopping)return;
     s.stopping=true;
+    if(s.remote)jfRemote.release();
     clearTimeout(s.timer);
     if(!s.session)return finish(s);
     try{
@@ -135,13 +145,42 @@
       present('暂时无法收回',error.message,'error','重试',takeBack);
     }
   }
+  async function poll(s){
+    while(host===s&&!s.stopping){
+      try{
+        const result=await request('remote-poll',{session:s.session});
+        if(result.state==='ended')return finish(s);
+        for(const command of result.commands){
+          if(host!==s||s.stopping)return;
+          if(!remotePosition(s))return takeBack();
+          await jfRemote.execute(s.kind,command);
+        }
+      }catch(error){
+        if(host!==s||s.stopping)return;
+        jfRemote.release();
+        if(error.status===410)return finish(s);
+        await new Promise(resolve=>setTimeout(resolve,650));
+      }
+    }
+  }
   async function watch(s){
     if(host!==s||s.stopping)return;
     try{
-      const result=await request('status',{session:s.session});
+      const position=s.remote?remotePosition(s):undefined;
+      if(s.remote&&!position)return takeBack();
+      const result=await request('status',{session:s.session,position});
       if(host!==s||s.stopping)return;
       if(result.state==='ended')return finish(s,result.claimed?result:null);
-      if(result.state==='active'){
+      if(result.state==='active'&&s.remote){
+        disconnect.classList.toggle('offline',!result.connected);
+        if(!s.active){
+          s.active=true;
+          dialog.close();
+          link.removeAttribute('href');
+          disconnect.hidden=false;
+          poll(s);
+        }
+      }else if(result.state==='active'){
         s.active=true;
         const pos=result.position;
         const where=s.kind==='book'?'第 '+(Number(pos.chapter||0)+1)+(jfDeskOutline?.nativePdf?' 页':' 章'):
@@ -158,30 +197,36 @@
       }
     }catch(error){
       if(error.status===410)return finish(s);
+      if(s.remote)disconnect.classList.add('offline');
       hint.textContent=error.message;
     }
-    if(host===s&&!s.stopping)s.timer=setTimeout(()=>watch(s),s.active?1500:850);
+    if(host===s&&!s.stopping)s.timer=setTimeout(()=>watch(s),s.remote?500:s.active?1500:850);
   }
-  async function start(kind){
+  async function start(kind,mode='transfer'){
+    if(host?.remote&&host.active)return takeBack();
     if(host)return;
     const isBook=kind==='book',video=isBook?null:getCurrentFeedVideo();
     if(!isBook&&(!video||video.readyState<1||video.dataset.ghostMode==='1')){
       unifiedToast('请在原视频加载后接力');return;
     }
     const id=isBook?jfDeskBook?.id:video.dataset.itemKey;
-    const position=isBook?jfRelayBookPosition():videoPosition(video);
+    const remote=mode==='remote';
+    const position=remote?jfRemote.snapshot(kind):isBook?jfRelayBookPosition():videoPosition(video);
     if(!id||!position){jfDeskMessage('正在读取，请稍后再试');return;}
-    position.glass=document.documentElement.hasAttribute('data-jf-glass');
-    const s=host={kind,id,video,position};
-    if(video){
+    if(!remote)position.glass=document.documentElement.hasAttribute('data-jf-glass');
+    const s=host={kind,id,video,position,remote};
+    if(video&&!remote){
       setStudioFeedPanel('tools',false);
       s.hold=()=>video.pause();
       video.addEventListener('play',s.hold);
       video.pause();
-    }else jfRelayHoldBook(true);
-    present('接力到平板','正在连接局域网…');
+    }else if(!remote)jfRelayHoldBook(true);
+    const title=remote?'隔空操控':'接力到平板';
+    handoff.setAttribute('aria-pressed',String(!remote));
+    control.setAttribute('aria-pressed',String(remote));
+    present(title,'正在连接局域网…');
     try{
-      const result=await request('start',{kind,id,position});
+      const result=await request('start',{kind,id,position,mode});
       s.session=result.session;
       if(host!==s){await request('stop',{session:s.session});return;}
       const links=result.links;
@@ -192,7 +237,7 @@
       network.onchange();
       el('jfRelayTime').textContent='3:00';
       el('jfRelayCode').textContent=result.code.slice(0,4)+' '+result.code.slice(4);
-      present('接力到平板','同一 Wi-Fi 下扫码，或在接力页输入配对码','pair');
+      present(title,remote?'同一 Wi-Fi 下扫码，画面留在电脑上':'同一 Wi-Fi 下扫码，或在接力页输入配对码','pair');
       watch(s);
     }catch(error){
       if(host===s)present('无法开始接力',error.message,'error','返回',takeBack);
@@ -204,6 +249,26 @@
     }
     el('jfBookRelay').addEventListener('click',()=>start('book'));
     el('jfVideoRelay').addEventListener('click',()=>start('video'));
+    disconnect.id='jfRelayDisconnect';
+    disconnect.title='断开遥控';
+    disconnect.setAttribute('aria-label',disconnect.title);
+    disconnect.type='button';disconnect.hidden=true;
+    disconnect.innerHTML=remoteIcon;
+    disconnect.onclick=takeBack;
+    document.body.append(disconnect);
+    window.jfStopRemote=()=>host?.remote?takeBack():undefined;
+    async function switchMode(remote){
+      const s=host;
+      if(!s||s.stopping||s.active||s.remote===remote)return;
+      link.removeAttribute('href');
+      present('切换连接方式','正在更新二维码…');
+      await takeBack();
+      if(!host)start(s.kind,remote?'remote':'transfer');
+    }
+    handoff.insertAdjacentHTML('afterbegin',icon);
+    control.insertAdjacentHTML('afterbegin',remoteIcon);
+    handoff.onclick=()=>switchMode(false);
+    control.onclick=()=>switchMode(true);
     cancel.onclick=takeBack;
     dialog.addEventListener('cancel',event=>{event.preventDefault();if(!host?.active)takeBack();});
     link.onclick=async event=>{
@@ -212,7 +277,7 @@
       catch{hint.textContent='请使用平板相机扫描二维码';}
     };
     window.addEventListener('pagehide',()=>{
-      if(host?.session&&!host.active)request('stop',{session:host.session},true).catch(()=>{});
+      if(host?.session&&(!host.active||host.remote))request('stop',{session:host.session},true).catch(()=>{});
     });
   }
 
@@ -251,7 +316,7 @@
     document.documentElement.classList.add('jfRelayReceiver');
     document.title='Just Fun · 接力';
     const pin=el('jfRelayPin');
-    let video,active=false,ending=false,timer,latest,lastSent='',writing=false,kind,grant,events;
+    let video,active=false,ending=false,timer,latest,lastSent='',writing=false,kind,grant,events,remote=false;
     let seq=0,connecting=false,retryAt=0,failures=0,reopen;
     const sync=el('jfRelaySync');
     cancel.title='继续在平板上看';
@@ -262,7 +327,7 @@
     back.title='交回电脑';back.setAttribute('aria-label',back.title);
     back.innerHTML='<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="2.5" y="3.5" width="19" height="13.5" rx="2.5"/><path d="M8 20.5h8M12 17v3.5M15.5 10h-7m3-3-3 3 3 3"/></svg>';
     function position(){
-      if(!active)return latest;
+      if(remote||!active)return latest;
       const point=video?videoPosition(video):jfRelayBookPosition();
       if(point)latest={...point,glass:latest.glass};
       return latest;
@@ -273,7 +338,8 @@
       clearTimeout(reopen);
       active=false;clearInterval(timer);
       sync.hidden=true;
-      if(kind==='book'){
+      if(remote)jfRemote.unmount();
+      else if(kind==='book'){
         if(jfDeskImmersive)syncFullscreen();
         jfDeskSyncImmersive(false);
         jfRelayHoldBook(true);
@@ -284,7 +350,7 @@
         if(video)jfDisposeVideoSource(video);
         el('feedOverlay').classList.remove('open');
       }
-      present('接力已结束','请在电脑上继续，或重新发起接力','done','输入新配对码',()=>promptCode());
+      present(remote?'遥控已断开':'接力已结束','请在电脑上继续，或重新发起接力','done','输入新配对码',()=>promptCode());
     }
     function offline(){
       if(!active)return;
@@ -306,7 +372,7 @@
       }
     }
     function save(force=false){
-      if(!active||ending||(!force&&(writing||document.hidden||Date.now()<retryAt)))return;
+      if(remote||!active||ending||(!force&&(writing||document.hidden||Date.now()<retryAt)))return;
       const point=position(),serialized=JSON.stringify(point);
       if(serialized===lastSent&&!force&&!failures)return;
       const sample=++seq;
@@ -333,17 +399,26 @@
       video?.pause();
       try{
         // An in-flight background save must never delay a desktop take-back.
-        await request('end',{position:point,grant,seq:++seq},true);
+        await request('end',{position:remote?undefined:point,grant,seq:++seq},true);
         closed();
       }catch(error){
         if(!active)return;
         if(error.status===403||error.status===410){closed();return;}
         offline();
-        present('未能交回电脑',error.message,'retry','再试一次',()=>{dialog.close();giveBack();});
+        present(remote?'未能断开遥控':'未能交回电脑',error.message,'retry','再试一次',()=>{dialog.close();giveBack();});
       }finally{ending=writing=false;}
     }
     back.onclick=giveBack;
-    sync.onclick=()=>save(true);
+    async function sendCommand(action,value){
+      if(!active||ending)return;
+      try{
+        await request('command',{action,value,grant,seq:++seq});
+      }catch(error){
+        if(error.status===403||error.status===410)closed();
+        else if(!error.status)offline();
+      }
+    }
+    sync.onclick=()=>remote?listen():save(true);
     function promptCode(message='在电脑上发起接力，输入二维码下方的数字'){
       present('连接电脑',message,'join');
       pin.value='';
@@ -355,11 +430,18 @@
       events.onmessage=event=>{
         if(event.data==='return')giveBack();
         if(event.data==='ended')closed();
+        if(remote&&active&&event.data.startsWith('{')){
+          failures=0;sync.hidden=true;
+          jfRemote.update(JSON.parse(event.data).position);
+        }
       };
       events.onopen=()=>{if(failures)save(true);};
       events.onerror=()=>{
         if(!active||document.hidden)return;
-        if(!failures)save(true);
+        if(remote){
+          offline();
+          request('current').catch(error=>{if(error.status===403||error.status===410)closed();});
+        }else if(!failures)save(true);
         // CONNECTING streams already retry. Some mobile browsers instead
         // leave a failed stream permanently CLOSED after suspend.
         if(events.readyState===EventSource.CLOSED){
@@ -390,11 +472,16 @@
         location.reload();return;
       }
       kind=result.kind;
+      remote=result.mode==='remote';
       grant=window.jfRelayGrant=result.grant;
       latest=result.position;
       if(latest.glass)document.documentElement.dataset.jfGlass='on';
       try{
-        if(kind==='book'){
+        if(remote){
+          document.title='Just Fun · 隔空操控';
+          sync.title='重新连接遥控';sync.setAttribute('aria-label',sync.title);
+          jfRemote.mount(kind,latest,sendCommand,giveBack);
+        }else if(kind==='book'){
           document.querySelector('.jfReaderBook').prepend(back);
           back.className='jfReadIcon';
           await jfRelayOpenBook(result.book,latest);
@@ -406,7 +493,7 @@
         active=true;
         listen();
         dialog.close();
-        timer=setInterval(()=>save(),1250);
+        if(!remote)timer=setInterval(()=>save(),1250);
       }catch(error){
         present('无法打开',error.message,'error','重试',()=>location.reload());
       }finally{connecting=false;}

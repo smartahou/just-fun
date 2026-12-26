@@ -441,6 +441,7 @@ function startServer() {
               return;
             }
             res.setHeader('ETag', catalogETag);
+            res.setHeader('X-JF-Library', catalog.libraryId);
             sendJson(
               res,
               {

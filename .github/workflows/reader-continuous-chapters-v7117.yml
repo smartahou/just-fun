@@ -147,6 +147,12 @@ jobs:
         run: |
           python tests/relay-repeat-v7229.py
           python tests/relay-anchor-v7229.py
+      - name: Remote control and liquid desktop
+        run: |
+          python tests/remote-scope-v7230.py
+          python tests/remote-v7230.py
+          python tests/surface-items-v7230.py
+          python tests/surface-v7230.py
       - name: Large EPUB - disk-backed archive, chapters, cover and inline assets
         run: python tests/epub-large-file-v7125.py
       - name: Real Chromium - image-only manga leaves, original pixels and quick turns

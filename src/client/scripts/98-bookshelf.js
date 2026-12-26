@@ -3,7 +3,7 @@ const jfBooksRoot=document.getElementById('jfBooksWorkspace');
 let jfBooks=[],jfBookDetailSelected=null,jfBooksFolder='all',jfBooksLimit=120,jfBooksPoll=null,jfBooksEpoch=0,jfBooksSignature='';
 // Keep at most one books scan request alive; a slow removable drive must not
 // cause 20-second polls to overlap and invalidate every response.
-let jfBooksLoading=false,jfBooksRefreshQueued=false;
+let jfBooksLoading=false,jfBooksRefreshQueued=false,jfBooksWorkspaceReady=null;
 function jfBooksFormat(bytes){
   if(bytes<1024)return bytes+' B';
   if(bytes<1048576)return (bytes/1024).toFixed(1)+' KB';
@@ -132,7 +132,7 @@ async function jfBooksLoad(force=false){
   }
 }
 function jfOpenBooks(mode='books'){
-  if(document.body.classList.contains('jfBooksMode')){jfBooksSetMode(mode);return;}
+  if(document.body.classList.contains('jfBooksMode')){jfBooksSetMode(mode);return jfBooksWorkspaceReady;}
   // End the photo workspace before entering Books/Notes. A stale visible
   // toolbar can activate :has(#photoToolbar:not([hidden])) gallery layout rules
   // and leak album tiles into the bookshelf even when the grid is hidden.
@@ -144,8 +144,9 @@ function jfOpenBooks(mode='books'){
   document.querySelectorAll('[data-media-kind]').forEach(el=>{const on=el.dataset.mediaKind===mode;el.classList.toggle('on',on);el.setAttribute('aria-selected',String(on));});
   jfBooksFolder='all';jfBooksLimit=120;document.getElementById('jfBooksSearch').value='';
   jfBooksLoad(true);
-  jfDeskLoadWorkspace();
+  jfBooksWorkspaceReady=jfDeskLoadWorkspace();
   jfBooksPoll=setInterval(()=>{if(!document.hidden && document.body.classList.contains('jfBooksMode'))jfBooksLoad();},20000);
+  return jfBooksWorkspaceReady;
 }
 async function jfCloseBooks(){
   if(!document.body.classList.contains('jfBooksMode'))return true;

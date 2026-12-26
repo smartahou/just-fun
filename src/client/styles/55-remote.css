@@ -1,0 +1,138 @@
+/* An opaque backdrop isolates the controls from both white PDF and dark
+   player surfaces. Only the layers above it sample the coloured light. */
+#jfRemotePad {
+  --remote-accent:#9af5fa;
+  --remote-glass:inset 0 1px 1px #ffffff75,inset 0 -1px 2px #c5e5ff38,
+    inset 1px 1px 12px #bbf3ff10,0 18px 52px #010a1f44;
+  position:fixed;inset:0;z-index:2147483645;isolation:isolate;overflow:auto;
+  overscroll-behavior:none;color-scheme:dark;color:#f5faff;
+  font:500 16px/1.3 -apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif;
+  font-variant-numeric:tabular-nums;-webkit-tap-highlight-color:transparent;
+  background:radial-gradient(ellipse 100% 86% at -10% 3%,#216575,transparent 70%),
+    radial-gradient(ellipse 85% 66% at 102% 91%,#3c3779,transparent 78%),
+    linear-gradient(155deg,#13243d,#080f21 68%);
+}
+#jfRemotePad *{box-sizing:border-box}
+#jfRemotePad .jfRemoteBody {
+  margin:auto;max-width:560px;min-height:100%;height:100dvh;
+  display:grid;grid-template-rows:auto minmax(190px,1fr) auto;gap:clamp(16px,3.5dvh,34px);
+  padding:max(22px,env(safe-area-inset-top)) clamp(18px,6vw,36px) max(26px,env(safe-area-inset-bottom));
+}
+#jfRemotePad :is(button,input){font:inherit;color:inherit;border:0;background:none;margin:0;padding:0}
+#jfRemotePad button{
+  display:grid;place-items:center;width:48px;height:48px;cursor:pointer;
+  border-radius:50%;touch-action:manipulation;user-select:none;-webkit-user-select:none;
+}
+#jfRemotePad :is(button,input):focus-visible{outline:2px solid var(--remote-accent);outline-offset:2px}
+#jfRemotePad button:disabled{opacity:.35;cursor:default}
+#jfRemotePad svg{
+  display:block;width:24px;height:24px;fill:none;stroke:currentColor;
+  stroke-width:1.85;stroke-linecap:round;stroke-linejoin:round;pointer-events:none;
+}
+#jfRemotePad .jfRemoteHead{display:flex;align-items:center;gap:14px}
+#jfRemotePad .jfRemoteHead span{position:relative;color:var(--remote-accent)}
+#jfRemotePad .jfRemoteHead span::after{
+  content:"";position:absolute;top:1px;right:-2px;width:7px;height:7px;
+  border-radius:50%;background:#82ffbe;box-shadow:0 0 9px #7bffdb,0 0 0 2px #1a4357;
+}
+#jfRemoteTitle{
+  flex:1;min-width:0;font-size:17px;font-weight:600;letter-spacing:-.02em;
+  overflow:hidden;text-overflow:ellipsis;white-space:nowrap;
+}
+#jfRemotePad #jfRemoteStop{background:#ffffff12;box-shadow:var(--remote-glass);color:#f6e1df}
+#jfRemotePad #jfRemoteStop svg{width:21px}
+#jfRemotePad .jfRemoteSurface{
+  position:relative;border-radius:clamp(36px,11vw,54px);
+  background:
+    radial-gradient(ellipse 87% 62% at 90% -20%,#dae7ff12 64%,#e3f0ff18 65%,transparent 66%),
+    radial-gradient(ellipse 106% 50% at 15% 125%,#77cef512 75%,#bbfaff24 76%,transparent 77%),
+    radial-gradient(ellipse 120% 74% at 120% 100%,#aaa0fd3d,transparent 75%),
+    radial-gradient(ellipse 110% 75% at 0 0,#65efff29,transparent 80%),
+    linear-gradient(150deg,#fcffff26,#c4dcff0a 44%,#b4c8ff12);
+  box-shadow:var(--remote-glass),inset 0 0 0 1px #daedff33,inset 0 0 48px #72efff10;
+}
+#jfRemotePad #jfRemoteTouch{
+  position:absolute;inset:0;width:100%;height:100%;border-radius:inherit;
+  touch-action:none;-webkit-touch-callout:none;overflow:hidden;
+  background:radial-gradient(circle at center,#73e7ff24,transparent 52%);
+}
+#jfRemoteTouch::before,#jfRemoteTouch::after{
+  position:absolute;content:"";border-radius:50%;pointer-events:none;
+  width:min(52%,27dvh);aspect-ratio:1;border:1px solid #c2e8ff24;
+}
+#jfRemoteTouch::after{width:min(72%,36dvh);border-color:#c2e8ff12}
+#jfRemoteTouch .jfRemoteOrb{
+  width:clamp(74px,min(30vw,15dvh),128px);aspect-ratio:1;display:grid;place-items:center;
+  border-radius:50%;color:#102944;pointer-events:none;
+  background:radial-gradient(ellipse at 38% 8%,white,#c8f8ff 42%,#85ccff 84%,#939eff);
+  box-shadow:inset 0 2px 3px #fff,inset 0 -3px 9px #548cc7a8,0 0 0 8px #ccf7ff12,
+    0 0 0 9px #ccf7ff28,0 16px 34px #031a3d70,0 0 38px #4de9ff30;
+}
+#jfRemotePad .jfRemoteOrb svg{width:40%;height:40%}
+#jfRemotePad :is(#jfRemotePrev,#jfRemoteNext){
+  position:absolute;top:50%;translate:0 -50%;height:60px;width:clamp(46px,15vw,64px);
+}
+#jfRemotePrev{left:4%}
+#jfRemoteNext{right:4%}
+#jfRemotePad :is(#jfRemoteLouder,#jfRemoteQuieter){
+  position:absolute;left:50%;translate:-50% 0;color:#c5edff;
+}
+#jfRemoteLouder{top:6%}
+#jfRemoteQuieter{bottom:6%}
+#jfRemotePad[data-gesture=boost] #jfRemoteLouder{visibility:hidden}
+#jfRemotePad :is(#jfRemotePrev,#jfRemoteNext) svg{width:29px;height:29px}
+#jfRemoteValue,#jfRemoteFeedback{
+  position:absolute;left:50%;translate:-50% 0;bottom:11%;color:#ebf8ff;font-size:18px;
+  font-weight:550;letter-spacing:.04em;white-space:nowrap;pointer-events:none;
+}
+#jfRemoteFeedback,#jfRemotePad[data-gesture=boost] .jfRemoteSurface::after{
+  display:block;position:absolute;left:50%;translate:-50% 0;padding:6px 16px;
+  color:#dcfbff;background:#0b2848b8;box-shadow:var(--remote-glass);border-radius:20px;
+}
+#jfRemoteFeedback[hidden]{display:none}
+#jfRemoteFeedback{bottom:calc(50% - 18px);font-size:16px;background:#0a294dfc}
+#jfRemotePad[data-gesture=boost] .jfRemoteSurface::after{content:"2×";top:10%;pointer-events:none}
+#jfRemotePad[data-gesture=next] #jfRemoteNext,
+#jfRemotePad[data-gesture=prev] #jfRemotePrev{color:var(--remote-accent);scale:1.18}
+#jfRemotePad .jfRemoteInfo{display:flex;align-items:center;justify-content:space-between;gap:14px;
+  color:#e1eeff;font-size:15px;padding:0 5px}
+#jfRemoteRate{color:var(--remote-accent)}
+#jfRemotePad #jfRemotePage{
+  width:5em;font-size:17px;text-align:center;appearance:textfield;
+  border-radius:16px;background:#d3f0ff13;box-shadow:var(--remote-glass);height:44px;
+}
+#jfRemotePage::-webkit-inner-spin-button{appearance:none}
+#jfRemotePad :is(progress,input[type=range]){
+  width:100%;min-width:0;display:block;appearance:none;-webkit-appearance:none;
+  height:42px;cursor:pointer;touch-action:none;
+  background:linear-gradient(to right,var(--remote-accent) var(--fill),#c0dcff38 var(--fill)) center/100% 5px no-repeat;
+}
+#jfRemotePad progress{height:6px;border-radius:5px;overflow:hidden;margin:18px 0;accent-color:var(--remote-accent)}
+#jfRemotePad progress::-webkit-progress-bar{background:#c0dcff38}
+#jfRemotePad progress::-webkit-progress-value{background:var(--remote-accent)}
+#jfRemotePad input[type=range]::-webkit-slider-thumb{
+  -webkit-appearance:none;width:20px;height:20px;border-radius:50%;background:#f5ffff;
+  box-shadow:0 2px 9px #00153888,0 0 0 5px #c6ffff18;
+}
+#jfRemotePad input[type=range]::-moz-range-thumb{background:white;border:0;width:20px;height:20px;border-radius:50%}
+#jfRemotePad .jfRemoteAudio{
+  display:grid;grid-template-columns:48px 1fr 48px;align-items:center;gap:8px;padding:7px;
+  margin-top:clamp(10px,1.8dvh,20px);background:#e1f6ff10;border-radius:40px;box-shadow:var(--remote-glass);
+}
+#jfRemoteFavorite[aria-pressed=true] svg{fill:currentColor;color:#ff9fb5}
+@media(orientation:landscape) and (max-height:560px){
+  #jfRemotePad .jfRemoteBody{
+    grid-template-columns:1fr 42%;grid-template-rows:1fr 2fr;
+    max-width:900px;padding:18px max(22px,env(safe-area-inset-left),env(safe-area-inset-right));
+  }
+  #jfRemotePad .jfRemoteSurface{grid-area:1/1/3/2}
+  #jfRemotePad .jfRemoteHead,#jfRemotePad .jfRemoteControls{align-self:center}
+  #jfRemoteLouder{top:1%}
+  #jfRemoteQuieter{bottom:1%}
+}
+@media(prefers-reduced-motion:no-preference){
+  #jfRemotePad button,#jfRemotePad .jfRemoteOrb{transition:scale .18s ease,background-color .2s ease,color .2s ease}
+  #jfRemotePad button:not(#jfRemoteTouch):active{scale:.9;background-color:#fff2}
+  #jfRemoteTouch:active .jfRemoteOrb{scale:.93}
+  #jfRemotePad[data-gesture=boost] .jfRemoteOrb{scale:1.07}
+}

@@ -61,3 +61,28 @@ html.jfRelayReceiver #jfRelayReturn{flex-shrink:0;cursor:pointer}
 html.jfRelayReceiver .jfReaderHeader{padding-top:env(safe-area-inset-top)}
 html.jfRelayReceiver #jfReadFooter{padding-bottom:env(safe-area-inset-bottom)}
 html.jfRelayReceiver :is(.studioHeader,#grid,.studioLibrary,#studioMediaRail){display:none!important}
+#jfRelayModes{
+  margin:0 auto 14px;padding:3px;display:flex;gap:2px;width:fit-content;border-radius:25px;
+  background:#07132770;box-shadow:inset 0 0 0 1px #cce7ff21;
+}
+#jfRelayModes button{
+  display:flex;align-items:center;justify-content:center;gap:6px;border:none;border-radius:22px;
+  width:86px;height:35px;background:none;color:#c6d6ed;font:550 14px system-ui;cursor:pointer;
+}
+#jfRelayModes [aria-pressed=true]{background:linear-gradient(155deg,#c0edff44,#89b5ff24);color:white;box-shadow:var(--jf-glass-edge)}
+#jfRelayModes svg,#jfRelayDisconnect svg{width:19px;height:19px}
+#jfRelayDisconnect[hidden]{display:none!important}
+#jfRelayDisconnect{
+  position:fixed;top:calc(env(safe-area-inset-top) + 8px);left:50%;transform:translateX(-50%);
+  z-index:2147483645;display:flex;align-items:center;gap:6px;padding:7px 12px;border-radius:24px;
+  color:#e0f3ff;background:#0b2039d9;border:1px solid #d2f2ff50;box-shadow:0 4px 15px #00163240;
+  backdrop-filter:blur(18px);cursor:pointer;
+}
+#jfRelayDisconnect::after{content:'';height:6px;width:6px;background:#70efbd;border-radius:50%;box-shadow:0 0 8px #79fcccaa}
+#jfRelayDisconnect.offline::after{background:#ffcd74}
+#jfRelayDisconnect:hover::after{background:#ff8790}
+@media(max-height:550px){
+  #jfRelayDialog[data-step=pair] .jfRelayShell{padding:12px 18px}
+  #jfRelayDialog[data-step=pair] #jfRelayTitle{display:none}
+  #jfRelayLink{margin:8px auto;width:min(228px,100%,calc(100dvh - 218px))}
+}

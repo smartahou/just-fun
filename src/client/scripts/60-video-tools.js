@@ -1743,7 +1743,7 @@ function closeFeed() {
     pendingGridRender = false;
   }
 
-  // Return to the library without collecting viewing history.
+  // Return to the same library card.
   renderStudioEntrance();
   scrollGridToFeedKey(
     closingKey

@@ -62,7 +62,9 @@
     "src/client/styles/51-liquid-glass.css",
     "src/client/styles/52-glass-media.css",
     "src/client/styles/53-glass-reader.css",
-    "src/client/styles/54-relay.css"
+    "src/client/styles/54-relay.css",
+    "src/client/styles/55-remote.css",
+    "src/client/styles/56-surface.css"
   ],
   "scripts": [
     "src/client/scripts/00-state-and-api.js",
@@ -110,7 +112,10 @@
     "src/shared/portrait-motion.js",
     "src/shared/portrait-vision.js",
     "src/client/scripts/99g-relay-reading.js",
-    "src/client/scripts/99h-relay.js"
+    "src/client/scripts/99i-remote.js",
+    "src/client/scripts/99h-relay.js",
+    "src/client/scripts/99j-desktop-items.js",
+    "src/client/scripts/99k-surface.js"
   ],
   "assets": [
     "assets/favicon.ico"

@@ -371,6 +371,7 @@ async function load() {
     // 服务器媒体库未变：不下载和解析整份 JSON，也不重绘列表。
     if (r.status === 304) return;
     if (!r.ok) throw new Error('媒体索引请求失败');
+    window.jfSurface?.useLibrary(r.headers.get('X-JF-Library'));
     const data = await r.json();
     if (data.scanStatus === 'ready' || (data.items || []).length > 0) jfBootIndexReady = true;
 

@@ -590,6 +590,7 @@ async function jfDeskOpenReader(bookId,chapter,relay=null){
         explicit?null:(saved?.offset??null),savedScroll,savedAnchorY);
     }
     document.getElementById('jfReadBack').focus({preventScroll:true});
+    if(document.getElementById('jfReadError').hidden)jfRememberDeskItem();
   }catch(e){if(epoch!==jfDeskEpoch)return;
     jfDeskRestoring=false;jfReadCenter.classList.remove('jf-reading-opening');
     jfReadText.hidden=true;document.getElementById('jfReadError').hidden=false;
@@ -1158,6 +1159,7 @@ async function jfDeskCloseReader(){
       mode:here.mode,total:jfDeskOutline.chapters.length});}
     catch(e){jfDeskMessage('阅读位置未保存：'+e.message,true);return false;}
   }
+  jfRememberDeskItem();
   jfDeskRestoring=false;jfReadCenter.classList.remove('jf-reading-opening');
   window.JFEpubSelection?.reset?.();
   window.JFEpubPaperToc?.close();
@@ -1214,6 +1216,7 @@ async function jfDeskSelectNote(id){
   jfNoteSelectMode(note.format||'md');jfNoteHistoryReset();
   document.getElementById('jfDeskJump').hidden=true;
   jfDeskDirty=false;jfDeskMessage('已保存');jfDeskRenderNotes();
+  jfRememberDeskItem();
 }
 // Legacy excerpts are displayed as quote blocks; ordinary notes are not tied to any book.
 function jfDeskQuotesFor(note){
@@ -1683,6 +1686,7 @@ async function jfDeskSaveEditor(){
         jfDeskEditorBase={...jfDeskEditorBase,title:note.title};
       if(copied)jfDeskMessage('已另存为冲突副本');
       else if(savingVersion===jfDeskEditorVersion)jfDeskMessage('已保存');
+      jfRememberDeskItem();
       jfDeskRenderNotes();return true;
     }catch(e){jfDeskDirty=true;jfDeskMessage('未保存：'+e.message,true);return false;}
   })();

@@ -1,0 +1,166 @@
+/* Local workspace. The layer icon belongs beside the material switch, even
+   when the library's media-specific toolbar is hidden. */
+.studioHeader #jfSurfaceToggle,#assetView #jfPhotoSurface{
+  display:grid;place-items:center;flex:none;width:42px;height:42px;position:relative;
+  margin-left:-10px;border:none;border-radius:50%;background:var(--jf-glass);
+  box-shadow:var(--jf-glass-edge);color:#dbeaff;cursor:pointer;padding:0;
+}
+#assetView #jfPhotoSurface{position:absolute;top:20px;left:75px;width:38px;height:38px;margin:0;z-index:10;background:#12203ab0;backdrop-filter:blur(21px)}
+:is(#jfSurfaceToggle,#jfPhotoSurface,#jfBookSurface,#jfVideoSurface) svg{display:block;width:21px;height:21px}
+@media(max-width:1100px){.studioHeader #jfSurfaceToggle{margin:0}}
+@media(max-width:760px){
+  body>.studioHeader:has(#jfSurfaceToggle){grid-template-columns:auto minmax(0,1fr) auto auto}
+  .studioHeader #jfSurfaceToggle{width:38px;height:38px;grid-area:1/3}
+  .studioHeader #jfGlassToggle{grid-column:4}
+  .studioHeader .studioActions{grid-column:1/-1!important}
+}
+@media(prefers-reduced-motion:no-preference){
+  :is(#jfSurfaceToggle,#jfPhotoSurface,#jfBookSurface,#jfVideoSurface) path{transition:transform .25s ease}
+  :is(#jfSurfaceToggle,#jfPhotoSurface,#jfBookSurface,#jfVideoSurface):hover path:first-child{transform:translateY(-2px)}
+  :is(#jfSurfaceToggle,#jfPhotoSurface,#jfBookSurface,#jfVideoSurface):hover path+path{transform:translateY(1px)}
+}
+#jfSurface:not([open]),#jfSurface [hidden]{display:none!important}
+#jfSurface::backdrop{background:#060c19b0;backdrop-filter:blur(35px);-webkit-backdrop-filter:blur(35px)}
+#jfSurface{
+  --edge:inset 0 1px 0 #f4fdff7d,inset 0 -1px 0 #c0f4ff29,inset 0 0 0 1px #e5f8ff30,inset 0 0 13px #ccf4ff1c;
+  --lens:linear-gradient(153deg,#dcfbff2b,#bdcbff07 54%,#e2f3ff15),#10244050;
+  --top:max(18px,env(safe-area-inset-top));--bottom:max(18px,env(safe-area-inset-bottom));--pad:clamp(16px,3.6vw,68px);
+  isolation:isolate;color-scheme:dark;position:fixed;inset:0;width:100%;height:100%;height:100dvh;max-width:none;max-height:none;
+  margin:0;border:none;overflow:hidden;overscroll-behavior:none;padding:0;color:#f3f9ff;user-select:none;-webkit-user-select:none;
+  font:500 14px/1.4 -apple-system,BlinkMacSystemFont,"Segoe UI","Microsoft YaHei",sans-serif;
+  background:radial-gradient(ellipse 69% 104% at -5% -18%,#4cb5cba1,transparent 94%),
+    radial-gradient(ellipse 65% 110% at 107% 94%,#6960c884,transparent 90%),
+    radial-gradient(ellipse 82% 76% at 37% 105%,#2357858a,transparent 90%),#091426ed;
+}
+#jfSurface::before,#jfSurface::after{content:"";position:absolute;inset:0;pointer-events:none;z-index:-1}
+#jfSurface::before{
+  background:radial-gradient(ellipse 101% 97% at 79% 127%,transparent 57%,#8ca7ff1a 73%,#86ceff5e 78%,#bbeaff77 78.3%,#a6d5ff20 78.8%,transparent 86%),
+    radial-gradient(ellipse 108% 98% at 8% -46%,transparent 60%,#76e6ed26 88%,#a5edff69 89.3%,#81e1ff22 89.9%,transparent 94%),
+    radial-gradient(ellipse 96% 104% at 124% 100%,#6e86b93b 60%,#d3beff66 74%,transparent 74.7%);
+  filter:blur(1px);
+}
+#jfSurface::after{
+  background:radial-gradient(circle at 50% 50%,#cbebff35 .7px,transparent 1px) center/24px 24px;
+  mask-image:radial-gradient(ellipse at center,#000,transparent 85%);
+}
+#jfSurface *{box-sizing:border-box}
+#jfSurface button{font:inherit;color:inherit;background:none;cursor:pointer;border:none;padding:0;display:grid;place-items:center;touch-action:manipulation;-webkit-tap-highlight-color:transparent}
+#jfSurface button:focus-visible{outline:2px solid #9aeaff;outline-offset:4px}
+#jfSurface button:disabled{opacity:.4;cursor:default}
+#jfSurface svg{width:21px;height:21px;pointer-events:none;flex:none}
+#jfSurface :is(.jfSurfaceTools,#jfSurfaceClose,.jfSurfaceDock,.jfSurfacePicker,.jfSurfaceStatus:not(:empty)){
+  background:var(--lens);box-shadow:var(--edge),0 9px 32px #0003;
+  -webkit-backdrop-filter:blur(26px) saturate(155%);backdrop-filter:blur(26px) saturate(155%);
+  border-radius:38px;
+}
+.jfSurfaceBar{
+  position:absolute;top:var(--top);left:var(--pad);right:var(--pad);display:flex;align-items:center;gap:14px;z-index:4;
+}
+.jfSurfaceBrand{display:flex;align-items:center;gap:11px;font-size:19px;letter-spacing:.07em;margin-right:auto;font-weight:600;text-shadow:0 3px 12px #10234060}
+#jfSurface .jfSurfaceBrand svg{width:29px;height:29px;stroke-width:1.4;color:#d6ffff;filter:drop-shadow(0 4px 6px #82deff75)}
+#jfSurface .jfSurfaceBrand path:first-child{fill:#9affff;fill-opacity:.46}
+.jfSurfaceTools,.jfSurfaceDock{display:flex;align-items:center;gap:3px;padding:4px}
+#jfSurface :is(.jfSurfaceTools,.jfSurfaceDock) button{height:38px;width:41px;border-radius:24px}
+#jfSurface #jfSurfaceClose{width:46px;height:46px}
+#jfSurface :is(.jfSurfaceTools,.jfSurfaceDock,.jfSurfacePicker) button:is(:hover,[aria-expanded=true]):not(:disabled),
+#jfSurface #jfSurfaceClose:hover{background:#deefff25;box-shadow:inset 0 1px #fff6}
+.jfSurfaceStage{position:absolute;inset:calc(var(--top) + 60px) var(--pad) calc(var(--bottom) + 60px);touch-action:none}
+#jfSurface[aria-busy] .jfSurfaceStage::before{
+  content:'';position:absolute;left:50%;top:50%;width:22px;height:22px;margin:-12px;border-radius:50%;
+  border:2px solid #def5ff36;border-top-color:#bcf9ff;animation:jfSurfaceLoading .8s linear infinite;
+}
+@keyframes jfSurfaceLoading{to{transform:rotate(360deg)}}
+.jfSurfaceTile{position:absolute;container-type:size}
+#jfSurface .jfSurfaceCard{
+  display:flex;flex-direction:column;align-items:stretch;width:100%;height:100%;text-align:left;
+  position:relative;overflow:hidden;padding:clamp(4px,2.7cqmin,9px);border-radius:clamp(14px,10cqmin,30px);
+  touch-action:none;cursor:grab;transform:rotate(var(--tilt));background:linear-gradient(145deg,#ebf7ff30,#ccedff0b 50%,#959aff20),#0a1c37a3;
+  box-shadow:var(--edge),0 30px 52px -16px #020815a6,0 4px 12px #040b1d40;
+  -webkit-backdrop-filter:blur(22px) saturate(155%);backdrop-filter:blur(22px) saturate(155%);
+}
+#jfSurface .isHere .jfSurfaceCard{box-shadow:var(--edge),0 0 0 1.5px #b0f7fcbb,0 0 35px #75e8ff42,0 25px 45px -10px #0008}
+.jfSurfaceArt{
+  display:flex;flex-direction:column;align-items:center;justify-content:center;overflow:hidden;position:relative;
+  min-height:0;flex:auto;border-radius:clamp(10px,7.5cqmin,22px);isolation:isolate;
+  background:radial-gradient(ellipse at 16% 2%,#ffffff38,transparent 66%),
+    linear-gradient(145deg,hsl(var(--hue) 39% 46%),hsl(var(--hue) 48% 21%));
+  box-shadow:inset 0 0 0 1px #e3f8ff35,0 1px #b4caff33;
+}
+#jfSurface .jfSurfaceArt>svg{width:25cqmin;height:25cqmin;stroke-width:1.1;opacity:.76}
+.jfSurfaceArt img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;background:#0b1930}
+[data-kind=book] .jfSurfaceArt img{object-position:top}
+[data-kind=book] .jfSurfaceArt::after{
+  content:"";position:absolute;inset:0;background:linear-gradient(90deg,#04060924,transparent 2%,#04060932 4%,#ffffff33 5%,transparent 9%);
+}
+.jfSurfaceCover{
+  margin:6cqmin 10cqmin 0;text-overflow:ellipsis;overflow:hidden;max-width:80%;white-space:nowrap;
+  font:600 clamp(13px,8cqmin,23px)/1.4 Georgia,serif;
+}
+.jfSurfaceArt:has(.jfSurfaceQuote){
+  padding:7cqmin;align-items:flex-start;background:linear-gradient(145deg,#fff8e9,#e7d7bd);color:#4c3b2c;
+}
+#jfSurface .jfSurfaceArt:has(.jfSurfaceQuote)>svg{width:12cqmin;height:12cqmin;color:#966f42;margin-bottom:4cqmin;stroke-width:1.6}
+.jfSurfaceQuote{
+  font:500 clamp(11px,6.5cqmin,20px)/1.68 Georgia,"Songti SC",SimSun,serif;overflow:hidden;overflow-wrap:anywhere;
+  display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:4;
+}
+.jfSurfaceInfo{display:flex;flex-direction:column;gap:3px;padding:clamp(6px,4cqmin,13px) 4cqmin clamp(3px,2cqmin,8px);min-width:0;flex:none}
+.jfSurfaceInfo strong,.jfSurfaceLine{display:block;white-space:nowrap;text-overflow:ellipsis;overflow:hidden}
+.jfSurfaceInfo strong{font-size:clamp(11px,6.5cqmin,17px);font-weight:600;letter-spacing:.015em;line-height:1.35}
+.jfSurfaceLine{color:#bcd3ec;font-size:clamp(10px,5.3cqmin,13px);line-height:1.4;font-variant-numeric:tabular-nums}
+#jfSurface .jfSurfaceLine svg{width:1.14em;height:1.14em;vertical-align:-.18em;margin-right:.55em}
+.isHere .jfSurfaceLine{color:#a3f2fa}
+.jfSurfaceMeter{position:absolute;bottom:0;left:0;height:3px;background:#91eaff;box-shadow:0 0 7px #65daff;border-radius:3px}
+#jfSurface .jfSurfaceRemove{
+  position:absolute;top:5cqmin;right:5cqmin;background:#0d1c33b8;box-shadow:var(--edge);border-radius:50%;
+  width:clamp(25px,14cqmin,34px);height:clamp(25px,14cqmin,34px);opacity:0;pointer-events:none;backdrop-filter:blur(12px);
+}
+#jfSurface .jfSurfaceTile:is(:hover,:focus-within):not(.moving) .jfSurfaceRemove{opacity:1;pointer-events:auto}
+#jfSurface .jfSurfaceTile:is(:hover,:focus-within,.moving) .jfSurfaceCard{transform:translateY(-4px) scale(1.025)}
+#jfSurface .jfSurfaceTile.moving .jfSurfaceCard{cursor:grabbing;box-shadow:var(--edge),0 38px 66px #010613a3}
+.jfSurfaceDock{position:absolute;left:50%;transform:translateX(-50%);bottom:var(--bottom);max-width:94%;overflow:auto;scrollbar-width:none}
+#jfSurface .jfSurfaceTab{position:relative;color:#d2e6ff;flex-shrink:0}
+#jfSurface .jfSurfaceTab :is(img,span){
+  display:grid;place-items:center;width:70%;height:74%;border-radius:8px;
+  background:linear-gradient(135deg,#fff7e4,#efdebe);font:600 14px/1 Georgia,serif;color:#644d39;
+  box-shadow:0 2px 5px #0003,inset 0 1px 1px #fff8;
+}
+#jfSurface .jfSurfaceTab img{position:absolute;object-fit:cover;object-position:top}
+#jfSurface .jfSurfaceTab:has(img) svg{visibility:hidden}
+#jfSurface .jfSurfaceTab.isHere{background:#8debff2b;color:#ccfaff;box-shadow:var(--edge)}
+#jfSurface .jfSurfacePicker{
+  position:absolute;z-index:5;top:calc(var(--top) + 56px);right:var(--pad);max-height:calc(100% - var(--top) - 88px);
+  width:min(340px,90%);padding:8px;border-radius:25px;background:var(--lens),#091931bf;overflow:auto;overscroll-behavior:contain;
+}
+#jfSurface .jfSurfacePicker button{display:flex;gap:12px;width:100%;text-align:left;padding:12px;border-radius:18px;font-size:14px}
+#jfSurface .jfSurfacePicker span{flex:1;overflow:hidden;white-space:nowrap;text-overflow:ellipsis}
+#jfSurface .jfSurfacePicker [aria-pressed=true] svg:last-child{color:#83f3dc}
+#jfSurface .jfSurfacePicker svg:last-child{width:17px;opacity:.8}
+#jfSurface #jfSurfaceAttach{color:#a1eafa}
+#jfSurface .jfSurfaceLightbox{
+  position:absolute;inset:0;z-index:10;width:100%;height:100%;background:#060d1ddd;backdrop-filter:blur(20px);
+  cursor:zoom-out;touch-action:pinch-zoom;
+}
+#jfSurface .jfSurfaceLightbox img{max-width:96vw;max-height:94dvh;object-fit:contain;box-shadow:0 20px 80px #0006}
+.jfSurfaceEmpty,.jfSurfaceStatus{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);text-align:center;pointer-events:none}
+#jfSurface .jfSurfaceEmpty svg{display:block;margin:0 auto 20px;width:66px;height:66px;opacity:.6;stroke-width:1.2}
+#jfSurface .jfSurfaceStatus:not(:empty){z-index:6;top:auto;bottom:76px;transform:translateX(-50%);padding:10px 22px;background:#0a1c32e8;width:max-content;max-width:85%}
+@media(max-width:530px),(max-height:500px){
+  #jfSurface{--top:max(9px,env(safe-area-inset-top));--bottom:max(9px,env(safe-area-inset-bottom));--pad:12px}
+  .jfSurfaceBar{gap:6px}.jfSurfaceBrand{font-size:15px;gap:6px}
+  #jfSurface .jfSurfaceBrand svg{width:20px;height:20px}
+  #jfSurface :is(.jfSurfaceTools,.jfSurfaceDock) button{width:34px;height:34px}
+  #jfSurface #jfSurfaceClose{width:42px;height:42px}
+  .jfSurfaceStage{inset:calc(var(--top) + 44px) var(--pad) calc(var(--bottom) + 44px)}
+}
+@container (height<120px){
+  .jfSurfaceLine{display:none}
+  .jfSurfaceInfo{padding:5px 2px 2px}
+}
+@media(prefers-reduced-motion:no-preference){
+  #jfSurface[open]{animation:jfSurfaceIn .32s ease-out}
+  #jfSurface .jfSurfaceCard,#jfSurface button{transition:transform .26s cubic-bezier(.22,.82,.24,1.18),box-shadow .28s,opacity .2s}
+  .jfSurfaceStage.arranging .jfSurfaceTile{transition:left .4s cubic-bezier(.22,.82,.24,1),top .4s cubic-bezier(.22,.82,.24,1)}
+  #jfSurface .jfSurfaceTab:hover{transform:translateY(-2px) scale(1.08)}
+}
+@keyframes jfSurfaceIn{from{opacity:0}to{opacity:1}}
