@@ -41,15 +41,19 @@ const jfRelayControl=(()=>{
     const page=v=>Number.isSafeInteger(v)&&v>0?v:0;
     const base={title:text(value.title,200),progress:Math.min(1,number(value.progress)),mode:text(value.mode,32)};
     if(kind==='book')return {...base,page:page(value.page),pages:page(value.pages)};
-    return {...base,time:number(value.time),duration:number(value.duration),rate:number(value.rate),
+    return {...base,clip:page(value.clip)||undefined,time:number(value.time),duration:number(value.duration),rate:number(value.rate),
       paused:value.paused===true,volume:Math.min(1,number(value.volume)),
       muted:value.muted===true,favorite:value.favorite===true};
   }
   function sendStatus(s,value){
     s.position=summary(s.kind,value);
     s.updatedAt=Date.now();
-    const update='data: '+JSON.stringify({position:s.position})+'\n\n';
-    for(const stream of s.events)if(!stream.write(update))stream.destroy();
+    for(const stream of s.events)sendFrame(s,stream);
+  }
+  function sendFrame(s,stream){
+    // A handset echoes the server's sample time. No device clock sync is needed.
+    const id=stream.jfTimed?'id: '+s.updatedAt+'\n':'';
+    if(!stream.write(id+'data: '+JSON.stringify({position:s.position})+'\n\n'))stream.destroy();
   }
   function poll(s,res){
     const r=s.remote;
@@ -65,7 +69,7 @@ const jfRelayControl=(()=>{
     function reply(live){
       clear();
       if(res.destroyed)return;
-      const commands=fresh().map(({action,value})=>({action,value}));
+      const commands=fresh().map(({action,value,clip})=>({action,value,clip}));
       if(live)commands.push(live);
       r.queue.length=0;
       sendJson(res,{ok:true,state:s.state,commands});
@@ -91,10 +95,11 @@ const jfRelayControl=(()=>{
     if(r.timer)r.timer.refresh();
     else r.timer=setTimeout(()=>finish(s),desktopMs).unref();
   }
-  function command(s,{action,value}){
+  function command(s,{action,value,clip}){
     const r=s.remote,p=s.position,now=Date.now();
     const allowed=s.kind==='video'?['toggle','prev','next','seek','volume','mute','favorite','boost']:['prev','next','page'];
     if(!allowed.includes(action))fail(403,'遥控不支持此操作');
+    if(clip!==undefined&&(!Number.isSafeInteger(clip)||clip<1||s.kind!=='video'))fail(400,'遥控视频序号无效');
     const valid=action==='seek'?Number.isFinite(value)&&value>=0&&p.duration>0&&value<=p.duration:
       action==='volume'?Number.isFinite(value)&&value>=0&&value<=1:
       action==='page'?Number.isSafeInteger(value)&&value>0&&value<=p.pages:
@@ -106,22 +111,29 @@ const jfRelayControl=(()=>{
     // A held speed control is a live signal, never a deferred command.
     // A new heartbeat can reach the next poll if the previous one closed.
     if(action==='boost'&&value){
-      if(s.events.size)r.reply?.({action,value});
+      if(s.events.size)r.reply?.({action,value,clip});
       return;
     }
     r.queue=r.queue.filter(c=>now-c.at<1500);
     if(r.queue.length>=16)fail(429,'遥控指令等待过多');
-    r.queue.push({action,value,at:now});
+    r.queue.push({action,value,clip,at:now});
     r.reply?.();
   }
-  function events(s,res){
+  function events(s,res,receiver){
     // Keep the return signal independent of progress writes. A reader can
     // remain on one page indefinitely while the desktop takes back control.
     if(s.events.size>=4)fail(429,'平板连接过多');
     res.writeHead(200,{'Content-Type':'text/event-stream; charset=utf-8',
       'Cache-Control':'no-store, no-transform','Connection':'keep-alive'});
     res.write(': connected\n\n');
+    // A tab suspended during takeover may have missed the end notification.
+    // This public stream identifier is independent of the private write grant.
+    if(receiver!==null&&receiver!==s.receiver)return res.end('data: ended\n\n');
     s.events.add(res);
+    if(receiver&&s.remote){
+      res.jfTimed=true;
+      if(Date.now()-s.updatedAt<3000)sendFrame(s,res);
+    }
     const heartbeat=setInterval(()=>{
       if(!res.write(': ping\n\n'))res.destroy();
     },30000).unref();
@@ -207,7 +219,8 @@ const jfRelayControl=(()=>{
     s.cookie='jfRelay'+s.port+'='+secret();
     arm(s,activeMs);
     res.setHeader('Set-Cookie',s.cookie+'; Path=/; HttpOnly; SameSite=Strict; Max-Age='+activeMs/1000);
-    sendJson(res,{...data,...snapshot(s),grant:s.grant});
+    s.receiver=crypto.randomBytes(8).toString('hex');
+    sendJson(res,{...data,...snapshot(s),grant:s.grant,receiver:s.receiver});
   }
   function resume(s,res){
     if(s.returning)fail(409,'电脑正在收回接力');
@@ -216,7 +229,8 @@ const jfRelayControl=(()=>{
     clearCommands(s);
     s.grant=secret();
     s.seq=0;
-    sendJson(res,{...data,...snapshot(s),grant:s.grant});
+    s.receiver=crypto.randomBytes(8).toString('hex');
+    sendJson(res,{...data,...snapshot(s),grant:s.grant,receiver:s.receiver});
   }
   function workspace(s,data){
     // jfReadingUpdate returns the complete workspace. Expose only the
@@ -341,7 +355,7 @@ const jfRelayControl=(()=>{
         check(s);
         return resume(s,res);
       }
-      if(req.method==='GET'&&path==='/api/relay/events')return events(s,res);
+      if(req.method==='GET'&&path==='/api/relay/events')return events(s,res,url.searchParams.get('receiver'));
       const writePath=s.mode==='remote'?'/api/relay/command':'/api/relay/progress';
       if(path===writePath||path==='/api/relay/end'){
         const body=await post(req);
@@ -352,7 +366,11 @@ const jfRelayControl=(()=>{
         // request must not shut down a session that already advanced.
         if(body.seq<=s.seq)return sendJson(res,snapshot(s));
         if(s.mode==='remote'){
-          if(path===writePath)command(s,body);
+          if(path===writePath){
+            if(body.sample!==undefined&&(!Number.isSafeInteger(body.sample)||body.sample>s.updatedAt||
+              Date.now()-body.sample>3500))fail(409,'遥控状态已过期');
+            command(s,body);
+          }
         }else if(body.position!==undefined||path===writePath){
           s.position=position(body.position);
           s.updatedAt=Date.now();

@@ -317,7 +317,7 @@
     document.title='Just Fun · 接力';
     const pin=el('jfRelayPin');
     let video,active=false,ending=false,timer,latest,lastSent='',writing=false,kind,grant,events,remote=false;
-    let seq=0,connecting=false,retryAt=0,failures=0,reopen;
+    let seq=0,connecting=false,retryAt=0,failures=0,reopen,receiver,sample,stale;
     const sync=el('jfRelaySync');
     cancel.title='继续在平板上看';
     cancel.setAttribute('aria-label',cancel.title);
@@ -336,7 +336,7 @@
       if(!active)return;
       events?.close();
       clearTimeout(reopen);
-      active=false;clearInterval(timer);
+      active=false;clearInterval(timer);clearTimeout(stale);
       sync.hidden=true;
       if(remote)jfRemote.unmount();
       else if(kind==='book'){
@@ -355,6 +355,11 @@
     function offline(){
       if(!active)return;
       sync.hidden=false;
+      if(remote){
+        failures=1;
+        jfRemote.cancel();
+        return;
+      }
       back.classList.add('jfRelayOffline');
       back.title='连接中断，正在重试';
       failures=Math.min(failures+1,5);
@@ -409,13 +414,15 @@
       }finally{ending=writing=false;}
     }
     back.onclick=giveBack;
-    async function sendCommand(action,value){
-      if(!active||ending)return;
+    async function sendCommand(action,value,clip){
+      if(!active||ending||failures)return;
+      const stream=events;
       try{
-        await request('command',{action,value,grant,seq:++seq});
+        await request('command',{action,value,clip,sample,grant,seq:++seq});
       }catch(error){
+        if(stream!==events)return;
         if(error.status===403||error.status===410)closed();
-        else if(!error.status)offline();
+        else if(!error.status||error.status===409)offline();
       }
     }
     sync.onclick=()=>remote?listen():save(true);
@@ -423,24 +430,38 @@
       present('连接电脑',message,'join');
       pin.value='';
     }
+    // Open TCP does not imply a live desktop. If it stops publishing
+    // samples, cancel the gesture and probe again instead of queuing taps.
+    function expectFrame(){
+      clearTimeout(stale);
+      stale=setTimeout(()=>{
+        if(!active||document.hidden)return;
+        offline();
+        listen();
+      },3500);
+    }
     function listen(){
       clearTimeout(reopen);
       events?.close();
-      events=new EventSource('/api/relay/events');
+      const stream=events=new EventSource('/api/relay/events'+(remote?'?receiver='+receiver:''));
+      if(remote)expectFrame();
       events.onmessage=event=>{
+        if(stream!==events||!active)return;
         if(event.data==='return')giveBack();
         if(event.data==='ended')closed();
         if(remote&&active&&event.data.startsWith('{')){
+          sample=Number(event.lastEventId);
+          expectFrame();
           failures=0;sync.hidden=true;
           jfRemote.update(JSON.parse(event.data).position);
         }
       };
       events.onopen=()=>{if(failures)save(true);};
       events.onerror=()=>{
-        if(!active||document.hidden)return;
+        if(stream!==events||!active||document.hidden)return;
         if(remote){
           offline();
-          request('current').catch(error=>{if(error.status===403||error.status===410)closed();});
+          request('current').catch(error=>{if(stream===events&&(error.status===403||error.status===410))closed();});
         }else if(!failures)save(true);
         // CONNECTING streams already retry. Some mobile browsers instead
         // leave a failed stream permanently CLOSED after suspend.
@@ -474,6 +495,8 @@
       kind=result.kind;
       remote=result.mode==='remote';
       grant=window.jfRelayGrant=result.grant;
+      receiver=result.receiver;
+      sample=result.updatedAt;
       latest=result.position;
       if(latest.glass)document.documentElement.dataset.jfGlass='on';
       try{
@@ -520,13 +543,13 @@
     },true);
     function wake(){
       if(!active||document.hidden)return;
-      if(events?.readyState!==EventSource.OPEN)listen();
+      if(remote||events?.readyState!==EventSource.OPEN)listen();
       save(true);
     }
     document.addEventListener('visibilitychange',()=>document.hidden?save(true):wake());
     window.addEventListener('online',wake);
     window.addEventListener('offline',offline);
-    window.addEventListener('pagehide',()=>{clearTimeout(reopen);events?.close();save(true);});
+    window.addEventListener('pagehide',()=>{clearTimeout(reopen);clearTimeout(stale);events?.close();save(true);});
     window.addEventListener('pageshow',event=>{if(event.persisted)wake();});
     function takeTicket(){
       const ticket=new URLSearchParams(location.hash.slice(1)).get('relay');

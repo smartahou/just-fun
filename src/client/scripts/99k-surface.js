@@ -125,9 +125,14 @@
     return card.animate(reverse?frames.reverse():frames,{duration:reverse?210:420,easing:'cubic-bezier(.2,.8,.2,1)'}).finished.catch(()=>{});
   }
   function pick(open){
+    const wasOpen=!picker.hidden;
     picker.hidden=!open;
     add.setAttribute('aria-expanded',String(open));
-    if(!open)return;
+    stage.inert=dock.inert=open;
+    if(!open){
+      if(wasOpen&&desk.open)add.focus({preventScroll:true});
+      return;
+    }
     const attach=button('临时图片','image','jfSurfaceAttach',()=>files.click());
     attach.append(node('span','','临时图片'));
     attach.insertAdjacentHTML('beforeend',glyph.add);
@@ -141,6 +146,10 @@
       rows.push(row);
     }
     picker.replaceChildren(...rows);
+    if(!wasOpen){
+      picker.scrollTop=0;
+      attach.focus({preventScroll:true});
+    }
   }
   function space(){
     if(layout.length<limit)return true;
@@ -170,6 +179,7 @@
   });
   function toggle(k){
     const old=layout.find(o=>o.key===k);
+    const index=[...tiles.keys()].indexOf(k);
     if(old){
       layout=layout.filter(o=>o!==old);
       if(temporary.has(k)){
@@ -185,7 +195,10 @@
     if(!picker.hidden){
       const y=picker.scrollTop;
       pick(true);picker.scrollTop=y;
-      [...picker.children].find(b=>b.dataset.key===k)?.focus({preventScroll:true});
+      ([...picker.children].find(b=>b.dataset.key===k)||picker.firstElementChild).focus({preventScroll:true});
+    }else if(old){
+      const next=[...tiles.values()][Math.min(index,tiles.size-1)];
+      (next?.querySelector('.jfSurfaceCard')||add).focus({preventScroll:true});
     }
   }
   function front(k){
@@ -309,6 +322,7 @@
     return art;
   }
   function render(){
+    if(drag)drop({pointerId:drag.id});
     tiles=new Map();stage.replaceChildren();dock.replaceChildren();
     layout.forEach((o,i)=>{
       const item=items.get(o.key);
@@ -404,16 +418,27 @@
       message(error.message||'无法打开，请检查文件是否仍在库中');
     }finally{busy=false;}
   }
-  desk.addEventListener('cancel',e=>{e.preventDefault();if(!busy)hide();});
+  function back(){
+    if(!lightbox.hidden)closePreview();else if(!picker.hidden)pick(false);else hide();
+  }
+  desk.addEventListener('cancel',e=>{e.preventDefault();if(!busy)back();});
   desk.addEventListener('click',e=>{
-    if(busy){e.preventDefault();e.stopImmediatePropagation();}
+    if(busy){e.preventDefault();e.stopImmediatePropagation();return;}
+    // Dismissing the picker must never activate what happened to be under
+    // the finger. The toolbar stays usable while the cards and dock are inert.
+    if(!picker.hidden&&!picker.contains(e.target)&&!add.contains(e.target)){
+      pick(false);
+      if(!top.contains(e.target)){e.preventDefault();e.stopImmediatePropagation();}
+    }
   },true);
-  desk.addEventListener('pointerdown',e=>{
-    if(!picker.hidden&&!picker.contains(e.target)&&!add.contains(e.target))pick(false);
+  stage.addEventListener('focusin',e=>{
+    const tile=e.target.closest('.jfSurfaceTile');
+    if(tile&&e.target.matches(':focus-visible'))front(tile.dataset.key);
   });
   stage.addEventListener('pointerdown',e=>{
     const card=e.target.closest('.jfSurfaceCard');
     if(!card||busy||e.button!==0||!e.isPrimary||drag)return;
+    ignoreTap=null;
     const t=card.parentNode;
     drag={t,id:e.pointerId,x:e.clientX,y:e.clientY,left:t.offsetLeft,top:t.offsetTop};
     card.setPointerCapture(e.pointerId);
@@ -438,8 +463,7 @@
     if(drag?.id!==e.pointerId)return;
     if(drag.moved){
       drag.t.classList.remove('moving');save();
-      ignoreTap=drag.t;
-      setTimeout(()=>ignoreTap=null,300);
+      ignoreTap=e.type==='pointerup'?drag.t:null;
     }
     drag=null;
   }
@@ -458,7 +482,7 @@
     if(busy){e.preventDefault();return;}
     if(e.key==='Escape'){
       e.preventDefault();
-      if(!lightbox.hidden)closePreview();else if(!picker.hidden)pick(false);else hide();
+      back();
       return;
     }
     const t=e.target.closest?.('.jfSurfaceTile');

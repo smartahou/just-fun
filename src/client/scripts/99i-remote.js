@@ -3,7 +3,8 @@
 const jfRemote=(()=>{
   const clamp=(n,min,max)=>Math.min(max,Math.max(min,n));
   const title=s=>String(s||'').split(/[\\/]/).pop().slice(0,200);
-  let boost=null,dispose=null,paint=null;
+  let boost=null,dispose=null,paint=null,cancelInput=null;
+  let lastKey=null,clip=0;
   function release(){
     if(!boost)return;
     const {video,rate,timer}=boost;
@@ -36,17 +37,20 @@ const jfRemote=(()=>{
   function snapshot(kind){
     if(kind==='book')return bookPosition();
     const item=getCurrentFeedItem(),v=feedAudibleVideo();
-    if(boost&&boost.video!==v)release();
     if(!item||!document.getElementById('feedOverlay').classList.contains('open'))return null;
+    // Native fullscreen can change source without changing element. Send
+    // a sequence number to the phone, never a library identifier.
+    if(lastKey!==item.key){lastKey=item.key;clip++;release();}
+    if(boost&&boost.video!==v)release();
     const duration=Number.isFinite(v?.duration)?v.duration:0,time=v?.currentTime||0;
-    return {mode:'video',title:title(item.displayName||item.title||item.originalName),
+    return {mode:'video',clip,title:title(item.displayName||item.title||item.originalName),
       time,duration,progress:duration?time/duration:0,rate:v?.playbackRate||1,
       paused:v?.paused??true,volume:v?.volume??0,muted:!!v?.muted,favorite:!!item.favorite};
   }
-  async function execute(kind,{action,value}){
-    if(action==='boost'&&value===false){release();return;}
+  async function execute(kind,{action,value,clip:target}){
     const state=snapshot(kind);
-    if(!state)return;
+    if(!state||target!==undefined&&target!==state.clip)return;
+    if(action==='boost'&&value===false){release();return;}
     const step=action==='next'?1:action==='prev'?-1:0;
     if(kind==='book'){
       if(jfDeskRestoring)return;
@@ -129,13 +133,25 @@ const jfRemote=(()=>{
       (video?'<div class="jfRemoteAudio">'+button('Mute','sound','静音')+range('Volume','音量')+button('Favorite','heart','收藏')+'</div>':'')+
       '</div></div>';
     document.body.append(pad);
+    // Show retry in the connection indicator's own slot, not over the title.
+    const sync=document.getElementById('jfRelaySync');
+    const slot=document.createComment('relay sync');
+    if(sync){
+      sync.replaceWith(slot);
+      pad.querySelector('.jfRemoteHead span').append(sync);
+    }
     const get=id=>pad.querySelector('#jfRemote'+id);
     const touch=get('Touch'),orb=touch.firstElementChild,feedback=get('Feedback');
     const seek=get('Seek'),volume=get('Volume'),page=get('Page');
+    const surface=pad.querySelector('.jfRemoteSurface'),controls=pad.querySelector('.jfRemoteControls');
     const events=new AbortController();
     const listen=(el,type,fn)=>el.addEventListener(type,fn,{signal:events.signal});
     let state=initial,gesture,tap,holdTimer,pulse,fade,drag=null;
-    const emit=(name,value)=>Promise.resolve(send(name,value)).catch(()=>flash('…'));
+    const invalid=new Set();
+    const emit=(name,value)=>{
+      const target=video&&['seek','favorite','toggle','boost'].includes(name)?state.clip:undefined;
+      return Promise.resolve(send(name,value,target)).catch(()=>flash('…'));
+    };
     function flash(text){
       clearTimeout(fade);
       feedback.textContent=text;feedback.hidden=false;
@@ -148,11 +164,16 @@ const jfRemote=(()=>{
     }
     function bar(el,value){
       el.value=String(value);
-      el.style.setProperty('--fill',100*value+'%');
+      const ratio=pdf?(value-1)/Math.max(1,state.pages-1):value;
+      el.style.setProperty('--fill',100*ratio+'%');
     }
     paint=position=>{
-      if(video&&position.title!==state.title)cancel();
+      if(surface.inert)surface.inert=controls.inert=false;
+      if(video&&(position.clip!==state.clip||position.title!==state.title))cancel();
       state=position;
+      render();
+    };
+    function render(){
       get('Title').textContent=state.title;
       const progress=clamp(state.progress||0,0,1);
       if(video){
@@ -176,10 +197,11 @@ const jfRemote=(()=>{
         get('Value').textContent=Math.round(progress*100)+'%';
         if(pdf){
           get('Prev').disabled=state.page<=1;get('Next').disabled=state.page>=state.pages;
-          page.max=String(state.pages);
+          page.max=seek.max=String(state.pages);
+          seek.min='1';seek.step='1';seek.disabled=state.pages<=1;
           if(drag!==seek){
             if(document.activeElement!==page)page.value=String(state.page);
-            bar(seek,(state.page-1)/Math.max(1,state.pages-1));
+            bar(seek,state.page);
           }
           get('Total').textContent=state.pages;
         }else{
@@ -188,7 +210,7 @@ const jfRemote=(()=>{
           pad.querySelector('progress').value=progress;
         }
       }
-    };
+    }
     listen(get('Stop'),'click',()=>{cancel();stop();});
     for(const name of ['Next','Prev']){
       // Cancel the pending single tap and end a second finger's speed hold
@@ -214,25 +236,29 @@ const jfRemote=(()=>{
       });
     }
     for(const slider of [seek,volume].filter(Boolean)){
-      listen(slider,'pointerdown',()=>drag=slider);
-      listen(slider,'pointercancel',()=>{drag=null;paint(state);});
-      listen(slider,'pointerup',()=>drag=null);
+      listen(slider,'pointerdown',()=>{invalid.delete(slider);drag=slider;});
+      listen(slider,'keydown',()=>invalid.delete(slider));
+      listen(slider,'pointercancel',()=>{invalid.add(slider);drag=null;render();});
+      listen(slider,'pointerup',()=>{if(drag===slider)drag=null;});
       listen(slider,'input',()=>{
+        if(invalid.has(slider)){render();return;}
         const x=slider.valueAsNumber;
         bar(slider,x);
         if(slider===volume)flash(Math.round(x*100)+'%');
-        else if(pdf)page.value=String(1+Math.round(x*(state.pages-1)));
+        else if(pdf)page.value=String(x);
         else get('Current').textContent=clock(x*state.duration);
       });
       listen(slider,'change',()=>{
+        if(invalid.has(slider)){render();return;}
         const x=slider.valueAsNumber;
         if(slider===volume)emit('volume',x);
-        else if(pdf)emit('page',1+Math.round(x*(state.pages-1)));
+        else if(pdf)emit('page',x);
         else emit('seek',x*state.duration);
       });
     }
     function cancel(){
       clearTimeout(holdTimer);clearTimeout(tap);tap=null;
+      if(drag){invalid.add(drag);drag=null;}
       if(pulse){clearInterval(pulse);pulse=null;emit('boost',false);}
       gesture=null;
       pad.removeAttribute('data-gesture');
@@ -241,7 +267,9 @@ const jfRemote=(()=>{
     listen(touch,'pointerdown',e=>{
       if(!e.isPrimary||e.button!==0)return;
       touch.setPointerCapture(e.pointerId);
-      gesture={id:e.pointerId,x:e.clientX,y:e.clientY,level:state.muted?0:state.volume,last:0};
+      // The second press must stop the timer even if released much later.
+      gesture={id:e.pointerId,x:e.clientX,y:e.clientY,level:state.muted?0:state.volume,last:0,double:!!tap};
+      clearTimeout(tap);tap=null;
       if(video)holdTimer=setTimeout(()=>{
         pad.dataset.gesture='boost';
         emit('boost',true);
@@ -266,7 +294,7 @@ const jfRemote=(()=>{
     listen(touch,'pointerup',e=>{
       const g=gesture;
       if(!g||g.id!==e.pointerId)return;
-      const double=!!tap,held=!!pulse;
+      const held=!!pulse;
       cancel();
       if(held)return;
       if(g.axis==='x'){
@@ -274,7 +302,7 @@ const jfRemote=(()=>{
       }else if(g.axis==='y'){
         if(video)emit('volume',volume.valueAsNumber);
       }else if(!video)emit('next');
-      else if(double){emit('favorite');flash(state.favorite?'♡':'♥');}
+      else if(g.double){emit('favorite');flash(state.favorite?'♡':'♥');}
       else tap=setTimeout(()=>{tap=null;emit('toggle');},260);
     });
     listen(touch,'click',e=>{if(!e.detail)emit(video?'toggle':'next');});
@@ -283,9 +311,20 @@ const jfRemote=(()=>{
     listen(window,'blur',cancel);
     listen(window,'pagehide',cancel);
     listen(document,'visibilitychange',()=>{if(document.hidden)cancel();});
-    dispose=()=>{events.abort();cancel();clearTimeout(fade);pad.remove();};
+    cancelInput=()=>{
+      cancel();
+      // An offline press must not start repeating once the link comes back.
+      // Leave disconnect and the retry control operable.
+      surface.inert=controls.inert=true;
+      feedback.hidden=true;
+    };
+    dispose=()=>{
+      events.abort();cancel();clearTimeout(fade);
+      if(sync)slot.replaceWith(sync);
+      pad.remove();
+    };
     paint(initial);
   }
-  function unmount(){dispose?.();dispose=paint=null;}
-  return {snapshot,execute,release,mount,update:p=>paint?.(p),unmount};
+  function unmount(){dispose?.();dispose=paint=cancelInput=null;}
+  return {snapshot,execute,release,mount,update:p=>paint?.(p),cancel:()=>cancelInput?.(),unmount};
 })();

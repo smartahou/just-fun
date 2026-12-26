@@ -1076,7 +1076,15 @@ function jfDeskRangeAtOffset(root,offset){
   }
   return null;
 }
+// Opening the desk reads the visible line before showModal(). When closing
+// the old book under that dialog a hit test can only see the backdrop.
+// Never reuse a position after scrolling, reloading a chapter or changing books.
+const jfDeskVisibleCarets=new WeakMap();
 function jfDeskCaretInSection(section,viewportTop){
+  if(window.jfSurface?.isOpen?.()){
+    const saved=jfDeskVisibleCarets.get(section);
+    if(saved?.epoch===jfDeskEpoch&&saved.scroll===jfReadCenter.scrollTop)return saved.caret;
+  }
   try{
     const box=section.getBoundingClientRect();
     const x=box.left+Math.min(80,Math.max(16,(box.width||200)*.12));
@@ -1088,8 +1096,10 @@ function jfDeskCaretInSection(section,viewportTop){
       prefix.selectNodeContents(section);
       prefix.setEnd(range.startContainer,range.startOffset);
       const rect=range.getClientRects()?.[0];
-      return {offset:prefix.toString().length,
+      const caret={offset:prefix.toString().length,
         anchorY:rect?Math.round(rect.top-viewportTop):Math.round(y-viewportTop)};
+      jfDeskVisibleCarets.set(section,{epoch:jfDeskEpoch,scroll:jfReadCenter.scrollTop,caret});
+      return caret;
     }
   }catch{}
   return null;

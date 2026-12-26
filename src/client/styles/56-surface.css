@@ -64,7 +64,9 @@
 #jfSurface #jfSurfaceClose{width:46px;height:46px}
 #jfSurface :is(.jfSurfaceTools,.jfSurfaceDock,.jfSurfacePicker) button:is(:hover,[aria-expanded=true]):not(:disabled),
 #jfSurface #jfSurfaceClose:hover{background-color:#deefff25;box-shadow:inset 0 1px #fff6}
-.jfSurfaceStage{position:absolute;inset:calc(var(--top) + 60px) var(--pad) calc(var(--bottom) + 60px);touch-action:none}
+/* Keep the card stack below the picker and the temporary image preview,
+   including the topmost card on a full desk. */
+.jfSurfaceStage{isolation:isolate;position:absolute;inset:calc(var(--top) + 60px) var(--pad) calc(var(--bottom) + 60px);touch-action:none}
 #jfSurface[aria-busy] .jfSurfaceStage::before{
   content:'';position:absolute;left:50%;top:50%;width:22px;height:22px;margin:-12px;border-radius:50%;
   border:2px solid #def5ff36;border-top-color:#bcf9ff;animation:jfSurfaceLoading .8s linear infinite;
@@ -116,6 +118,12 @@
   width:clamp(25px,14cqmin,34px);height:clamp(25px,14cqmin,34px);opacity:0;pointer-events:none;backdrop-filter:blur(12px);
 }
 #jfSurface .jfSurfaceTile:is(:hover,:focus-within):not(.moving) .jfSurfaceRemove{opacity:1;pointer-events:auto}
+@media(hover:none){
+  #jfSurface .jfSurfaceTile:not(.moving) .jfSurfaceRemove{
+    opacity:1;pointer-events:auto;width:clamp(30px,16cqmin,38px);height:clamp(30px,16cqmin,38px);
+  }
+  #jfSurface .jfSurfaceRemove svg{width:17px;height:17px}
+}
 #jfSurface .jfSurfaceTile:is(:hover,:focus-within,.moving) .jfSurfaceCard{transform:translateY(-4px) scale(1.025)}
 #jfSurface .jfSurfaceTile.moving .jfSurfaceCard{cursor:grabbing;box-shadow:var(--edge),0 38px 66px #010613a3}
 .jfSurfaceDock{position:absolute;left:50%;transform:translateX(-50%);bottom:var(--bottom);max-width:94%;overflow:auto;scrollbar-width:none}

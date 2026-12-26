@@ -77,6 +77,7 @@ def switch_video(desktop, phone, key):
 
     desktop.evaluate('getCurrentFeedVideo().requestFullscreen()')
     desktop.wait_for_function('!!fullscreenVideoElement()')
+    previous_clip = desktop.evaluate("jfRemote.snapshot('video').clip")
     commands = []
     def record(request):
         if request.url.endswith('/api/relay/command'):
@@ -91,9 +92,22 @@ def switch_video(desktop, phone, key):
     actual = desktop.evaluate("""()=>[nativeFullscreenKey,fullscreenVideoElement().dataset.itemKey]""")
     assert actual == [second, second], actual
     expect(phone.locator('#jfRemoteTitle')).to_have_text(desktop.evaluate("jfRemote.snapshot('video').title"))
+    # Deliver a previous clip's favorite after the switch, through the same
+    # channel as the next live command. A stale gesture must not mark a new item.
+    def delayed(route):
+        data = route.request.post_data_json
+        assert data['action'] == 'favorite' and data['clip'] != previous_clip
+        route.continue_(post_data=json.dumps({**data, 'clip': previous_clip}))
+    favorite = desktop.evaluate("jfRemote.snapshot('video').favorite")
+    phone.route('**/api/relay/command', delayed, times=1)
+    with phone.expect_response('**/api/relay/command') as result:
+        phone.locator('#jfRemoteFavorite').tap()
+    assert result.value.ok
     phone.locator('#jfRemoteMute').tap()
     desktop.wait_for_function('fullscreenVideoElement().muted')
     expect(phone.locator('#jfRemoteMute')).to_have_attribute('aria-pressed', 'true')
+    assert desktop.evaluate("jfRemote.snapshot('video').favorite") == favorite
+    print('PASS delayed favorite ignored on new fullscreen clip', flush=True)
     assert 'toggle' not in commands and 'next' in commands, commands
     touch.tap()
     desktop.wait_for_function('fullscreenVideoElement().paused')
