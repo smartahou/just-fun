@@ -193,6 +193,18 @@ def exercise(page):
     page.wait_for_function('!!jfPdfJsState.pages.get(0)?.scanCanvas')
     assert view.evaluate("""e=>Math.abs(e.offsetHeight/e.offsetWidth-1.4)<.01 &&
         jfReadCenter.scrollWidth>jfReadCenter.clientWidth""")
+    # overflow:hidden still permits scripted scrollLeft changes. Exercise the
+    # actual wheel over the zoomed scan and check that both edges are reachable.
+    frame = page.locator('#jfReadCenter').bounding_box()
+    page.mouse.move(frame['x'] + frame['width']/2, frame['y'] + frame['height']/2)
+    width = page.evaluate('jfReadCenter.scrollWidth')
+    page.mouse.wheel(width, 0)
+    page.wait_for_function('jfReadCenter.scrollLeft + jfReadCenter.clientWidth >= jfReadCenter.scrollWidth - 1')
+    page.mouse.wheel(-width, 0)
+    page.wait_for_function('jfReadCenter.scrollLeft <= 1')
+    touch = first.locator('.jfPdfTextLayer').evaluate('el => getComputedStyle(el).touchAction')
+    assert touch in ('auto', 'manipulation') or {'pan-x', 'pan-y'} <= set(touch.split()), touch
+    print('PASS zoomed scan horizontal wheel in both directions and touch panning style')
     button.click()
     expect(page.locator('.jfPdfScanResult')).to_have_count(0)
     expect(button).to_have_attribute('aria-pressed', 'false')

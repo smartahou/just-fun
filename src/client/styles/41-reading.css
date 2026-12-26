@@ -294,7 +294,6 @@ body.jfNotesMode #jfDeskNotes .jfDeskEditor textarea{min-height:0!important}
 .jfReader .jfPdfJsSheet.jfPdfScrollStack{display:flex;flex-direction:column;align-items:center;align-self:flex-start;margin-inline:auto;gap:18px;width:max-content;max-width:none;background:transparent;overflow:visible;box-shadow:none;line-height:normal}
 .jfPdfVirtualPage{position:relative;max-width:100%;flex:none;background:#fff;box-shadow:0 8px 28px #0006;overflow:hidden;contain:layout paint;box-sizing:border-box}
 .jfPdfVirtualPage canvas{display:block;max-width:100%;pointer-events:none}
-.jfPdfVirtualPage .jfPdfTextLayer{position:absolute;inset:0;overflow:hidden;text-align:initial;line-height:1;user-select:text;touch-action:pan-y}
 .jfPdfVirtualPage .jfPdfTextLayer>span,.jfPdfVirtualPage .jfPdfTextLayer .markedContent span{color:transparent;position:absolute;white-space:pre;transform-origin:0 0}
 .jfPdfVirtualPage .jfPdfLoading{color:#627179;font-size:12px;position:absolute;top:48%;width:100%;text-align:center}
 .jfPdfVirtualPage.jfPdfPageNight{background:#111}
@@ -836,7 +835,8 @@ body.jfNotesMode #jfDeskNotes .jfDeskEditor input[type="range"].jfNoteBulkImageR
    scrollbars compete visually. Lock the document, keep only .jfReadCenter live. */
 html:has(.jfReader:not([hidden])),
 body:has(.jfReader:not([hidden])){overflow:hidden}
-.jfReader .jfReadCenter{overflow-x:hidden;overscroll-behavior:contain}
+.jfReader .jfReadCenter{overscroll-behavior:contain}
+.jfReader:not(.jfPdfMode) .jfReadCenter{overflow-x:hidden}
 
 /* Continuous reading: chapters are scroll sections, so they need a seam. */
 .jfReadHtml .jfEpubChapter+.jfEpubChapter{margin-top:44px;padding-top:38px;border-top:1px solid rgba(255,255,255,.07)}

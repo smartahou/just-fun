@@ -10,7 +10,9 @@ https://github.com/user-attachments/assets/783f078f-68bd-406c-877d-fa8b89fae601
 
 58 秒 · [1080p 原片](assets/demo/just-fun-trailer.mp4) · [720p 轻量版](assets/demo/just-fun-preview.mp4) · [用宣传片开发和测试](assets/demo/README.md)
 
-**当前版本：v7.226 / Current version: v7.226** · 持续迭代 / Actively evolving
+**当前版本：v7.227 / Current version: v7.227** · 持续迭代 / Actively evolving
+
+**v7.227 · 扫描书连读**　放大 PDF 后可以左右滑动。跳页时优先绘制目标页，开启扫描增强后，停下来阅读时会提前处理相邻页，来回翻看可复用清晰的画面。[查看验证记录](GOVERNANCE-CHECKPOINT-v7.227.md)。
 
 **v7.226 · 宣传片与演示库**　运行 `npm run demo`，用《碎片重组》的副本体验 Just Fun。演示库与日常媒体库相互独立。[查看验证记录](GOVERNANCE-CHECKPOINT-v7.226.md)。
 

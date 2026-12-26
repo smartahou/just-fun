@@ -28,12 +28,16 @@ async function jfPdfScanPixels(page,ops){
 
 const jfPdfScan=(()=>{
   const button=document.getElementById('jfPdfSharpen');
-  let worker=null,job=null,timer=0;
+  // Keep the original PDF.js canvas for captures. Reuse enhanced views by
+  // moving them, never by copying their pixels or reloading a PDF page.
+  const views=new Map(),standbyPixels=14000000;
+  let worker=null,job=null,timer=0,queued=null,lastIndex=null,direction=1;
   function describe(){
     const state=jfPdfJsState,current=state.pages.get(jfDeskChapter);
     const busy=!!job&&job.record===current;
     const label=!state.sharp?'开启锐化与扫描页本地 AI 增强':
       busy?'正在本地增强扫描页':current?.scanCanvas?'本地 AI 已增强 · 点击还原':'已锐化 · 点击还原';
+    if(button.title===label&&button.hasAttribute('aria-busy'))return;
     button.title=label;
     button.setAttribute('aria-label','PDF '+label);
     button.setAttribute('aria-busy',String(busy));
@@ -44,19 +48,47 @@ const jfPdfScan=(()=>{
       record.scanCanvas=null;
     }
   }
+  function release(record){
+    restore(record);
+    views.get(record).view.width=0;
+    views.delete(record);
+  }
+  function syncViews(targets){
+    const indices=targets.length?targets.map(r=>r.index):[jfDeskChapter];
+    const before=Math.min(...indices)-1,after=Math.max(...indices)+1;
+    let available=standbyPixels;
+    for(const [record,{canvas,view}] of views){
+      if(jfPdfJsState.pages.get(record.index)!==record||record.canvas!==canvas){
+        release(record);
+      }else if(targets.includes(record)){
+        if(!record.scanCanvas){
+          canvas.replaceWith(view);
+          record.scanCanvas=view;
+        }
+      }else if((record.index===before||record.index===after)&&view.width*view.height<=available){
+        restore(record);
+        available-=view.width*view.height;
+      }else release(record);
+    }
+    // Never evict a nearby page or enqueue PDF.js work just to speculate.
+    if(!targets.length||document.hidden)return;
+    const next=jfPdfJsState.pages.get(direction>0?after:before);
+    if(next?.status!=='ready'||!next.scanPixels||views.has(next))return;
+    // Match enhance() in pdf-scan-worker.js. At high zoom the source
+    // canvas can be many times larger than the retained worker output.
+    const {width,height}=next.canvas;
+    const scale=Math.min(1,Math.sqrt(next.scanPixels/(width*height))*1.4);
+    if(Math.round(width*scale)*Math.round(height*scale)<=available)return next;
+  }
   function stop(){
     worker?.terminate();worker=null;job=null;
   }
   function reset(){
     clearTimeout(timer);
+    queued=null;lastIndex=null;direction=1;
     stop();
-    for(const record of jfPdfJsState.pages.values())restore(record);
+    for(const record of views.keys())release(record);
     describe();
-  }
-  function schedule(){
-    if(!jfPdfJsState.sharp)return;
-    clearTimeout(timer);
-    timer=setTimeout(pump,90);
   }
   function visible(){
     const bounds=jfReadCenter.getBoundingClientRect(),pages=[];
@@ -67,6 +99,29 @@ const jfPdfScan=(()=>{
       if(height>0)pages.push({record:r,height});
     }
     return pages.sort((a,b)=>b.height-a.height).slice(0,2).map(item=>item.record);
+  }
+  function schedule(){
+    if(!jfPdfJsState.sharp||!jfPdfJsState.doc)return;
+    const targets=visible();
+    if(targets.length){
+      const index=targets[0].index;
+      if(index!==lastIndex)direction=index>0&&index<lastIndex?-1:1;
+      lastIndex=index;
+    }
+    const next=syncViews(targets);
+    const missing=targets.find(r=>!r.scanCanvas);
+    const record=missing||next;
+    // A warm hit is already attached in the scroll frame. Keep working on
+    // the same visible page during slow scrolling, but only speculate at rest.
+    if(job&&!targets.includes(job.record)&&job.record!==record)stop();
+    if(missing&&queued===missing)return;
+    clearTimeout(timer);
+    queued=null;
+    if(!job&&record){
+      queued=missing;
+      timer=setTimeout(()=>{queued=null;pump(record);},missing?90:500);
+    }
+    describe();
   }
   function valid(task){
     const {record,canvas}=task,state=jfPdfJsState;
@@ -82,18 +137,17 @@ const jfPdfScan=(()=>{
       record.scanPixels=0;
       record.el.classList.remove('jfPdfScanPage');
     }
-    else if(visible().includes(record)){
+    else{
       const view=canvas.cloneNode(false);
       view.width=result.width;view.height=result.height;
       view.className='jfPdfScanResult';
       view.getContext('bitmaprenderer').transferFromImageBitmap(result);
-      canvas.replaceWith(view);
-      record.scanCanvas=view;
-    }else result.close();
+      views.set(record,{canvas,view});
+    }
     // A reusable idle worker must not keep the last page's two canvases alive.
     worker.onmessage=worker.onmessageerror=worker.onerror=null;
     job=null;
-    describe();schedule();
+    schedule();
   }
   function fallback(task,error){
     if(job!==task)return;
@@ -102,16 +156,10 @@ const jfPdfScan=(()=>{
     task.record.el.classList.remove('jfPdfScanPage');
     stop();describe();schedule();
   }
-  async function pump(){
+  async function pump(record){
     const state=jfPdfJsState;
-    if(!state.sharp||!state.doc)return;
-    const targets=visible();
-    for(const record of state.pages.values())if(!targets.includes(record))restore(record);
-    if(job&&!targets.includes(job.record))stop();
-    describe();
-    if(job)return;
-    const record=targets.find(r=>!r.scanCanvas);
-    if(!record)return;
+    if(!state.sharp||!state.doc||job||state.pages.get(record.index)!==record)return;
+    if(document.hidden&&!visible().includes(record))return;
     const task=job={record,canvas:record.canvas};
     describe();
     try{

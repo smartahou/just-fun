@@ -261,7 +261,21 @@ function jfPdfJsBuildWindow(start,anchorIndex=null,anchorOffset=null){
     const top=jfPdfJsPagePosition(next.get(anchorIndex));
     jfReadCenter.scrollTop+=top-(anchorOffset??18);
   }
-  for(const record of next.values())if(Math.abs(record.index-(anchorIndex??start))<=2)jfPdfJsEnqueue(record);
+  jfPdfScan.schedule();
+  jfPdfJsEnqueueAround(anchorIndex??start,2);
+}
+// A distant jump and a zoom both get two render slots. Spend the first on
+// the requested page and the second on its facing page or next neighbour.
+function jfPdfJsEnqueueAround(selected,radius){
+  const spread=jfPdfJsIsSpread();
+  const first=spread?Math.floor(selected/2)*2:selected;
+  const records=jfPdfJsState.pages;
+  const enqueue=index=>{const r=records.get(index);if(r)jfPdfJsEnqueue(r);};
+  enqueue(first);
+  for(let distance=1;distance<=radius;distance++){
+    enqueue(first+distance);
+    enqueue(first-distance);
+  }
 }
 function jfPdfJsApplySharp(record){
   const element=record.el;element.classList.remove('jfPdfSharpSoft');
@@ -400,17 +414,7 @@ function jfPdfJsResize(anchor=null){
   }
   if(anchor)jfPdfJsRestoreZoomAnchor(anchor);
   else if(current&&current.el.isConnected)jfReadCenter.scrollTop+=jfPdfJsPagePosition(current)-before;
-  // Render the two visible facing pages first. The old Map-order pass often
-  // spent both rendering slots on preceding offscreen pages before reaching
-  // the spread the user was actually looking at.
-  const selected=anchor?.index??jfDeskChapter;
-  const first=jfPdfJsIsSpread()?Math.floor(selected/2)*2:selected;
-  const ordered=[...state.pages.values()].filter(record=>Math.abs(record.index-first)<=3)
-    .sort((a,b)=>{
-      const rank=index=>index===first?0:index===first+1&&jfPdfJsIsSpread()?1:2+Math.abs(index-first);
-      return rank(a.index)-rank(b.index);
-    });
-  for(const record of ordered)jfPdfJsEnqueue(record);
+  jfPdfJsEnqueueAround(anchor?.index??jfDeskChapter,3);
   document.getElementById('jfPdfZoomLabel').textContent=Math.round(jfDeskPdfZoom*100)+'%';
 }
 

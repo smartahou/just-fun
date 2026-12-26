@@ -132,6 +132,7 @@ jobs:
       - name: Real Chromium - offline PDF scan restoration
         run: |
           python tests/pdf-scan-v7217.py
+          python tests/pdf-scan-flow-v7227.py
           python tests/pdf-paper-v7219.py
           python tests/pdf-legibility-v7220.py
           python tests/pdf-optimize-v7222.py
