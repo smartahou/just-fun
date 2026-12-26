@@ -29,8 +29,8 @@ const jfRelayControl=(()=>{
        Buffer.byteLength(JSON.stringify(value))>16384)fail(400,'接力位置无效');
     return value;
   }
-  function snapshot({state,kind,id,position,updatedAt,expiresAt,claimed}){
-    return {ok:true,state,kind,id,position,updatedAt,expiresAt,claimed};
+  function snapshot({state,kind,id,position,updatedAt,expiresAt,claimed,events}){
+    return {ok:true,state,kind,id,position,updatedAt,expiresAt,claimed,connected:events.size>0};
   }
   function events(s,res){
     // Keep the return signal independent of progress writes. A reader can
@@ -45,14 +45,17 @@ const jfRelayControl=(()=>{
     },30000).unref();
     res.once('close',()=>{clearInterval(heartbeat);s.events.delete(res);});
   }
+  function closeEvents(s){
+    for(const res of s.events)res.end('data: ended\n\n');
+    s.events.clear();
+  }
   function finish(s){
     if(!s||s.state==='ended')return;
     clearTimeout(s.timer);
     s.state='ended';
     s.onReturn?.();
     s.cookie=s.ticket=s.code=null;
-    for(const res of s.events)res.end('data: ended\n\n');
-    s.events.clear();
+    closeEvents(s);
     const server=s.server;
     server.close();
     // Stop any open media streams too. Allow the end response to flush.
@@ -88,9 +91,9 @@ const jfRelayControl=(()=>{
     return item;
   }
   function details(s){
-    // Same-origin tabs share cookies. A suspended old tab must not write
-    // into a new relay after another tab replaces the authorization cookie.
-    const data={...snapshot(s),grant:s.grant};
+    // Same-origin tabs share cookies. Only claim and resume may issue the
+    // current write grant. Reading status must not hand it to a stale tab.
+    const data=snapshot(s);
     if(s.kind==='book')data.book=s.book;
     else{
       const item=itemPublic(video(s.id));
@@ -115,7 +118,15 @@ const jfRelayControl=(()=>{
     s.cookie='jfRelay'+s.port+'='+secret();
     arm(s,activeMs);
     res.setHeader('Set-Cookie',s.cookie+'; Path=/; HttpOnly; SameSite=Strict; Max-Age='+activeMs/1000);
-    sendJson(res,{...data,...snapshot(s)});
+    sendJson(res,{...data,...snapshot(s),grant:s.grant});
+  }
+  function resume(s,res){
+    if(s.returning)fail(409,'电脑正在收回接力');
+    const data=details(s);
+    closeEvents(s);
+    s.grant=secret();
+    s.seq=0;
+    sendJson(res,{...data,...snapshot(s),grant:s.grant});
   }
   function workspace(s,data){
     // jfReadingUpdate returns the complete workspace. Expose only the
@@ -139,9 +150,9 @@ const jfRelayControl=(()=>{
     if(s.kind!=='book')fail(403,'仅限本次接力内容');
     if(pathname==='/api/reading/workspace'){
       if(req.method==='GET')return sendJson(res,workspace(s,jfReadingPublic()));
-      if(req.headers['x-jf-relay-grant']!==s.grant)fail(403,'接力已变更，请重新连接');
       const body=await post(req,true);
       check(s);
+      if(req.headers['x-jf-relay-grant']!==s.grant)fail(403,'接力已变更，请重新连接');
       if(body.action!=='progress'||body.bookId!==id)fail(403,'仅可更新当前书籍进度');
       const {revision,chapter,ratio,total,offset,scroll,anchorY,mode}=body;
       const result=jfReadingUpdate({action:'progress',bookId:id,revision,chapter,ratio,total,offset,scroll,anchorY,mode});
@@ -235,15 +246,25 @@ const jfRelayControl=(()=>{
       }
       if(!s.cookie||!String(req.headers.cookie||'').split(/;\s*/).includes(s.cookie))fail(403,'请先扫码接力');
       if(read&&path==='/api/relay/current')return sendJson(res,details(s));
+      if(path==='/api/relay/resume'){
+        await post(req);
+        check(s);
+        return resume(s,res);
+      }
       if(req.method==='GET'&&path==='/api/relay/events')return events(s,res);
       if(path==='/api/relay/progress'||path==='/api/relay/end'){
         const body=await post(req);
         check(s);
         if(body.grant!==s.grant)fail(403,'接力已变更，请重新连接');
+        if(!Number.isSafeInteger(body.seq)||body.seq<1)fail(400,'接力进度序号无效');
+        // pagehide and periodic saves may arrive out of order. A late end
+        // request must not shut down a session that already advanced.
+        if(body.seq<=s.seq)return sendJson(res,snapshot(s));
         if(body.position!==undefined||path==='/api/relay/progress'){
           s.position=position(body.position);
           s.updatedAt=Date.now();
         }
+        s.seq=body.seq;
         if(path==='/api/relay/end')finish(s);
         return sendJson(res,snapshot(s));
       }
@@ -268,7 +289,7 @@ const jfRelayControl=(()=>{
     const virtual=v=>Number(/virtual|vEthernet|VMware|vbox|WSL|docker|VPN|TAP|TUN|虚拟/i.test(v.name));
     networks.sort((a,b)=>virtual(a)-virtual(b));
     const s={kind,id,networks,position:position(body.position),updatedAt:Date.now(),
-      state:'waiting',claimed:false,ticket:secret(),session:secret(),grant:secret(),attempts:0,events:new Set(),
+      state:'waiting',claimed:false,ticket:secret(),session:secret(),grant:secret(),seq:0,attempts:0,events:new Set(),
       code:String(crypto.randomInt(100000000)).padStart(8,'0')};
     if(kind==='book')s.book=(await jfBookFindById(id)).info;
     else video(id);

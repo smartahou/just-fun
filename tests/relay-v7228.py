@@ -75,6 +75,7 @@ def handoff(desktop, tablet, kind, addresses, *, use_code=False, reclaim=False):
     guest = desktop.request
     assert not desktop.context.cookies(origin)
     denied(guest.get(origin + '/api/relay/current'))
+    denied(guest.post(origin + '/api/relay/resume', headers={'Origin': origin, 'X-JF-Relay': '1'}, data={}))
     denied(guest.get(origin + source))
     denied(guest.post(origin + '/api/relay/claim', headers={'Origin': origin},
                       data={'ticket': ticket}))
@@ -99,6 +100,7 @@ def handoff(desktop, tablet, kind, addresses, *, use_code=False, reclaim=False):
     assert current.ok, current.status
     item = current.json()
     assert (item['kind'], item['id']) == (kind, item_id)
+    assert 'grant' not in item
     denied(tablet.request.post(origin + '/api/relay/end', headers=headers, data={'grant': 'old'}))
     for path in ['/api/data', '/api/books']:
         denied(tablet.request.get(origin + path))
@@ -169,13 +171,32 @@ def books(desktop, tablet, addresses):
             denied(tablet.request.get(origin + path + other_id))
         # A refresh has neither the original fragment nor a fresh ticket.
         tablet.wait_for_function('!location.hash.includes("relay=")')
+        old_grant = tablet.evaluate('window.jfRelayGrant')
         tablet.reload(wait_until='domcontentloaded')
         expect(tablet.locator('#jfRelayDialog')).to_be_hidden(timeout=25000)
         pdf_page(tablet, 3)
+        grant = tablet.evaluate('window.jfRelayGrant')
+        assert grant and grant != old_grant
+        headers = {'Origin': origin, 'X-JF-Relay': '1'}
+        denied(tablet.request.post(origin + '/api/relay/end', headers=headers,
+                                   data={'seq': 100, 'grant': old_grant}))
+        workspace = tablet.request.get(origin + '/api/reading/workspace').json()
+        denied(tablet.request.post(origin + '/api/reading/workspace',
+                                   headers={'Origin': origin, 'X-JF-Relay-Grant': old_grant},
+                                   data={'action': 'progress', 'bookId': scan_id, 'chapter': 0, 'total': 9,
+                                         'ratio': 0, 'revision': workspace['revision']}))
         tablet.evaluate('jfPdfJsPage(5,true)')
         pdf_page(tablet, 5)
         position_sent(tablet, 'chapter', 5)
+        # A delayed save or a duplicate end must not rewind or end the
+        # already acknowledged sample, even with the current cookie.
+        for operation in ('progress', 'end'):
+            stale = tablet.request.post(origin + '/api/relay/' + operation, headers=headers,
+                                        data={'grant': grant, 'seq': 1, 'position': {'chapter': 0}})
+            assert stale.ok and stale.json()['position']['chapter'] == 5
+            assert stale.json()['state'] == 'active'
     pdf_page(desktop, 5)
+    print('PASS refresh invalidates earlier writes, late samples cannot rewind or close', flush=True)
     print('PASS PDF page transfer, scan without OffscreenCanvas, private scope, one-use ticket, refresh and return', flush=True)
 
     desktop.locator('#jfReadBack').click()

@@ -168,9 +168,12 @@ if(typeof ResizeObserver==='function')new ResizeObserver(()=>{
   clearTimeout(jfPdfFitTimer);
   if(!jfPdfJsState.doc||!jfReadCenter.clientWidth)return;
   jfPdfFitTimer=setTimeout(()=>{
-    const first=jfPdfJsState.pages.values().next().value;
-    if(!first||first.el.style.width===jfPdfJsPageWidth()+'px')return;
-    jfPdfJsResize(jfReadCenter.scrollTop>1?jfPdfJsTakeZoomAnchor():null);
+    // During a quick second rotation a prefetched page may already use the
+    // new width while the page being read still has the previous one.
+    const width=jfPdfJsPageWidth()+'px';
+    if([...jfPdfJsState.pages.values()].every(page=>page.el.style.width===width))return;
+    const relayAnchor=window.jfRelayClient===true&&jfRelayPdfResizeAnchor();
+    jfPdfJsResize(relayAnchor||(jfReadCenter.scrollTop>1?jfPdfJsTakeZoomAnchor():null));
   },140);
 }).observe(jfReadCenter);
 async function jfPdfJsFlushProgress(){
@@ -354,6 +357,7 @@ function jfPdfJsOnScroll(){
     let current=state.windowStart,min=Infinity;
     for(const [index,record] of state.pages){const bounds=record.el.getBoundingClientRect();const distance=bounds.bottom<scanY?scanY-bounds.bottom:bounds.top>scanY?bounds.top-scanY:0;
       if(distance<min){min=distance;current=index;}}
+    if(window.jfRelayClient===true)jfRelayPdfAnchor();
     jfPdfJsDisplayPage(current);
     jfPdfScan.schedule();
     if(current<=state.windowStart+1&&state.windowStart>0||current>=state.windowStart+8&&state.windowStart+10<state.doc.numPages){

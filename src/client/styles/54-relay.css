@@ -49,6 +49,13 @@ html.jfRelayReceiver :is(#jfReadBack,#jfReadNotes,#jfReadExcerpt,#jfPdfMark,#jfP
  #studioRatingDock,#feedFilmstrip,.jfTimelineMarkActions,.jfAiLaunch,.jfLearnLaunch,#studioMediaRail,#studioRailToggle,
  #audioDock,#feedToolPanel .feedTool:not(#feedSetA,#feedSetB,#feedABLoop,#feedFilter,#feedPip)){display:none!important}
 html.jfRelayReceiver #jfRelayReturn.jfRelayOffline{color:#ffc16a!important}
+#jfRelaySync[hidden]{display:none!important}
+html.jfRelayReceiver #jfRelaySync{
+  position:fixed;z-index:2147483646;top:calc(env(safe-area-inset-top) + 9px);left:50%;transform:translateX(-50%);
+  width:40px;height:40px;display:grid;place-items:center;padding:0;border-radius:50%;cursor:pointer;
+  background:#142034eb;color:#ffd088;border:1px solid #ffd29180;box-shadow:0 3px 16px #05112435;
+}
+html.jfRelayReceiver #jfRelaySync svg{width:21px;height:21px}
 html.jfRelayReceiver #feedToolPanel{grid-template-columns:repeat(3,46px)!important;width:fit-content!important}
 html.jfRelayReceiver #jfRelayReturn{flex-shrink:0;cursor:pointer}
 html.jfRelayReceiver .jfReaderHeader{padding-top:env(safe-area-inset-top)}

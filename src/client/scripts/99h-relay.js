@@ -35,13 +35,20 @@
   el('jfRelaySymbol').innerHTML=icon;
 
   async function request(name,data,keepalive=false){
-    const options={cache:'no-store',keepalive};
+    // A tablet changing Wi-Fi may leave fetch pending well past the next
+    // page turn. Don't let one stalled sample block the rest of the session.
+    const controller=new AbortController();
+    const options={cache:'no-store',keepalive,signal:controller.signal};
     if(data!==undefined)Object.assign(options,{method:'POST',body:JSON.stringify(data),
       headers:{'Content-Type':'application/json','X-JF-Relay':'1'}});
-    let response;
-    try{response=await fetch('/api/relay/'+name,options);}
+    let response,result;
+    const timeout=setTimeout(()=>controller.abort(),name==='start'?15000:5000);
+    try{
+      response=await fetch('/api/relay/'+name,options);
+      result=await response.json();
+    }
     catch{throw Error('无法连接电脑，请检查 Wi-Fi 和电脑上的接力窗口');}
-    const result=await response.json();
+    finally{clearTimeout(timeout);}
     if(!response.ok||!result.ok)throw Object.assign(Error(result.error||'接力未完成'),{status:response.status});
     return result;
   }
@@ -49,7 +56,7 @@
     el('jfRelayTitle').textContent=title;
     hint.textContent=detail;
     dialog.dataset.step=mode;
-    cancel.hidden=!!window.jfRelayClient||mode==='active';
+    cancel.hidden=window.jfRelayClient?mode!=='retry':mode==='active';
     pair.hidden=mode!=='pair';
     join.hidden=mode!=='join';
     action.hidden=!label;
@@ -139,7 +146,11 @@
         const pos=result.position;
         const where=s.kind==='book'?'第 '+(Number(pos.chapter||0)+1)+(jfDeskOutline?.nativePdf?' 页':' 章'):
           clipTime(pos.time).split('.')[0];
-        present(s.kind==='book'?'平板正在阅读':'已接力到平板',where,'active','在电脑上继续',takeBack);
+        if(result.connected)s.disconnectedAt=null;
+        else s.disconnectedAt??=Date.now();
+        const disconnected=s.disconnectedAt&&Date.now()-s.disconnectedAt>5000;
+        const title=s.kind==='book'?'平板正在阅读':'已接力到平板';
+        present(disconnected?'平板连接中断':title,disconnected?'上次同步 · '+where:where,'active','在电脑上继续',takeBack);
         link.removeAttribute('href');
       }else{
         const remaining=Math.max(0,Math.ceil((result.expiresAt-Date.now())/1000));
@@ -238,11 +249,14 @@
   }
   async function tablet(){
     document.documentElement.classList.add('jfRelayReceiver');
-    const ticket=new URLSearchParams(location.hash.slice(1)).get('relay');
-    if(location.hash)history.replaceState(null,'',location.pathname);
     document.title='Just Fun · 接力';
     const pin=el('jfRelayPin');
-    let video,active=false,ending=false,timer,latest,lastSent='',writing,kind,grant,events;
+    let video,active=false,ending=false,timer,latest,lastSent='',writing=false,kind,grant,events;
+    let seq=0,connecting=false,retryAt=0,failures=0,reopen;
+    const sync=el('jfRelaySync');
+    cancel.title='继续在平板上看';
+    cancel.setAttribute('aria-label',cancel.title);
+    cancel.onclick=()=>dialog.close();
     const back=document.createElement('button');
     back.id='jfRelayReturn';back.type='button';
     back.title='交回电脑';back.setAttribute('aria-label',back.title);
@@ -256,8 +270,12 @@
     function closed(){
       if(!active)return;
       events?.close();
+      clearTimeout(reopen);
       active=false;clearInterval(timer);
+      sync.hidden=true;
       if(kind==='book'){
+        if(jfDeskImmersive)syncFullscreen();
+        jfDeskSyncImmersive(false);
         jfRelayHoldBook(true);
         jfReader.hidden=true;
         jfPdfJsDispose();
@@ -268,19 +286,45 @@
       }
       present('接力已结束','请在电脑上继续，或重新发起接力','done','输入新配对码',()=>promptCode());
     }
+    function offline(){
+      if(!active)return;
+      sync.hidden=false;
+      back.classList.add('jfRelayOffline');
+      back.title='连接中断，正在重试';
+      failures=Math.min(failures+1,5);
+      retryAt=Date.now()+Math.min(10000,1000*2**(failures-1));
+    }
+    function restoreBookSave(){
+      // The relay snapshot and library bookmark are separate writes. If
+      // Wi-Fi dropped after a turn, the normal 900 ms save may have failed.
+      if(kind!=='book'||jfReader.hidden)return;
+      if(jfDeskOutline?.nativePdf){
+        jfPdfJsFlushProgress().catch(error=>jfDeskMessage(error.message,true));
+      }else{
+        jfDeskProgressSignature='';
+        jfDeskUpdateProgress();
+      }
+    }
     function save(force=false){
-      if(!active||ending||writing&&!force)return;
+      if(!active||ending||(!force&&(writing||document.hidden||Date.now()<retryAt)))return;
       const point=position(),serialized=JSON.stringify(point);
-      if(serialized===lastSent&&!force)return;
-      writing=request('progress',{position:point,grant},force).then(()=>{
+      if(serialized===lastSent&&!force&&!failures)return;
+      const sample=++seq;
+      writing=true;
+      request('progress',{position:point,grant,seq:sample},force).then(()=>{
+        if(!active||sample!==seq)return;
+        if(failures)restoreBookSave();
+        if(failures&&!document.hidden&&events?.readyState!==EventSource.OPEN)listen();
         lastSent=serialized;
+        failures=retryAt=0;
+        sync.hidden=true;
         back.classList.remove('jfRelayOffline');
         back.title='交回电脑';
       }).catch(error=>{
+        if(!active||sample!==seq)return;
         if(error.status===403||error.status===410){closed();return;}
-        back.classList.add('jfRelayOffline');
-        back.title='连接中断，正在重试';
-      }).finally(()=>{writing=null;});
+        offline();
+      }).finally(()=>{if(sample===seq)writing=false;});
     }
     async function giveBack(){
       if(ending||!active)return;
@@ -288,27 +332,63 @@
       const point=position();
       video?.pause();
       try{
-        await writing;
-        await request('end',{position:point,grant});
+        // An in-flight background save must never delay a desktop take-back.
+        await request('end',{position:point,grant,seq:++seq},true);
         closed();
       }catch(error){
-        if(active)present('未能交回电脑',error.message,'error','再试一次',()=>{dialog.close();giveBack();});
-      }finally{ending=false;}
+        if(!active)return;
+        if(error.status===403||error.status===410){closed();return;}
+        offline();
+        present('未能交回电脑',error.message,'retry','再试一次',()=>{dialog.close();giveBack();});
+      }finally{ending=writing=false;}
     }
     back.onclick=giveBack;
+    sync.onclick=()=>save(true);
     function promptCode(message='在电脑上发起接力，输入二维码下方的数字'){
       present('连接电脑',message,'join');
       pin.value='';
     }
+    function listen(){
+      clearTimeout(reopen);
+      events?.close();
+      events=new EventSource('/api/relay/events');
+      events.onmessage=event=>{
+        if(event.data==='return')giveBack();
+        if(event.data==='ended')closed();
+      };
+      events.onopen=()=>{if(failures)save(true);};
+      events.onerror=()=>{
+        if(!active||document.hidden)return;
+        if(!failures)save(true);
+        // CONNECTING streams already retry. Some mobile browsers instead
+        // leave a failed stream permanently CLOSED after suspend.
+        if(events.readyState===EventSource.CLOSED){
+          reopen=setTimeout(()=>{if(active&&!document.hidden)listen();},5000);
+        }
+      };
+    }
     async function connect(data){
-      present('正在接力','正在连接电脑…');
+      if(connecting)return;
+      connecting=true;
+      const previous=active;
+      if(!previous)present('正在接力','正在连接电脑…');
       let result;
       try{
-        result=data?await request('claim',data):await request('current');
+        result=data?await request('claim',data):await request('resume',{});
       }catch(error){
+        connecting=false;
+        // Scanning an expired or already claimed code must not take a
+        // working reader back to the pairing form.
+        if(previous)return;
         promptCode(data?error.message:undefined);return;
       }
-      if(grant){location.reload();return;}
+      // A second successful pairing gets a fresh reader/player and a fresh
+      // write grant. Never reuse a previous book's timers or buffered video.
+      if(grant){
+        closed();
+        present('正在接力','正在打开…');
+        location.reload();return;
+      }
       kind=result.kind;
       grant=window.jfRelayGrant=result.grant;
       latest=result.position;
@@ -324,16 +404,12 @@
           video=await receiveVideo(result.video,latest);
         }
         active=true;
-        events=new EventSource('/api/relay/events');
-        events.onmessage=event=>{
-          if(event.data==='return')giveBack();
-          if(event.data==='ended'&&active)closed();
-        };
+        listen();
         dialog.close();
         timer=setInterval(()=>save(),1250);
       }catch(error){
         present('无法打开',error.message,'error','重试',()=>location.reload());
-      }
+      }finally{connecting=false;}
     }
     join.onsubmit=event=>{
       event.preventDefault();
@@ -355,9 +431,30 @@
       event.stopImmediatePropagation();
       jfReader.classList.toggle('immersive-hidden');
     },true);
-    document.addEventListener('visibilitychange',()=>{if(document.hidden)save(true);});
-    window.addEventListener('pagehide',()=>save(true));
+    function wake(){
+      if(!active||document.hidden)return;
+      if(events?.readyState!==EventSource.OPEN)listen();
+      save(true);
+    }
+    document.addEventListener('visibilitychange',()=>document.hidden?save(true):wake());
+    window.addEventListener('online',wake);
+    window.addEventListener('offline',offline);
+    window.addEventListener('pagehide',()=>{clearTimeout(reopen);events?.close();save(true);});
+    window.addEventListener('pageshow',event=>{if(event.persisted)wake();});
+    function takeTicket(){
+      const ticket=new URLSearchParams(location.hash.slice(1)).get('relay');
+      if(location.hash)history.replaceState(null,'',location.pathname);
+      return ticket;
+    }
+    // The QR intentionally keeps the ticket out of HTTP logs. Two scans
+    // on the same LAN address can therefore be a same-document navigation.
+    window.addEventListener('hashchange',()=>{
+      if(connecting&&location.hash.startsWith('#relay=')){location.reload();return;}
+      const ticket=takeTicket();
+      if(ticket)connect({ticket});
+    });
     jfReleaseBootSplash();
+    const ticket=takeTicket();
     await connect(ticket?{ticket}:null);
   }
 

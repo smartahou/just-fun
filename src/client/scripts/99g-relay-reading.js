@@ -1,11 +1,33 @@
+// By the time ResizeObserver runs, rotation may already have clamped scrollLeft.
+// Keep the last reading point measured with a matching page and viewport width.
+let jfRelayLastPdfAnchor=null;
+function jfRelayPdfTarget(){
+  const frame=jfReadCenter.getBoundingClientRect();
+  return {clientX:frame.left+frame.width/2,clientY:frame.top+Math.min(frame.height*.35,240)};
+}
+function jfRelayPdfResizeAnchor(){
+  const anchor=jfRelayLastPdfAnchor;
+  if(anchor?.generation!==jfPdfJsState.generation||!jfPdfJsState.pages.has(anchor.index))return null;
+  return {...anchor,...jfRelayPdfTarget()};
+}
+function jfRelayPdfAnchor(){
+  const {clientX,clientY}=jfRelayPdfTarget();
+  const anchor=jfPdfJsTakeZoomAnchor(clientX,clientY);
+  if(anchor&&window.jfRelayClient===true){
+    const page=jfPdfJsState.pages.get(anchor.index);
+    if(page.el.style.width!==jfPdfJsPageWidth()+'px')return jfRelayPdfResizeAnchor()||anchor;
+    jfRelayLastPdfAnchor={...anchor,generation:jfPdfJsState.generation};
+  }
+  return anchor;
+}
+
 // Only send a page/character anchor and presentation settings. Absolute scroll
 // positions, the workspace and the contents of the book stay out of the QR state.
 function jfRelayBookPosition(){
   if(jfReader.hidden||!jfDeskBook||!jfDeskOutline||jfDeskRestoring)return null;
   if(jfDeskOutline.nativePdf){
     // Match the reader's page indicator even when two pages share the viewport.
-    const frame=jfReadCenter.getBoundingClientRect();
-    const anchor=jfPdfJsTakeZoomAnchor(frame.left+frame.width/2,frame.top+Math.min(frame.height*.35,240));
+    const anchor=jfRelayPdfAnchor();
     if(!anchor||!jfPdfJsState.doc)return null;
     return {chapter:anchor.index,ratio:anchor.ratioY,x:anchor.ratioX,y:anchor.ratioY,
       zoom:jfDeskPdfZoom,night:jfPdfJsState.night,sharp:!!jfPdfJsState.sharp};
@@ -57,9 +79,8 @@ async function jfRelaySeekPdf(point){
     const natural=page.getViewport({scale:1});
     record.el.style.height=Math.round(jfPdfJsPageWidth()*natural.height/natural.width)+'px';
   }
-  const frame=jfReadCenter.getBoundingClientRect();
-  jfPdfJsRestoreZoomAnchor({index,ratioX:point.x,ratioY:point.y,
-    clientX:frame.left+frame.width/2,clientY:frame.top+Math.min(frame.height*.35,240)});
+  jfPdfJsRestoreZoomAnchor({index,ratioX:point.x,ratioY:point.y,...jfRelayPdfTarget()});
+  if(window.jfRelayClient===true)jfRelayPdfAnchor();
   jfPdfScan.schedule();
 }
 
