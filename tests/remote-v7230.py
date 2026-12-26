@@ -7,6 +7,7 @@ import subprocess
 from tempfile import TemporaryDirectory
 from urllib.parse import urlsplit
 
+from PIL import Image
 from playwright.sync_api import expect, sync_playwright
 
 from isolated import BUILD, launch, sha, stop
@@ -36,6 +37,7 @@ def pair(desktop, phone, kind):
     expect(phone.locator('#jfSurface, #jfSurfaceToggle')).to_have_count(0)
     expect(desktop.locator('#jfRelayDisconnect')).to_be_visible()
     expect(desktop.locator('#jfRelayDialog')).to_be_hidden()
+    expect(phone.locator('#jfRemotePad')).to_be_focused()
     assert phone.evaluate("document.querySelector('#jfRemotePad').scrollWidth<=innerWidth")
 
 
@@ -46,6 +48,54 @@ def swipe(phone, dx, dy):
     phone.mouse.down()
     phone.mouse.move(x+dx, y+dy, steps=6)
     phone.mouse.up()
+
+
+def vertical_drag(desktop, phone, dy, *, start='#jfRemoteTouch', paper=None, anchor=None):
+    """Use touch input, including movement before releasing the finger."""
+    cdp = phone.context.new_cdp_session(phone)
+    box = phone.locator(start).bounding_box()
+    x, y = box['x'] + box['width']/2, box['y'] + box['height']/2
+    # PDF.js replaces earlier pages at the window boundary, so scrollTop
+    # can change by several pages while the visible page stays in place.
+    position = ('jfReadCenter.scrollTop' if anchor is None else
+                f'-jfPdfJsPagePosition(jfPdfJsState.pages.get({anchor}))')
+    before = desktop.evaluate(position)
+    commands = []
+
+    def record(request):
+        if request.url.endswith('/api/relay/command'):
+            commands.append(request.post_data_json['action'])
+
+    def touch(kind, offset=0):
+        points = [] if kind == 'touchEnd' else [dict(id=1, x=x, y=y+offset)]
+        cdp.send('Input.dispatchTouchEvent', {'type': kind, 'touchPoints': points})
+
+    def moved(fraction):
+        desktop.wait_for_function(f"""([top, dir, min]) =>
+            ({position} - top) * dir > jfReadCenter.clientHeight * min""",
+                                  arg=[before, -1 if dy > 0 else 1, fraction], timeout=3000)
+
+    phone.on('request', record)
+    try:
+        touch('touchStart')
+        for n in range(1, 7):
+            touch('touchMove', dy*n/6)
+        if paper is None:
+            moved(.15)
+        touch('touchEnd')
+        if paper is None:
+            # Allow the final coalesced move to arrive. A tap, page jump or
+            # duplicate click on release must not replace the partial scroll.
+            moved(.24)
+            assert desktop.evaluate(f'top=>Math.abs({position}-top)<jfReadCenter.clientHeight*.5', before)
+            assert commands and set(commands) == {'scroll'}, commands
+        else:
+            desktop.wait_for_function('n=>jfDeskPageIndex===n && !jfDeskPaintFrame', arg=paper)
+            assert commands == ['prev' if dy > 0 else 'next'], commands
+        assert not phone.evaluate("document.activeElement.closest('.jfRemoteSurface') !== null")
+    finally:
+        phone.remove_listener('request', record)
+        cdp.detach()
 
 
 def switch_video(desktop, phone, key):
@@ -192,6 +242,7 @@ def video(desktop, phone):
     phone.mouse.down()
     desktop.wait_for_function('getCurrentFeedVideo().playbackRate===2')
     desktop.locator('#jfRelayDisconnect').click()
+    expect(desktop.locator('#feedOverlay')).to_be_focused()
     desktop.wait_for_function('getCurrentFeedVideo().playbackRate===1.5')
     expect(phone.locator('#jfRemotePad')).to_have_count(0)
     phone.mouse.up()
@@ -212,9 +263,58 @@ def book(desktop, phone):
     relay['pdf_page'](desktop, 0)
     phone.set_viewport_size({'width': 320, 'height': 568})
     pair(desktop, phone, 'Book')
+    expect(desktop.locator('#jfPdfPages')).to_be_focused()
+    desktop.locator('#jfReadImmersive').press('Enter')
+    desktop.wait_for_function("jfDeskImmersive && jfReader.classList.contains('immersive-hidden')")
+    desktop.evaluate("jfPdfGestureZoom(1.55, 'wheel')")
+    desktop.wait_for_function("""jfPdfPinchBaseZoom===null && jfReadCenter.scrollLeft>0 &&
+        jfPdfJsState.pages.get(0)?.status==='ready'""")
+    top, left, height = desktop.evaluate('[jfReadCenter.scrollTop, jfReadCenter.scrollLeft, jfReadCenter.clientHeight]')
+    desktop.mouse.move(540, 360)
+    desktop.mouse.wheel(0, 100)
+    desktop.wait_for_function('top=>jfReadCenter.scrollTop>top+90', arg=top)
+
+    def stable_viewport():
+        # Let the desktop scroll event run before checking the immersive chrome.
+        assert desktop.evaluate("""() => new Promise(resolve => requestAnimationFrame(() =>
+            resolve([jfReadCenter.scrollLeft, jfReadCenter.clientHeight, jfReader.classList.contains('immersive-hidden')])
+        ))""") == [left, height, True]
+        expect(desktop.locator('#jfPdfPages')).to_be_focused()
+
+    for dy, start in [(-80, '#jfRemoteTouch'), (80, '#jfRemoteNext')]:
+        vertical_drag(desktop, phone, dy, start=start)
+        stable_viewport()
+        assert desktop.evaluate('jfDeskPdfZoom===1.55 && jfDeskChapter===0')
+    print('PASS wheel and handset touch scroll an immersive zoomed PDF without jumping or stealing focus', flush=True)
+
+    # Page nine entering the reading position shifts the ten-page PDF window.
+    desktop.evaluate('jfPdfJsPage(7,true)')
+    relay['pdf_page'](desktop, 7)
+    desktop.evaluate('jfReadCenter.scrollTop+=jfPdfJsPagePosition(jfPdfJsState.pages.get(8))-420')
+    desktop.wait_for_function("jfPdfJsState.pages.get(8)?.status==='ready' && !jfPdfJsState.raf")
+    assert desktop.evaluate('jfDeskChapter===7 && jfPdfJsState.windowStart===0')
+    vertical_drag(desktop, phone, -80, anchor=8)
+    desktop.wait_for_function('jfDeskChapter===8 && jfPdfJsState.windowStart>0')
+    expect(phone.locator('#jfRemotePage')).to_have_value('9')
+    stable_viewport()
+    print('PASS touch crossing the PDF window keeps the visible page anchored and syncs page nine', flush=True)
+    # Jump away so that the final, shorter pages have to render from scratch.
+    # Correcting the heights above the target must not reveal the toolbars.
+    page = phone.locator('#jfRemotePage')
+    for n in (1, 14):
+        page.fill(str(n))
+        page.press('Enter')
+        relay['pdf_page'](desktop, n-1)
+    desktop.wait_for_function("[11,12].every(i=>jfPdfJsState.pages.get(i)?.status==='ready')")
+    stable_viewport()
+    print('PASS late page-height corrections preserve the immersive viewport', flush=True)
+    desktop.keyboard.press('Escape')
+    desktop.wait_for_function('!jfDeskImmersive')
+    desktop.evaluate('jfPdfJsPage(0,true)')
+    relay['pdf_page'](desktop, 0)
+    expect(phone.locator('#jfRemotePage')).to_have_value('1')
     phone.locator('#jfRemoteNext').tap()
     relay['pdf_page'](desktop, 1)
-    page = phone.locator('#jfRemotePage')
     expect(page).to_have_value('2')
     page.fill('6')
     page.press('Enter')
@@ -233,16 +333,26 @@ def book(desktop, phone):
     desktop.wait_for_function("""()=>!!jfRelayBookPosition() &&
         jfReadCenter.scrollHeight>jfReadCenter.clientHeight*2""")
     pair(desktop, phone, 'Book')
+    expect(desktop.locator('#jfReadText')).to_be_focused()
     phone.locator('#jfRemoteNext').tap()
     desktop.wait_for_function('jfReadCenter.scrollTop>jfReadCenter.clientHeight*.8')
     phone.locator('#jfRemotePrev').tap()
     desktop.wait_for_function('jfReadCenter.scrollTop<2')
+    vertical_drag(desktop, phone, -80)
+    vertical_drag(desktop, phone, 80)
     desktop.locator('#jfReadPaged').click()
     desktop.wait_for_function('jfDeskPaged && jfDeskPages.length>4 && !jfDeskRestoring')
     phone.locator('#jfRemoteNext').tap()
     desktop.wait_for_function('jfDeskPageIndex>0')
+    spread = desktop.evaluate('jfDeskPageIndex')
     phone.locator('#jfRemotePrev').tap()
     desktop.wait_for_function('jfDeskPageIndex===0')
+    # Let the handset receive the desktop's change from continuous to paper.
+    with desktop.expect_response('**/api/relay/status'):
+        desktop.wait_for_function('!jfDeskPaintFrame')
+    vertical_drag(desktop, phone, -80, paper=spread)
+    vertical_drag(desktop, phone, 80, paper=0)
+    print('PASS TXT follows the finger, paper moves by a single spread per vertical gesture', flush=True)
     desktop.locator('#jfBookSurface').click()
     expect(desktop.locator('#jfSurface')).to_be_visible()
     expect(phone.locator('#jfRemotePad')).to_have_count(0)
@@ -263,6 +373,11 @@ def main():
         root = Path(tmp)
         lib = root / 'library'
         originals = relay['fixture'](lib)
+        # The shared nine-page fixture fits in one PDF window. Extend our isolated copy.
+        scan = lib / 'scan.pdf'
+        tail = [Image.new('L', (480, 600), 242) for _ in range(5)]
+        tail[0].save(scan, append=True, save_all=True, append_images=tail[1:])
+        originals[scan] = sha(scan)
         other = lib / 'second.webm'
         subprocess.run(['ffmpeg', '-nostdin', '-loglevel', 'error', '-f', 'lavfi', '-i',
                         'color=c=teal:size=160x120:rate=8:duration=22', '-c:v', 'libvpx',

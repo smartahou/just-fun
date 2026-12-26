@@ -61,7 +61,7 @@ const jfRelayControl=(()=>{
     // Keep at most one waiter per desktop. Neither timeouts nor cancelled
     // connections may consume commands intended for the next request.
     if(r.reply)fail(409,'正在等待遥控指令');
-    const fresh=()=>r.queue.filter(c=>Date.now()-c.at<1500);
+    const fresh=()=>r.queue.filter(c=>freshCommand(c,Date.now()));
     function clear(){
       clearTimeout(timer);
       if(r.reply===reply)r.reply=null;
@@ -95,14 +95,17 @@ const jfRelayControl=(()=>{
     if(r.timer)r.timer.refresh();
     else r.timer=setTimeout(()=>finish(s),desktopMs).unref();
   }
+  // Finger motion is short lived. Never replay a drag after a stalled poll.
+  function freshCommand(c,now){return now-c.at<(c.action==='scroll'?350:1500);}
   function command(s,{action,value,clip}){
     const r=s.remote,p=s.position,now=Date.now();
-    const allowed=s.kind==='video'?['toggle','prev','next','seek','volume','mute','favorite','boost']:['prev','next','page'];
+    const allowed=s.kind==='video'?['toggle','prev','next','seek','volume','mute','favorite','boost']:['prev','next','page','scroll'];
     if(!allowed.includes(action))fail(403,'遥控不支持此操作');
     if(clip!==undefined&&(!Number.isSafeInteger(clip)||clip<1||s.kind!=='video'))fail(400,'遥控视频序号无效');
     const valid=action==='seek'?Number.isFinite(value)&&value>=0&&p.duration>0&&value<=p.duration:
       action==='volume'?Number.isFinite(value)&&value>=0&&value<=1:
       action==='page'?Number.isSafeInteger(value)&&value>0&&value<=p.pages:
+      action==='scroll'?Number.isFinite(value)&&Math.abs(value)<=2:
       action==='boost'?typeof value==='boolean':value==null;
     if(!valid)fail(400,'遥控参数无效');
     r.recent=r.recent.filter(t=>now-t<1000);
@@ -114,7 +117,7 @@ const jfRelayControl=(()=>{
       if(s.events.size)r.reply?.({action,value,clip});
       return;
     }
-    r.queue=r.queue.filter(c=>now-c.at<1500);
+    r.queue=r.queue.filter(c=>freshCommand(c,now));
     if(r.queue.length>=16)fail(429,'遥控指令等待过多');
     r.queue.push({action,value,clip,at:now});
     r.reply?.();

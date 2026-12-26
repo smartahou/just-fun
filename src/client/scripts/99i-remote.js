@@ -54,7 +54,13 @@ const jfRemote=(()=>{
     const step=action==='next'?1:action==='prev'?-1:0;
     if(kind==='book'){
       if(jfDeskRestoring)return;
-      if(state.mode==='pdf'){
+      if(action==='scroll'){
+        // Use the reader's own scroll path so page tracking, virtual windows
+        // and zoomed horizontal position behave like local wheel scrolling.
+        if(state.mode!=='paged'&&Number.isFinite(value)&&Math.abs(value)<=2){
+          jfReadCenter.scrollBy({top:value*jfReadCenter.clientHeight,behavior:'instant'});
+        }
+      }else if(state.mode==='pdf'){
         if(step||action==='page'&&Number.isSafeInteger(value))
           await jfPdfJsPage(clamp(step?state.page+step:value,1,state.pages)-1,true);
       }else if(step){
@@ -69,6 +75,9 @@ const jfRemote=(()=>{
           await jfDeskShowChapter(jfDeskChapter-1,1);
         else jfDeskStepChapter(step);
       }
+      // A handset gesture scrolls the document, not the desktop toolbars.
+      // Start the next local direction check at this new position.
+      if(jfDeskImmersive)jfDeskImmersiveLast=jfReadCenter.scrollTop;
       return;
     }
     if(step){
@@ -116,6 +125,7 @@ const jfRemote=(()=>{
     const video=kind==='video',pdf=initial.mode==='pdf';
     const pad=document.createElement('div');
     pad.id='jfRemotePad';
+    pad.tabIndex=-1;
     pad.setAttribute('role','main');
     pad.setAttribute('aria-label',video?'视频遥控':'阅读遥控');
     pad.dataset.kind=kind;
@@ -154,6 +164,31 @@ const jfRemote=(()=>{
       const target=video&&['seek','favorite','toggle','boost'].includes(name)?state.clip:undefined;
       return Promise.resolve(send(name,value,target)).catch(()=>flash('…'));
     };
+    // Send signed fractions of a desktop viewport. Keep a single request in
+    // flight and combine moves, including the final short move on release.
+    let pendingScroll=0,scrollTimer=0,scrollBusy=false,lastScroll=-Infinity;
+    function flushScroll(){
+      if(!pendingScroll||scrollTimer||scrollBusy)return;
+      const wait=50-(performance.now()-lastScroll);
+      if(wait>0){
+        scrollTimer=setTimeout(()=>{scrollTimer=0;flushScroll();},wait);
+        return;
+      }
+      const amount=pendingScroll;
+      pendingScroll=0;
+      scrollBusy=true;
+      lastScroll=performance.now();
+      emit('scroll',amount).finally(()=>{scrollBusy=false;flushScroll();});
+    }
+    function scrollToFinger(g,y){
+      pendingScroll=clamp(pendingScroll+(g.lastY-y)/g.travel,-2,2);
+      g.lastY=y;
+      flushScroll();
+    }
+    function stopScroll(){
+      clearTimeout(scrollTimer);
+      scrollTimer=pendingScroll=0;
+    }
     function flash(text){
       clearTimeout(fade);
       feedback.textContent=text;feedback.hidden=false;
@@ -174,7 +209,7 @@ const jfRemote=(()=>{
     }
     paint=position=>{
       if(surface.inert)surface.inert=controls.inert=false;
-      if(video&&(position.clip!==state.clip||position.title!==state.title))cancel();
+      if(position.mode!==state.mode||video&&(position.clip!==state.clip||position.title!==state.title))cancel();
       state=position;
       render();
     };
@@ -221,8 +256,10 @@ const jfRemote=(()=>{
     for(const name of ['Next','Prev']){
       // Cancel the pending single tap and end a second finger's speed hold
       // before navigation. A keyboard click has no pointerdown.
-      listen(get(name),'pointerdown',cancel);
-      listen(get(name),'click',()=>{cancel();emit(name.toLowerCase());});
+      if(video)listen(get(name),'pointerdown',cancel);
+      listen(get(name),'click',e=>{
+        if(video||!e.detail){cancel();emit(name.toLowerCase());}
+      });
     }
     if(video)for(const id of ['Mute','Favorite'])listen(get(id),'click',()=>emit(id.toLowerCase()));
     if(video)for(const [id,delta] of [['Louder',.1],['Quieter',-.1]]){
@@ -233,7 +270,7 @@ const jfRemote=(()=>{
       });
     }
     if(page){
-      listen(page,'focus',()=>page.select());
+      listen(page,'focus',()=>{stopScroll();page.select();});
       listen(page,'keydown',e=>{if(e.key==='Enter')page.blur();});
       listen(page,'change',()=>{
         const n=page.valueAsNumber;
@@ -242,8 +279,8 @@ const jfRemote=(()=>{
       });
     }
     for(const slider of [seek,volume].filter(Boolean)){
-      listen(slider,'pointerdown',()=>{invalid.delete(slider);drag=slider;});
-      listen(slider,'keydown',()=>invalid.delete(slider));
+      listen(slider,'pointerdown',()=>{stopScroll();invalid.delete(slider);drag=slider;});
+      listen(slider,'keydown',()=>{stopScroll();invalid.delete(slider);});
       listen(slider,'pointercancel',()=>{invalid.add(slider);drag=null;render();});
       listen(slider,'pointerup',()=>{if(drag===slider)drag=null;});
       listen(slider,'input',()=>{
@@ -263,18 +300,31 @@ const jfRemote=(()=>{
       });
     }
     function cancel(){
+      stopScroll();
       clearTimeout(holdTimer);clearTimeout(tap);tap=null;
       if(drag){invalid.add(drag);drag=null;}
       if(pulse){clearInterval(pulse);pulse=null;emit('boost',false);}
       gesture=null;
       pad.removeAttribute('data-gesture');
     }
-    listen(touch,'contextmenu',e=>e.preventDefault());
-    listen(touch,'pointerdown',e=>{
+    const input=video?touch:surface;
+    listen(input,'contextmenu',e=>e.preventDefault());
+    listen(input,'pointerdown',e=>{
       if(!e.isPrimary||e.button!==0)return;
-      touch.setPointerCapture(e.pointerId);
+      const button=e.target.closest('button');
+      if(!button)return;
+      if(!video){
+        // A drag is not a focus or text selection request. Leave keyboard
+        // focus rings intact and only dismiss an open page-number keyboard.
+        e.preventDefault();
+        if(page&&document.activeElement===page)page.blur();
+      }
+      // Capture on the pad so a page change disabling an arrow mid-drag
+      // cannot interrupt a swipe. Only the tap depends on that arrow.
+      input.setPointerCapture(e.pointerId);
       // The second press must stop the timer even if released much later.
-      gesture={id:e.pointerId,x:e.clientX,y:e.clientY,level:state.muted?0:state.volume,last:0,double:!!tap};
+      gesture={id:e.pointerId,x:e.clientX,y:e.clientY,level:state.muted?0:state.volume,last:0,double:!!tap,
+        lastY:e.clientY,travel:Math.max(140,touch.clientHeight*.75),button};
       clearTimeout(tap);tap=null;
       if(video)holdTimer=setTimeout(()=>{
         pad.dataset.gesture='boost';
@@ -282,7 +332,7 @@ const jfRemote=(()=>{
         pulse=setInterval(()=>emit('boost',true),350);
       },380);
     });
-    listen(touch,'pointermove',e=>{
+    function move(e){
       const g=gesture;
       if(!g||e.pointerId!==g.id||pulse)return;
       const dx=e.clientX-g.x,dy=e.clientY-g.y;
@@ -291,29 +341,44 @@ const jfRemote=(()=>{
         g.axis=Math.abs(dx)>Math.abs(dy)?'x':'y';
       }
       if(g.axis==='x')pad.dataset.gesture=dx<0?'next':'prev';
-      if(g.axis==='y'&&video){
+      if(g.axis==='y'&&!video){
+        if(state.mode!=='paged')scrollToFinger(g,e.clientY);
+      }else if(g.axis==='y'){
         const level=clamp(g.level-dy/Math.max(140,touch.clientHeight*.65),0,1);
         bar(volume,level);flash(Math.round(level*100)+'%');
         if(e.timeStamp-g.last>=85){g.last=e.timeStamp;emit('volume',level);}
       }
-    });
-    listen(touch,'pointerup',e=>{
+    }
+    listen(input,'pointermove',move);
+    listen(input,'pointerup',e=>{
       const g=gesture;
       if(!g||g.id!==e.pointerId)return;
+      if(!video){
+        // A fast flick may arrive with no intermediate pointermove.
+        move(e);
+        gesture=null;
+        pad.removeAttribute('data-gesture');
+        if(g.axis==='y'&&state.mode!=='paged')return;
+        stopScroll();
+        const distance=g.axis==='x'?e.clientX-g.x:e.clientY-g.y;
+        if(!g.axis){
+          if(!g.button.disabled)emit(g.button===get('Prev')?'prev':'next');
+        }else if(Math.abs(distance)>30)emit(distance<0?'next':'prev');
+        return;
+      }
       const held=!!pulse;
       cancel();
       if(held)return;
       if(g.axis==='x'){
         if(Math.abs(e.clientX-g.x)>30)emit(e.clientX<g.x?'next':'prev');
       }else if(g.axis==='y'){
-        if(video)emit('volume',volume.valueAsNumber);
-      }else if(!video)emit('next');
-      else if(g.double){emit('favorite');flash(state.favorite?'♡':'♥');}
+        emit('volume',volume.valueAsNumber);
+      }else if(g.double){emit('favorite');flash(state.favorite?'♡':'♥');}
       else tap=setTimeout(()=>{tap=null;emit('toggle');},260);
     });
-    listen(touch,'click',e=>{if(!e.detail)emit(video?'toggle':'next');});
-    listen(touch,'lostpointercapture',()=>{if(gesture)cancel();});
-    listen(touch,'pointercancel',cancel);
+    listen(touch,'click',e=>{if(!e.detail){stopScroll();emit(video?'toggle':'next');}});
+    listen(input,'lostpointercapture',e=>{if(gesture?.id===e.pointerId)cancel();});
+    listen(input,'pointercancel',cancel);
     listen(window,'blur',cancel);
     listen(window,'pagehide',cancel);
     listen(document,'visibilitychange',()=>{if(document.hidden)cancel();});

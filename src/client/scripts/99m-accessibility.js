@@ -127,7 +127,7 @@
   },true);
   document.addEventListener('click',e=>remember(e.target.closest?.(canFocus)),true);
   function enter(layer){
-    if(layer.matches('#feedOverlay,#assetView')){focus(layer);return;}
+    if(layer.matches('#feedOverlay,#assetView,#jfRemotePad')){focus(layer);return;}
     const first=Array.from(layer.querySelectorAll(canFocus)).find(el=>el.tabIndex>=0&&usable(el));
     if(!focus(first)){layer.tabIndex=-1;focus(layer);}
   }

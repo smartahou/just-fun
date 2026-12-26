@@ -214,6 +214,12 @@ function jfPdfJsObserve(record){
   },{root:jfReadCenter,rootMargin:'850px 0px'});
   state.observer.observe(record.el);
 }
+// Moving the window or replacing estimates with measured heights can change
+// scrollTop by several pages. These corrections aren't a change of direction.
+function jfPdfJsAdjustAnchor(delta){
+  jfReadCenter.scrollTop+=delta;
+  if(jfDeskImmersive)jfDeskImmersiveLast=jfReadCenter.scrollTop;
+}
 function jfPdfJsBuildWindow(start,anchorIndex=null,anchorOffset=null){
   const state=jfPdfJsState,doc=state.doc;if(!doc)return;
   start=Math.max(0,Math.min(Math.max(0,doc.numPages-10),start));
@@ -261,7 +267,7 @@ function jfPdfJsBuildWindow(start,anchorIndex=null,anchorOffset=null){
     // Keep the same visible pixels at the same viewport Y after adding/removing
     // preceding pages, including when the last page is shorter than expected.
     const after=jfPdfJsPagePosition(oldAnchor);
-    jfReadCenter.scrollTop+=after-before;
+    jfPdfJsAdjustAnchor(after-before);
   }else if(anchorIndex!==null&&next.has(anchorIndex)){
     const top=jfPdfJsPagePosition(next.get(anchorIndex));
     jfReadCenter.scrollTop+=top-(anchorOffset??18);
@@ -326,7 +332,7 @@ async function jfPdfJsRender(record){
     // until PDF.js's often-expensive TextLayer.render() completed.
     const before=jfPdfJsPagePosition(record),oldHeight=record.el.offsetHeight;
     record.el.style.width=Math.round(viewport.width)+'px';record.el.style.height=Math.round(viewport.height)+'px';record.el.replaceChildren(canvas);record.canvas=canvas;
-    if(before<0&&record.el.offsetHeight!==oldHeight)jfReadCenter.scrollTop+=record.el.offsetHeight-oldHeight;
+    if(before<0&&record.el.offsetHeight!==oldHeight)jfPdfJsAdjustAnchor(record.el.offsetHeight-oldHeight);
     const layer=document.createElement('div');layer.className='jfPdfTextLayer textLayer';layer.style.setProperty('--scale-factor',String(viewport.scale));layer.style.setProperty('--total-scale-factor',String(viewport.scale));
     const text=await page.getTextContent({includeMarkedContent:true});
     if(gen!==state.generation||state.pages.get(record.index)!==record||revision!==(record.revision||0))return;

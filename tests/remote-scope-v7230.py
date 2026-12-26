@@ -66,6 +66,7 @@ def exercise(desktop, video, book):
     api(phone, '/api/relay/progress', dict(grant=grant, seq=1, position=start), cookie, 403)
     api(phone, cmd, dict(grant=grant, seq=1, action='toggle'), expected=403)
     api(phone, cmd, dict(grant=grant, seq=1, action='page', value=1), cookie, 403)
+    api(phone, cmd, dict(grant=grant, seq=1, action='scroll', value=.5), cookie, 403)
     for name, bad in [('volume', 1.1), ('seek', -1), ('seek', 61), ('boost', 1), ('next', {'id': video})]:
         api(phone, cmd, dict(grant=grant, seq=1, action=name, value=bad), cookie, 400)
     print('PASS limited remote summary, private assets denied and video command bounds')
@@ -115,7 +116,7 @@ def exercise(desktop, video, book):
     assert api(desktop, '/api/relay/status', session)['position']['time'] == 12
     print('PASS queue and rate limits, stale actions dropped, empty and ended polls')
 
-    phone, cookie, grant, session = pair(desktop, 'book', book, {'page': 3, 'pages': 8, 'title': 'Book'})
+    phone, cookie, grant, session = pair(desktop, 'book', book, {'mode': 'pdf', 'page': 3, 'pages': 8, 'title': 'Book'})
     for path in ('/api/reading/outline?id=' + book, '/api/reading/chapter?id=' + book + '&chapter=0',
                  '/api/reading/workspace', '/media/' + video):
         api(phone, path, cookie=cookie, expected=403)
@@ -125,6 +126,16 @@ def exercise(desktop, video, book):
         api(phone, cmd, dict(grant=grant, seq=1, action='page', value=bad), cookie, 400)
     api(phone, cmd, dict(grant=grant, seq=1, action='page', value=8), cookie)
     assert api(desktop, poll, session)['commands'] == [{'action': 'page', 'value': 8}]
+    for bad in (None, True, '1', -2.1, 2.1):
+        api(phone, cmd, dict(grant=grant, seq=2, action='scroll', value=bad), cookie, 400)
+    for seq, value in enumerate((.375, -.125), start=2):
+        api(phone, cmd, dict(grant=grant, seq=seq, action='scroll', value=value), cookie)
+        assert api(desktop, poll, session)['commands'] == [{'action': 'scroll', 'value': value}]
+    api(phone, cmd, dict(grant=grant, seq=4, action='scroll', value=.4), cookie)
+    time.sleep(.45)
+    api(phone, cmd, dict(grant=grant, seq=5, action='next'), cookie)
+    assert api(desktop, poll, session)['commands'] == [{'action': 'next'}]
+    print('PASS only fresh, bounded, signed book scroll distances reach the desktop')
     assert api(desktop, '/api/relay/stop', session)['state'] == 'ended'
     phone, cookie, grant, session = pair(desktop, 'book', book, {'chapter': 0}, 'transfer')
     api(desktop, poll, session, expected=403)

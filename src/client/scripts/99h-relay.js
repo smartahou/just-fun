@@ -105,6 +105,15 @@
   let host=null;
   const sameBook=s=>!jfReader.hidden&&jfDeskBook?.id===s.id;
   const remotePosition=s=>s.kind==='book'&&!sameBook(s)?null:jfRemote.snapshot(s.kind);
+  // Only return focus from a relay control. Never interrupt a reader who
+  // moved on to a note, a page number or another panel during pairing.
+  function focusContent(s){
+    const book=s.kind==='book';
+    if(document.activeElement!==disconnect&&document.activeElement!==el(book?'jfBookRelay':'jfVideoRelay'))return;
+    if(book){
+      if(sameBook(s))jfDeskFocusBody();
+    }else document.querySelector('#feedOverlay.open')?.focus({preventScroll:true});
+  }
   async function finish(s,result){
     if(host!==s)return;
     host=null;
@@ -133,7 +142,11 @@
     const s=host;
     if(!s||s.stopping)return;
     s.stopping=true;
-    if(s.remote)jfRemote.release();
+    if(s.remote){
+      // Restore shortcuts before waiting for the disconnect response.
+      if(s.active)focusContent(s);
+      jfRemote.release();
+    }
     clearTimeout(s.timer);
     if(!s.session)return finish(s);
     try{
@@ -176,6 +189,8 @@
         if(!s.active){
           s.active=true;
           dialog.close();
+          // The opener now disconnects the handset. Space should still read.
+          focusContent(s);
           link.removeAttribute('href');
           disconnect.hidden=false;
           poll(s);

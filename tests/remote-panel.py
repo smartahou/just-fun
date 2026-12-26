@@ -15,7 +15,7 @@ def mount(page, mode):
             time:121,duration:321,progress:.38,rate:1.75,muted:false,volume:.46,
             paused:false,favorite:false,page:12,pages:1340};
         jfRemote.mount(mode==='video'?'video':'book',sample,
-            (action,value,clip)=>commands.push([action,value,clip]),()=>{});
+            (action,value,clip)=>{commands.push([action,value,clip]);return window.pendingCommand;},()=>{});
     }""", mode)
 
 
@@ -23,6 +23,7 @@ def exercise(page):
     for mode in ('flow', 'pdf', 'video'):
         mount(page, mode)
         expect(page.locator('#jfRemotePad')).to_have_role('main')
+        expect(page.locator('#jfRemotePad')).to_be_focused()
         if mode == 'pdf':
             expect(page.locator('#jfRemoteSeek')).to_have_attribute('aria-valuetext', '第 12 页，共 1340 页')
         elif mode == 'video':
@@ -100,6 +101,48 @@ def exercise(page):
     mount(page, 'pdf')
     track.press('ArrowRight')
     assert page.evaluate('commands.splice(0)') == [['page', 13, None]]
+    # Deliberately collect several fast pointer events in one network sample.
+    area = page.locator('#jfRemoteTouch')
+    box = area.bounding_box()
+    x, y = box['x'] + box['width']/2, box['y'] + box['height']/2
+    page.mouse.move(x, y)
+    page.mouse.down()
+    page.mouse.move(x + 4, y - 90, steps=16)
+    page.wait_for_function("commands.some(([name])=>name==='scroll')")
+    assert not area.evaluate("el=>el===document.activeElement")
+    assert area.locator('.jfRemoteOrb').evaluate("el=>['none','1'].includes(getComputedStyle(el).scale)")
+    page.mouse.up()
+    page.wait_for_timeout(110)
+    motion = page.evaluate('commands.splice(0)')
+    assert all(name == 'scroll' and distance > 0 for name, distance, _ in motion), motion
+    assert abs(sum(c[1] for c in motion) * box['height'] * .75 - 90) < 2, motion
+    page.mouse.click(x, y)
+    assert page.evaluate('commands.splice(0)') == [['next', None, None]]
+    area.press('Enter')
+    assert page.evaluate('commands.splice(0)') == [['next', None, None]]
+    # The previous-page arrow is disabled on page one. A tap stays inert,
+    # but starting a vertical drag here must still work on a narrow phone.
+    page.evaluate('jfRemote.update({...sample,page:1})')
+    arrow = page.locator('#jfRemotePrev').bounding_box()
+    ax = arrow['x'] + arrow['width']/2
+    page.mouse.click(ax, y)
+    assert not page.evaluate('commands.length')
+    page.evaluate('()=>{window.pendingCommand=new Promise(resolve=>window.completeCommand=resolve)}')
+    page.mouse.down()
+    page.mouse.move(ax, y - 85, steps=6)
+    assert page.evaluate('commands.map(c=>c[0])') == ['scroll']
+    page.evaluate('()=>{jfRemote.cancel();jfRemote.update(sample);completeCommand();delete window.pendingCommand}')
+    page.mouse.up()
+    page.wait_for_timeout(100)
+    assert page.evaluate('commands.map(c=>c[0])') == ['scroll']
+    print('PASS disabled arrow permits scrolling and reconnect drops buffered motion', flush=True)
+    mount(page, 'paged')
+    page.mouse.move(x, y)
+    page.mouse.down()
+    page.mouse.move(x, y + 85, steps=6)
+    page.mouse.up()
+    assert page.evaluate('commands.splice(0)') == [['prev', None, None]]
+    print('PASS continuous drag, fixed orb, click, keyboard and single paper turn', flush=True)
     page.evaluate('jfRemote.unmount()')
     expect(page.locator('#jfRelaySync')).to_have_count(1)
     print('PASS retry replaces the indicator, offline hold stays cancelled, PDF steps one page', flush=True)

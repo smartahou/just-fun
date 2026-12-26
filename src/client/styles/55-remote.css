@@ -80,6 +80,9 @@
 #jfRemotePad :is(#jfRemotePrev,#jfRemoteNext){
   position:absolute;top:50%;translate:0 -50%;height:60px;width:clamp(46px,15vw,64px);
 }
+#jfRemotePad[data-kind=book] .jfRemoteSurface{
+  touch-action:none;user-select:none;-webkit-user-select:none;-webkit-touch-callout:none;
+}
 #jfRemotePrev{left:4%}
 #jfRemoteNext{right:4%}
 #jfRemotePad :is(#jfRemoteLouder,#jfRemoteQuieter){
@@ -141,6 +144,6 @@
 @media(prefers-reduced-motion:no-preference){
   #jfRemotePad button,#jfRemotePad .jfRemoteOrb{transition:scale .18s ease,background-color .2s ease,color .2s ease}
   #jfRemotePad button:not(#jfRemoteTouch):active{scale:.9;background-color:#fff2}
-  #jfRemoteTouch:active .jfRemoteOrb{scale:.93}
+  #jfRemotePad[data-kind=video] #jfRemoteTouch:active .jfRemoteOrb{scale:.93}
   #jfRemotePad[data-gesture=boost] .jfRemoteOrb{scale:1.07}
 }
