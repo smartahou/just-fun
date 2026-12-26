@@ -58,6 +58,44 @@ def check_search_focus(page):
         expect(wrap).to_have_css('box-shadow', idle)
 
 
+def check_tool_hover(page):
+    tools = page.locator('.studioTools')
+    tags = page.locator('#jfManageTags')
+    name = page.locator('#studioNameToggle')
+    highlighted = """button => {
+        const s = getComputedStyle(button.parentElement, '::before');
+        return s.opacity === '1' && new DOMMatrix(s.transform).m41 === button.offsetLeft;
+    }"""
+    page.locator('#jfStartDuel').press('Tab')
+    expect(tags).to_be_focused()
+    tags.hover()
+    page.wait_for_function(highlighted, arg=tags.element_handle())
+    # Sample the actual exit transition before it disappears, even on a slow runner.
+    tools.evaluate("""bar => bar.addEventListener('pointerleave', () => {
+        const fade = bar.getAnimations({subtree:true}).find(a =>
+            a.effect.target === bar && a.transitionProperty === 'opacity');
+        if (!fade) return;
+        fade.pause();
+        fade.currentTime = fade.effect.getTiming().duration / 2;
+        const s = getComputedStyle(bar, '::before');
+        bar.exitSample = [Number(s.opacity), new DOMMatrix(s.transform).m41];
+        fade.finish();
+    }, {once:true})""")
+    box = tags.bounding_box()
+    page.mouse.move(box['x'] + box['width']/2, box['y'] + box['height'] + 16)
+    sample = tools.evaluate('bar => bar.exitSample')
+    assert sample and 0 < sample[0] < 1 and sample[1] == tags.evaluate('b => b.offsetLeft'), sample
+    assert tools.evaluate("bar => getComputedStyle(bar, '::before').opacity === '0'")
+    expect(tags).to_be_focused()
+    expect(tags).to_have_css('outline-style', 'solid')
+    expect(name).to_have_attribute('aria-pressed', 'true')
+    name.click()
+    page.wait_for_function(highlighted, arg=name.element_handle())
+    name.click()
+    expect(name).to_have_attribute('aria-pressed', 'true')
+    print('PASS toolbar highlight fades on Tags without moving keyboard focus or selection')
+
+
 def check_refraction(page):
     # Stripes behind the empty end of the search pill must bend. Compare with
     # the same material and blur, disabling only the displacement filter.
@@ -205,6 +243,7 @@ def main():
             page.emulate_media(reduced_motion='no-preference')
             page.locator('#jfStartDuel').hover()
             assert tools.evaluate("el=>el.style.getPropertyValue('--jf-shine-x')")
+            check_tool_hover(page)
             page.emulate_media(forced_colors='active')
             expect(page.locator('filter[id^=jfLens]')).to_have_count(0)
             page.locator('#search').click()

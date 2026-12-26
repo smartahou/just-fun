@@ -97,15 +97,24 @@
   function shine(event,el=event.currentTarget){
     if(quiet.matches||opaque.matches||event.pointerType==='touch')return;
     const box=el.getBoundingClientRect();
-    const button=el.classList.contains('studioTools')&&event.target.closest('button');
-    if(button)el.style.setProperty('--jf-glide',button.offsetLeft+'px');
     el.style.setProperty('--jf-shine-x',Math.round(event.clientX-box.left)+'px');
     el.style.setProperty('--jf-shine-y',Math.round(event.clientY-box.top)+'px');
   }
+  function glide(event){
+    if(quiet.matches||opaque.matches||event.pointerType==='touch')return;
+    const bar=event.currentTarget;
+    const button=event.target.closest('button:enabled:hover:not([aria-pressed=true],.open)');
+    if(!button)return;
+    const x=button.offsetLeft+'px';
+    if(bar.style.getPropertyValue('--jf-glide')===x)return;
+    // Only slide a visible highlight. A new hover starts under the pointer.
+    bar.classList.toggle('jfGliding',getComputedStyle(bar,'::before').opacity!=='0');
+    bar.style.setProperty('--jf-glide',x);
+  }
+  // Leave the toolbar highlight at its last target throughout the fade.
   function resetLight(el){
     el.style.removeProperty('--jf-shine-x');
     el.style.removeProperty('--jf-shine-y');
-    el.style.removeProperty('--jf-glide');
   }
   const rest=event=>resetLight(event.currentTarget);
   // Recycled cards and timelines share their parent's listeners, never a
@@ -124,6 +133,14 @@
     toggle.title=on?'关闭液态玻璃':'开启液态玻璃';
     const method=on?'addEventListener':'removeEventListener';
     for(const el of surfaces){
+      if(el.classList.contains('studioTools')){
+        el[method]('pointermove',glide);
+        el[method]('click',glide); // A pressed button can become hoverable in place.
+        if(!on){
+          el.style.removeProperty('--jf-glide');
+          el.classList.remove('jfGliding');
+        }
+      }
       el[method]('pointermove',shine);
       el[method]('pointerleave',rest);
       if(!on)resetLight(el);

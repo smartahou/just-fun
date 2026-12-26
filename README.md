@@ -10,7 +10,9 @@ https://github.com/user-attachments/assets/783f078f-68bd-406c-877d-fa8b89fae601
 
 58 秒 · [1080p 原片](assets/demo/just-fun-trailer.mp4) · [720p 轻量版](assets/demo/just-fun-preview.mp4) · [用宣传片开发和测试](assets/demo/README.md)
 
-**当前版本：v7.229 / Current version: v7.229** · 持续迭代 / Actively evolving
+**当前版本：v7.229.1 / Current version: v7.229.1** · 持续迭代 / Actively evolving
+
+**v7.229.1 · 工具栏悬停**　鼠标离开液态玻璃工具栏时，高亮在原按钮上淡出。重新移入时，高亮直接出现在指针下方。[验证记录](GOVERNANCE-CHECKPOINT-v7.229.1.md)。
 
 **v7.229 · 连续接力**　平板复用同一个标签页也能再次扫码。放大扫描书再转动平板时，尽量保持正在读的那一行。短暂断网时可以继续看已加载的页面，重新联网后自动补传进度。[使用方法](#平板接力) · [验证记录](GOVERNANCE-CHECKPOINT-v7.229.md)。
 
