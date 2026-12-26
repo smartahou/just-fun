@@ -93,6 +93,21 @@ function bundleVendor() {
 }
 
 
+// Parsing and packaging run in a disposable Node worker. The single-file
+// reader has no runtime npm dependencies and never evaluates fetched scripts.
+function bundleWebArticle(){
+  const result=require('esbuild').buildSync({
+    entryPoints:[path.join(root,'src/workers/web-article.js')],
+    platform:'node',format:'cjs',target:'node18',bundle:true,minify:true,write:false,legalComments:'inline'
+  });
+  const notices=['parse5/LICENSE','parse5/node_modules/entities/LICENSE','fflate/LICENSE',
+    'markdown-it/LICENSE','entities/LICENSE','linkify-it/LICENSE','mdurl/LICENSE','punycode.js/LICENSE-MIT.txt','uc.micro/LICENSE.txt']
+    .map(file=>file+'\n'+read('node_modules/'+file));
+  const code='/* '+notices.join('\n').replaceAll('*/','* /')+' */\n'+result.outputFiles[0].text;
+  new vm.Script(code,{filename:'web-article-worker.js'});
+  return Buffer.from(code).toString('base64');
+}
+
 // This is a separate Node worker. Do not ship the PDF writer to every
 // browser, or require a node_modules tree beside the installed single file.
 function bundlePdfExport(){
@@ -388,6 +403,8 @@ function build() {
   const pdfAssetIndex=pieces.findIndex(x=>x.includes('__JUSTFUN_PDFJS_ASSETS__'));
   if(pdfAssetIndex<0)throw Error('Missing PDF.js asset placeholder');
   pieces[pdfAssetIndex]=replaceOnce(pieces[pdfAssetIndex],'__JUSTFUN_PDFJS_ASSETS__',pdfPayload);
+  const webIndex=manifest.server.indexOf('src/server/45b-web-books.js');
+  pieces[webIndex]=replaceOnce(pieces[webIndex],'__JUSTFUN_WEB_ARTICLE_WORKER__',bundleWebArticle());
   const exportIndex=manifest.server.indexOf('src/server/47a-pdf-export.js');
   pieces[exportIndex]=replaceOnce(pieces[exportIndex],'__JUSTFUN_PDF_EXPORT_WORKER__',bundlePdfExport());
   const rnnoise=fs.readFileSync(path.join(root,'assets/audio/rnnoise-sync.mjs'));

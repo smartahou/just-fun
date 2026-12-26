@@ -519,7 +519,17 @@ async function jfDeskOpenReader(bookId,chapter,relay=null){
     }
     jfDeskPaperNotes.clear();window.JFEpubPaperToc?.close();
     document.getElementById('jfReadTitle').textContent=outline.book.title;
-    document.getElementById('jfReadFormat').textContent=outline.format+' / JUST FUN';
+    const format=document.getElementById('jfReadFormat');
+    format.removeAttribute('title');
+    format.textContent=outline.format+' / JUST FUN';
+    jfReader.classList.toggle('jfWebBook',!!outline.book.webUrl);
+    if(outline.book.webUrl){
+      const source=document.createElement('a');
+      source.href=outline.book.webUrl;source.target='_blank';source.rel='noopener noreferrer';
+      source.title='在浏览器中打开原文 · '+source.hostname;
+      source.textContent='网页收藏 · 查看原文 ↗';
+      format.replaceChildren(source);
+    }
     const select=document.getElementById('jfReadChapters');select.replaceChildren();
     for(let i=0;i<outline.chapters.length;i++){const option=document.createElement('option');option.value=String(i);option.textContent=outline.chapters[i].title;select.append(option);}
     // A saved paper-book position belongs to the paper-book layout. Do not
@@ -1197,7 +1207,12 @@ function jfDeskRenderNotes(){
   for(const n of notes){
     const el=document.createElement('button');el.type='button';el.className='jfDeskNoteItem'+(n.id===jfDeskActiveNote?' active':'');
     const title=document.createElement('strong');title.textContent=n.title||'无标题';
-    const meta=document.createElement('small');const imageCount=(n.quotes||[]).filter(q=>q.type==='image').length;const pageCount=(n.quotes||[]).filter(q=>q.type==='image').reduce((sum,q)=>sum+(q.pages?.length||1),0);meta.textContent=n.content.slice(0,65)||(imageCount?('图片摘录 · '+imageCount+' 组'+(pageCount>imageCount?' / '+pageCount+' 页':'')):'尚无内容');
+    const meta=document.createElement('small');
+    const quotes=jfDeskQuotesFor(n),images=quotes.filter(q=>q.type==='image');
+    const imageCount=images.length,pageCount=images.reduce((sum,q)=>sum+(q.pages?.length||1),0);
+    const excerpt=quotes.find(q=>q.type!=='image'&&q.text?.trim())?.text;
+    meta.textContent=(n.content.trim()||excerpt||'').slice(0,65)||
+      (imageCount?('图片摘录 · '+imageCount+' 组'+(pageCount>imageCount?' / '+pageCount+' 页':'')):'尚无内容');
     el.append(title,meta);el.addEventListener('click',()=>jfDeskSelectNote(n.id));list.append(el);
   }
   document.getElementById('jfDeskNotesEmpty').hidden=notes.length>0||!!jfDeskActiveNote;
@@ -1494,7 +1509,8 @@ function jfDeskRenderQuotes(note){
     const source=document.createElement('div');source.className='jfDeskQuoteSource';
     const book=jfBooks.find(b=>b.id===q.bookId);
     const sourceText=document.createElement('span');sourceText.className='jfDeskQuoteMeta';sourceText.textContent=(book?.name||'已归档书籍')+' · '+(book?.kind==='txt'||book?.kind==='epub'?'章节 ':'第 ')+(q.chapter+1)+(book?.kind==='txt'||book?.kind==='epub'?'':' 页');
-    const jump=document.createElement('button');jump.type='button';jump.className='jfDeskQuoteJump';jump.textContent='打开原书';jump.title='回到摘录位置';
+    if(book?.webUrl)sourceText.textContent=book.title+' · 第 '+(q.chapter+1)+' 节';
+    const jump=document.createElement('button');jump.type='button';jump.className='jfDeskQuoteJump';jump.textContent=book?.webUrl?'回到文章':'打开原书';jump.title='回到摘录位置';
     jump.addEventListener('click',()=>jfDeskJumpToQuote(q));source.append(sourceText,jump);card.append(source);holder.append(card);
   }
   if(!holder.lastElementChild)holder.append(jfDeskNewTextChunk(''));

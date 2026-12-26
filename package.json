@@ -1,6 +1,6 @@
 {
   "name": "just-fun",
-  "version": "7.230.0",
+  "version": "7.231.0",
   "private": true,
   "description": "Just Fun — local-first multimedia, reading, and notes workspace (human-led, AI-assisted)",
   "devDependencies": {
@@ -51,9 +51,11 @@
   },
   "license": "MIT",
   "dependencies": {
+    "fflate": "0.8.2",
     "hls.js": "1.6.15",
     "jpeg-js": "0.4.4",
     "markdown-it": "^15.0.3",
+    "parse5": "7.3.0",
     "pdf-lib": "1.17.1",
     "qrcode-generator": "2.0.4"
   }

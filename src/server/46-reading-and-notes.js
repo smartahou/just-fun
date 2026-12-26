@@ -893,7 +893,7 @@ function jfReadingEpubPaperNotes(xhtml,entry,epub){
   }
   return {paper,notes};
 }
-function jfReadingEpubChapterHtml(xhtml,{dir,bookId,zip}){
+function jfReadingEpubChapterHtml(xhtml,{dir,bookId,zip,webUrl}){
   const posix=require('node:path').posix;
   const bodyMatch=/<body\b[^>]*>([\s\S]*?)<\/body\s*>/i.exec(xhtml);
   let body=bodyMatch?bodyMatch[1]:xhtml.replace(/<head\b[^>]*>[\s\S]*?<\/head\s*>/i,'');
@@ -909,6 +909,13 @@ function jfReadingEpubChapterHtml(xhtml,{dir,bookId,zip}){
   });
   body=body.replace(/<a\b([^>]*)>([\s\S]*?)<\/a\s*>/gi,(match,attrs,inner)=>{
     const href=jfReadingAttr(attrs,'href');
+    if(webUrl&&/^https?:\/\//i.test(href)){
+      try{
+        const url=new URL(jfReadingXmlDecode(href));
+        jfWebUrl(url);
+        return '<a href="'+jfReadingHtmlEscape(url.href)+'" target="_blank" rel="noopener noreferrer">'+inner+'</a>';
+      }catch{return inner;}
+    }
     return href&&href.startsWith('#')?match:inner;
   });
   body=body.replace(/\s+on[a-z]+\s*=\s*(?:"[^"]*"|'[^']*'|[^\s>]+)/gi,'');
@@ -952,7 +959,7 @@ async function jfReadingChapter(id,index){
     const xhtml=jfReadingTextDecode(epub.zip.read(entry.file));
     // text stays the plain rendering: excerpt anchors and progress math depend on it.
     text=jfReadingHtmlToText(xhtml);
-    html=jfReadingEpubChapterHtml(xhtml,{dir:require('node:path').posix.dirname(entry.file),bookId:info.id,zip:epub.zip});
+    html=jfReadingEpubChapterHtml(xhtml,{dir:require('node:path').posix.dirname(entry.file),bookId:info.id,zip:epub.zip,webUrl:info.webUrl});
     const noteData=jfReadingEpubPaperNotes(xhtml,entry,epub);
     notes=noteData.notes;
     paperHtml=notes.length?jfReadingEpubChapterHtml(noteData.paper,{

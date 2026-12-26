@@ -92,6 +92,7 @@ async function jfListBooks(force=false){
         books.push({
           id:known?.id||crypto.createHash('sha256').update(rel).digest('hex').slice(0,16),
           name:actual.name,title:stem,
+          ...(dir.relative===JF_WEB_FOLDER&&ext==='.epub'?jfWebBookInfo(actual.absolute,stat,stem):null),
           managedName:path.basename(actual.absolute),
           ext:ext.slice(1).toUpperCase(),relativeDir:dir.relative||'root',
           size:stat.size,modified:Math.floor(stat.mtimeMs),coverName

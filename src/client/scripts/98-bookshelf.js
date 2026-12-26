@@ -14,7 +14,7 @@ function jfBooksFiltered(){
   const q=document.getElementById('jfBooksSearch').value.trim().toLocaleLowerCase();
   const items=jfBooks.filter(b=>jfPrefMatches(b,'books')&&(jfBooksFolder==='all'||b.relativeDir===jfBooksFolder||
     (jfBooksFolder!=='root'&&b.relativeDir.startsWith(jfBooksFolder+'/'))) &&
-    (!q||(b.title+' '+b.name+' '+b.ext+' '+b.relativeDir).toLocaleLowerCase().includes(q)));
+    (!q||(b.title+' '+b.name+' '+b.ext+' '+b.relativeDir+' '+(b.webUrl||'')).toLocaleLowerCase().includes(q)));
   return jfPrefSort.books?items.sort(jfPrefCompare):items;
 }
 function jfBooksReadingState(book){
@@ -47,13 +47,14 @@ function jfBooksRenderView(){
   const grid=document.getElementById('jfBooksGrid');grid.replaceChildren();
   const frag=document.createDocumentFragment();
   for(const book of visible.slice(0,jfBooksLimit)){
-    const btn=document.createElement('button');btn.type='button';btn.className='jfBookTile';btn.title=book.name;
+    const btn=document.createElement('button');btn.type='button';btn.className='jfBookTile';btn.title=book.webUrl?book.title+' · '+new URL(book.webUrl).hostname:book.name;
     const cover=document.createElement('span');cover.className='jfBookCover';
     const hue=Number.parseInt(book.id.slice(0,4),16)%360;
     cover.style.setProperty('--jf-book-hue',String(hue));
     const line=document.createElement('span');line.className='jfBookCoverLine';
     const monogram=document.createElement('span');monogram.className='jfBookCoverText';monogram.textContent=book.title;
-    const tag=document.createElement('span');tag.className='jfBookCoverFormat';tag.textContent=book.ext;
+    const tag=document.createElement('span');tag.className='jfBookCoverFormat';tag.textContent=book.webUrl?'网页':book.ext;
+    if(book.webUrl)tag.classList.add('jfWebBadge');
     cover.append(line,monogram,tag);
     if(book.ext==='PDF'){
       // PDF.js paints the first *real page* on the client, on every OS.
@@ -88,7 +89,8 @@ function jfBooksRenderView(){
   document.getElementById('jfBooksCount').textContent=visible.length>jfBooksLimit?'已展示 '+jfBooksLimit+' / '+visible.length+' 本':'';
   const empty=document.getElementById('jfBooksEmpty');empty.hidden=visible.length>0;
   empty.querySelector('strong').textContent=jfBooks.length?'没有匹配的书籍':'这里还没有书';
-  empty.querySelector('span').textContent=jfBooks.length?'尝试更换搜索词或目录':'把 PDF、EPUB、TXT 或 Markdown 放进当前媒体目录即可。';
+  empty.querySelector('span').textContent=jfBooks.length?'尝试更换搜索词或目录':(document.getElementById('jfWebImport').hidden?
+    '把 PDF、EPUB、TXT 或 Markdown 放进当前媒体目录即可。':'点击顶栏的链接图标导入网页，或把 PDF、EPUB、TXT、Markdown 放进当前媒体目录。');
 }
 function jfBooksShowDetail(book){
   jfBookDetailSelected=book;
@@ -117,7 +119,7 @@ async function jfBooksLoad(force=false){
     const result=await response.json();if(!result.ok)throw Error(result.error||'未知错误');
     if(epoch!==jfBooksEpoch||!document.body.classList.contains('jfBooksMode'))return;
     // Polling must not tear down all covers every 20s when nothing changed.
-    const signature=JSON.stringify(result.books.map(b=>[b.id,b.modified,b.size,b.coverName,b.ext,b.tags,b.preference]));
+    const signature=JSON.stringify(result.books.map(b=>[b.id,b.modified,b.size,b.coverName,b.ext,b.webUrl,b.tags,b.preference]));
     const changed=signature!==jfBooksSignature;
     jfBooks=result.books;jfBooksSignature=signature;
     status.textContent=result.total+' 本书'+(result.truncated?' · 扫描达到安全上限':'')+(result.skipped?' · 部分目录不可读取':'');

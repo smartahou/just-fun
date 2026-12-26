@@ -158,7 +158,9 @@ function startServer() {
             try{
               jfReadingCheckOrigin(req);
               const id=String(url.searchParams.get('id')||'');
-              if(url.pathname==='/api/reading/pdf-optimize'||url.pathname==='/api/reading/pdf-optimize/file')
+              if(url.pathname==='/api/reading/import-web'&&req.method==='POST')
+                sendJson(res,await jfWebImport(req,res,server.address().port));
+              else if(url.pathname==='/api/reading/pdf-optimize'||url.pathname==='/api/reading/pdf-optimize/file')
                 await jfPdfExportRequest(req,res,url);
               else if(url.pathname==='/api/reading/outline' && req.method==='GET')
                 sendJson(res,await jfReadingOutline(id));
