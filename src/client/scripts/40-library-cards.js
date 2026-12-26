@@ -360,6 +360,7 @@ function jfRenderLibraryView() {
 let catalogRequestInFlight = false;
 let jfBootIndexReady=false;
 async function load() {
+  if(window.jfRelayClient)return;
   if (catalogRequestInFlight) return;
   catalogRequestInFlight = true;
   try {

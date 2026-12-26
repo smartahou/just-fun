@@ -4,6 +4,7 @@
 // untouched so existing shared-scope modules keep their initialization order.
 import MarkdownIt from 'markdown-it';
 import Hls from 'hls.js';
+import qrcode from 'qrcode-generator';
 
 const md = new MarkdownIt({
   html: false,      // never trust raw HTML in notes (same policy as the legacy renderer)
@@ -52,3 +53,4 @@ md.renderer.rules.link_open = (tokens, idx, options, env, self) => {
 window.JF = window.JF || {};
 window.JF.markdown = md;
 window.JF.Hls = Hls;
+window.JF.qrcode = qrcode;

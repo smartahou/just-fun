@@ -19,6 +19,7 @@ function clipReadTime(value){
 }
 function clipShelfVisible(){return !document.querySelector('#clipShelfBack').hidden;}
 async function clipShelfFetch(){
+  if(window.jfRelayClient)return;
   const response=await fetch('/api/clips',{cache:'no-store'}),data=await response.json();
   if(!response.ok||!data.ok)throw new Error(data.error||'加载标注失败');
   clipShelfRecords=Array.isArray(data.clips)?data.clips:[];

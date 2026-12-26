@@ -131,7 +131,7 @@ const jfPdfScan=(()=>{
     return false;
   }
   function finish(task,result){
-    if(!valid(task)){result?.close();return;}
+    if(!valid(task)){result?.close?.();return;}
     const {record,canvas}=task;
     if(!result){
       record.scanPixels=0;
@@ -141,7 +141,10 @@ const jfPdfScan=(()=>{
       const view=canvas.cloneNode(false);
       view.width=result.width;view.height=result.height;
       view.className='jfPdfScanResult';
-      view.getContext('bitmaprenderer').transferFromImageBitmap(result);
+      if(result.rgba){
+        const image=new ImageData(result.rgba,result.width,result.height);
+        view.getContext('2d',{alpha:false}).putImageData(image,0,0);
+      }else view.getContext('bitmaprenderer').transferFromImageBitmap(result);
       views.set(record,{canvas,view});
     }
     // A reusable idle worker must not keep the last page's two canvases alive.
@@ -155,6 +158,34 @@ const jfPdfScan=(()=>{
     task.record.scanPixels=0;
     task.record.el.classList.remove('jfPdfScanPage');
     stop();describe();schedule();
+  }
+  // Some WebKit builds support PDF.js and Workers but lack OffscreenCanvas.
+  // Read back at most 16 MiB on the main thread. Keep inference and the
+  // paper/illustration checks in the same Worker as the bitmap path.
+  function sendPixels(canvas,pixels){
+    const {width,height}=canvas,area=width*height;
+    const ratio=Math.sqrt(pixels/area);
+    const scale=Math.min(1,ratio*1.4,Math.sqrt(4000000/area));
+    const w=Math.round(width*scale),h=Math.round(height*scale);
+    if(w<32||h<32)throw Error('扫描页过小');
+    const out=document.createElement('canvas');
+    out.width=w;out.height=h;
+    const ctx=out.getContext('2d',{alpha:false,willReadFrequently:true});
+    try{
+      if(ratio<scale&&ratio*1.4<1){
+        // Sample source pixel centres before enlarging a low-resolution scan.
+        const sample=document.createElement('canvas');
+        sample.width=Math.round(width*ratio);sample.height=Math.round(height*ratio);
+        const input=sample.getContext('2d',{alpha:false});
+        input.imageSmoothingEnabled=false;
+        input.drawImage(canvas,0,0,sample.width,sample.height);
+        ctx.imageSmoothingQuality='high';
+        ctx.drawImage(sample,0,0,w,h);
+        sample.width=0;
+      }else ctx.drawImage(canvas,0,0,w,h);
+      const rgba=ctx.getImageData(0,0,w,h).data;
+      worker.postMessage({rgba,width:w,height:h,pixels},[rgba.buffer]);
+    }finally{out.width=0;}
   }
   async function pump(record){
     const state=jfPdfJsState;
@@ -171,6 +202,8 @@ const jfPdfScan=(()=>{
       worker.onmessage=e=>{try{finish(task,e.data);}catch(error){fallback(task,error);}};
       worker.onmessageerror=()=>fallback(task,'无法读取增强结果');
       worker.onerror=e=>{e.preventDefault();fallback(task,e.message);};
+      if(typeof OffscreenCanvas==='undefined'||typeof ImageBitmapRenderingContext==='undefined'||
+          typeof createImageBitmap!=='function')return sendPixels(task.canvas,record.scanPixels);
       const bitmap=await createImageBitmap(task.canvas);
       if(!valid(task)){bitmap.close();return;}
       worker.postMessage({bitmap,pixels:record.scanPixels},[bitmap]);

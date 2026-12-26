@@ -283,17 +283,24 @@ function jfPdfScanWorker(model,raw=false){
     }
     return true;
   }
-  // The export worker owns contiguous RGBA bytes. Return writable row
-  // views instead of copying the whole page to a browser canvas.
-  if(raw){
-    return (rgba,w,h)=>restore({
+  // Export and browsers without OffscreenCanvas already own contiguous
+  // RGBA bytes. Write through row views without another whole-page copy.
+  function restorePixels(rgba,w,h,pixels=w*h){
+    return restore({
       getImageData(x,y,width,height){
         return {height,data:rgba.subarray(4*y*w,4*(y+height)*w)};
       },
       putImageData(){} // The row views already write through.
-    },w,h,w*h);
+    },w,h,pixels);
   }
+  if(raw)return restorePixels;
   self.onmessage=({data})=>{
+    if(data.rgba){
+      const {rgba,width,height,pixels}=data;
+      const result=restorePixels(rgba,width,height,pixels)?{rgba,width,height}:null;
+      self.postMessage(result,result?[rgba.buffer]:[]);
+      return;
+    }
     const result=enhance(data);
     self.postMessage(result,result?[result]:[]);
   };

@@ -36,6 +36,7 @@
     "src/server/49-portrait-vision.js",
     "src/shared/audio-dsp.js",
     "src/server/49a-audio-enhancement.js",
+    "src/server/59a-relay.js",
     "src/server/60-http-router.js",
     "src/server/70-watch-and-lifecycle.js"
   ],
@@ -60,7 +61,8 @@
     "src/client/styles/50-player-symbols.css",
     "src/client/styles/51-liquid-glass.css",
     "src/client/styles/52-glass-media.css",
-    "src/client/styles/53-glass-reader.css"
+    "src/client/styles/53-glass-reader.css",
+    "src/client/styles/54-relay.css"
   ],
   "scripts": [
     "src/client/scripts/00-state-and-api.js",
@@ -106,7 +108,9 @@
     "src/client/scripts/99e-pip-sizing.js",
     "src/client/scripts/99f-picture-in-picture.js",
     "src/shared/portrait-motion.js",
-    "src/shared/portrait-vision.js"
+    "src/shared/portrait-vision.js",
+    "src/client/scripts/99g-relay-reading.js",
+    "src/client/scripts/99h-relay.js"
   ],
   "assets": [
     "assets/favicon.ico"

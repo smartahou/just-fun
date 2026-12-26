@@ -1,0 +1,56 @@
+/* Local handoff. Keep the code high-contrast even over a bright page. */
+#jfRelayDialog{
+  color-scheme:dark;position:fixed;inset:0;box-sizing:border-box;margin:auto;
+  max-width:calc(100vw - 32px);width:342px;max-height:calc(100dvh - 32px);
+  padding:0;border:1px solid #d6edff50;border-radius:30px;color:#f6faff;
+  background:radial-gradient(ellipse at 10% -12%,#83d8ff39,transparent 54%),
+    radial-gradient(ellipse at 98% 94%,#8f92ff28,transparent 55%),#111d30ed;
+  box-shadow:inset 0 1px 1px #ffffff40,0 30px 90px #020a1b66;
+  -webkit-backdrop-filter:blur(25px);backdrop-filter:blur(25px);
+}
+#jfRelayDialog::backdrop{background:#06101e70;backdrop-filter:blur(8px);-webkit-backdrop-filter:blur(8px)}
+#jfRelayDialog:not([open]),#jfRelayDialog [hidden],.jfRelayTrigger[hidden]{display:none!important}
+.jfRelayShell{position:relative;padding:26px 25px 22px;text-align:center}
+#jfRelayDialog .jfRelayClose{
+  position:absolute;right:15px;top:15px;display:grid;place-items:center;width:31px;height:31px;
+  border-radius:50%;border:1px solid #ffffff1c;background:#ffffff0e;color:#dceaff;padding:0;
+}
+.jfRelayClose svg{width:16px;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round}
+#jfRelayDialog .jfRelayClose:hover{background:#ffffff25}
+.jfRelayTrigger svg,#jfRelayReturn svg{width:20px;height:20px;display:block}
+#jfRelaySymbol{display:flex;justify-content:center;color:#a2e4ff}
+#jfRelaySymbol svg{width:34px;height:34px;stroke-width:1.4;filter:drop-shadow(0 2px 9px #76ceff66)}
+#jfRelayTitle{margin:12px 0 6px;font:600 20px/1.35 system-ui,sans-serif;letter-spacing:.02em;color:inherit}
+#jfRelayHint{font-size:12px;color:#becde2;line-height:1.6;overflow-wrap:anywhere}
+#jfRelayLink{display:block;width:min(228px,100%,47dvh);margin:20px auto 12px;overflow:hidden;border-radius:18px;box-shadow:0 10px 30px #0002}
+#jfRelayQR{display:block;width:100%;height:auto;image-rendering:pixelated}
+#jfRelayCode{font:550 21px/1.5 ui-monospace,monospace;letter-spacing:.12em;font-variant-numeric:tabular-nums}
+.jfRelayMeta{display:flex;align-items:center;justify-content:center;gap:12px;margin-top:8px;color:#b8cce1;font:12px/1.4 system-ui,sans-serif;font-variant-numeric:tabular-nums}
+#jfRelayTime{display:flex;align-items:center;gap:12px}
+#jfRelayTime::before{content:'';width:3px;height:3px;border-radius:50%;background:currentColor}
+#jfRelayNetwork{background:#1c2a3b;font:inherit;color:inherit;border:0;border-radius:8px;padding:4px;max-width:75%}
+#jfRelayDialog .jfRelayPrimary,#jfRelayPin{border-radius:16px;display:block;padding:13px;width:100%;margin-top:18px;font-size:15px;line-height:1.45}
+#jfRelayDialog .jfRelayPrimary{background:#c0eaff;border:0;color:#09233b;font-weight:600}
+#jfRelayDialog .jfRelayPrimary:hover{background:#dbf6ff}
+#jfRelayPin{box-sizing:border-box;text-align:center;font-size:21px;letter-spacing:.15em;background:#08112170;color:white;border:1px solid #fff3}
+#jfRelayPin:focus-visible{outline:2px solid #a7e2ff;outline-offset:2px}
+#jfRelayDialog[data-step="active"] #jfRelaySymbol{color:#8df2d8}
+#jfRelayDialog:not([data-step="pair"]) .jfRelayShell{padding:36px 28px 28px}
+@media(prefers-reduced-motion:no-preference){
+  #jfRelayDialog[open]{animation:jfRelayIn .26s cubic-bezier(.2,.9,.25,1.14)}
+  #jfRelayDialog[data-step="busy"] #jfRelaySymbol{animation:jfRelayPulse 1s ease-in-out alternate infinite}
+  .jfRelayTrigger:hover svg{animation:jfRelayIn .28s ease-out}
+}
+@keyframes jfRelayIn{from{opacity:.15;transform:translateY(7px) scale(.94)}to{opacity:1;transform:none}}
+@keyframes jfRelayPulse{to{opacity:.45;transform:translateY(-2px)}}
+html.jfRelayReceiver body{background:#091321;overflow:hidden}
+html.jfRelayReceiver :is(#jfReadBack,#jfReadNotes,#jfReadExcerpt,#jfPdfMark,#jfPdfCapture,#jfPdfMarksListToggle,
+ #jfEpubSelectionMenu,#jfPdfMarkMenu,#jfDeskNotes,#jfBookRelay,#jfVideoRelay,#feedClose,#feedRatingToggle,#feedRailToggle,
+ #studioRatingDock,#feedFilmstrip,.jfTimelineMarkActions,.jfAiLaunch,.jfLearnLaunch,#studioMediaRail,#studioRailToggle,
+ #audioDock,#feedToolPanel .feedTool:not(#feedSetA,#feedSetB,#feedABLoop,#feedFilter,#feedPip)){display:none!important}
+html.jfRelayReceiver #jfRelayReturn.jfRelayOffline{color:#ffc16a!important}
+html.jfRelayReceiver #feedToolPanel{grid-template-columns:repeat(3,46px)!important;width:fit-content!important}
+html.jfRelayReceiver #jfRelayReturn{flex-shrink:0;cursor:pointer}
+html.jfRelayReceiver .jfReaderHeader{padding-top:env(safe-area-inset-top)}
+html.jfRelayReceiver #jfReadFooter{padding-bottom:env(safe-area-inset-bottom)}
+html.jfRelayReceiver :is(.studioHeader,#grid,.studioLibrary,#studioMediaRail){display:none!important}

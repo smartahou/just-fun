@@ -141,6 +141,8 @@ jobs:
         run: python tests/library-preference-v7168.py
       - name: LAN iPad mini - real HTTP access on private IPv4
         run: python tests/lan-ipad-v7128.py
+      - name: Tablet handoff - scoped HTTP, progress and return
+        run: python tests/relay-v7228.py
       - name: Large EPUB - disk-backed archive, chapters, cover and inline assets
         run: python tests/epub-large-file-v7125.py
       - name: Real Chromium - image-only manga leaves, original pixels and quick turns

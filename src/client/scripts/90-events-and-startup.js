@@ -1163,13 +1163,10 @@ function jfReleaseBootSplash(){
   })();
 }
 // Corrupt/unavailable index must not leave an inaccessible page forever.
-setTimeout(()=>{if(!jfBootSplashReleased)jfReleaseBootSplash();},7000);
-load();
-
-// Sync the shared header before the first library response.
-updateSortButtons();
-
-setInterval(
-  load,
-  DATA_POLL_INTERVAL
-);
+if(!window.jfRelayClient){
+  setTimeout(()=>{if(!jfBootSplashReleased)jfReleaseBootSplash();},7000);
+  load();
+  // Sync the shared header before the first library response.
+  updateSortButtons();
+  setInterval(load,DATA_POLL_INTERVAL);
+}

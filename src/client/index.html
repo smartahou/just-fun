@@ -116,6 +116,7 @@
       <div class="jfReaderIdentity"><span id="jfReadFormat">READING / JUST FUN</span><strong id="jfReadTitle">书籍</strong></div>
     </div>
     <div class="jfReaderTools">
+      <button type="button" id="jfBookRelay" class="jfReadIcon jfRelayTrigger" title="接力到平板" aria-label="接力到平板" aria-haspopup="dialog"></button>
       <button type="button" id="jfReadSmaller" class="jfReadIcon" title="缩小字号" aria-label="缩小字号">A−</button>
       <button type="button" id="jfReadLarger" class="jfReadIcon" title="放大字号" aria-label="放大字号">A+</button><button type="button" class="jfReadIcon" id="jfReadTypographyToggle" title="字体与边距" aria-label="字体与边距" aria-expanded="false">Aa</button><div id="jfReadTypographyPanel" class="jfReadTypographyPanel" hidden><span id="jfReadTypographyTitle">字体与边距</span><select id="jfReadFamily" class="jfReadPrefSelect" aria-label="阅读字体" title="切换正文字体"><option value="serif">宋体</option><option value="qiji">古籍刻本（齐伋体）</option><option value="sans">黑体</option><option value="kai">楷体</option><option value="mono">等宽</option></select><label id="jfReadSideControl" class="jfReadSideControl" title="仅连续滚动模式可调整页边距"><span>边距</span><input type="range" id="jfReadSide" min="6" max="100" step="2" value="22" aria-label="正文左右边距"><output id="jfReadSideValue">22px</output></label></div>
       <button type="button" id="jfReadTheme" class="jfReadIcon" title="切换阅读主题" aria-label="切换阅读主题" aria-disabled="false"><span class="jfClassicGlyph">◐</span><svg class="jfGlassGlyph" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 3a9 9 0 1 1 0 18Z" fill="currentColor" stroke="none"/></svg></button><button type="button" id="jfReadImmersive" class="jfReadIcon" title="沉浸阅读（隐藏页眉页脚）" aria-label="沉浸阅读" aria-pressed="false"><svg viewBox="0 0 24 24" width="19" height="19" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 9V5h4M20 9V5h-4M4 15v4h4M20 15v4h-4"/></svg></button><button type="button" id="jfReadPaged" class="jfReadIcon" title="纸书翻页模式" aria-label="纸书翻页模式" aria-pressed="false"><svg viewBox="0 0 24 24" width="19" height="19" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 6.5c-3.2-2.5-6.2-2.3-9-1v13c3-1.3 6-.9 9 1 3-1.9 6-2.3 9-1v-13c-2.8-1.3-5.8-1.5-9 1Z"/><path d="M12 6.5v13"/></svg></button>
@@ -217,6 +218,7 @@
         <button id="feedScreenshot" class="feedABBtn feedTool " type="button" title="逐帧截图或设置封面" aria-label="逐帧截图或设置封面"><span class="feedToolGlyph" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M5 6.5h2l1.5-2A1.5 1.5 0 0 1 9.7 4h4.6a1.5 1.5 0 0 1 1.2.5l1.5 2h2a3 3 0 0 1 3 3V17a3 3 0 0 1-3 3H5a3 3 0 0 1-3-3V9.5a3 3 0 0 1 3-3Z"/><circle cx="12" cy="13" r="3.7"/><circle cx="18.5" cy="10" r=".9" fill="currentColor" stroke="none"/></svg></span><span class="feedToolLabel">逐帧截图</span></button>
       </div>
       <div class="feedToolGroup jfEntertainmentTools" role="group" aria-label="A/B 播放特效">
+        <button type="button" id="jfVideoRelay" class="feedTool jfRelayTrigger" title="接力到平板" aria-label="接力到平板" aria-haspopup="dialog"><span class="feedToolGlyph" aria-hidden="true"></span></button>
         <button id="feedPip" class="feedABBtn feedTool" type="button" title="画中画连续播放" aria-label="画中画"><span class="feedToolGlyph"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M21.5 8V6.8A2.8 2.8 0 0 0 18.7 4H5.3a2.8 2.8 0 0 0-2.8 2.8v10.4A2.8 2.8 0 0 0 5.3 20H8"/><rect x="11" y="11" width="11.3" height="9.8" rx="2" fill="currentColor" stroke="none"/></svg></span><span class="feedToolLabel">画中画</span></button>
         <button id="feedSetA" class="feedABBtn feedTool " type="button" title="将当前播放位置设为 A 点（起点）" aria-label="设置 A 点，区间起点"><span class="feedToolLabel">标记 A 点</span></button>
         <button id="feedSetB" class="feedABBtn feedTool " type="button" title="将当前播放位置设为 B 点（终点）" aria-label="设置 B 点，区间终点"><span class="feedToolLabel">标记 B 点</span></button>
@@ -283,6 +285,31 @@
   </svg>
 </button>
 
+<dialog id="jfRelayDialog" aria-labelledby="jfRelayTitle" aria-describedby="jfRelayHint">
+  <div class="jfRelayShell">
+    <button id="jfRelayCancel" type="button" class="jfRelayClose" aria-label="取消接力" title="取消接力">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18"/></svg>
+    </button>
+    <div id="jfRelaySymbol" aria-hidden="true"></div>
+    <h2 id="jfRelayTitle">接力到平板</h2>
+    <div id="jfRelayHint" role="status"></div>
+    <div id="jfRelayPair" hidden>
+      <a id="jfRelayLink" aria-label="复制接力链接" title="复制接力链接">
+        <canvas id="jfRelayQR" aria-label="接力二维码"></canvas>
+      </a>
+      <div id="jfRelayCode" title="主屏幕应用配对码"></div>
+      <div class="jfRelayMeta">
+        <select id="jfRelayNetwork" aria-label="选择局域网地址"></select><span id="jfRelayAddress"></span>
+        <span id="jfRelayTime"></span>
+      </div>
+    </div>
+    <form id="jfRelayJoin" hidden>
+      <input id="jfRelayPin" type="text" inputmode="numeric" pattern="[0-9]{8}" maxlength="8" required placeholder="配对码" aria-label="八位配对码" autocomplete="off">
+      <button type="submit" class="jfRelayPrimary">接力</button>
+    </form>
+    <button id="jfRelayAction" type="button" class="jfRelayPrimary" hidden></button>
+  </div>
+</dialog>
 <script>
 /* JUSTFUN_VENDOR */
 </script>

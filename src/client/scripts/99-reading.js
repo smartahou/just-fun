@@ -27,6 +27,9 @@ let jfDeskBook=null,jfDeskOutline=null,jfDeskChapter=0,jfDeskEpoch=0,jfDeskFont=
 // resolves against an older session is discarded instead of writing back.
 let jfDeskSession=0;
 let jfDeskWorkspace={revision:0,progress:{},notes:[]},jfDeskChain=Promise.resolve();
+// A handoff only pauses progress for the book being read on the other screen.
+// A new gate also invalidates queued saves and retries from the previous owner.
+let jfDeskProgressGate={bookId:'',held:false};
 let jfDeskActiveNote=null,jfDeskDirty=false,jfDeskSaveTimer=null,jfDeskProgressTimer=null,jfDeskProgressSignature='';
 let jfDeskSaveFailed=false,jfDeskEditorVersion=0,jfDeskSaveInFlight=null,jfDeskDraft=null,jfDeskSelectedQuote=null;
 // This is the note the editor actually displayed. The workspace may have
@@ -269,7 +272,9 @@ function jfDeskMessage(message,fail=false){
   const header=document.getElementById('jfDeskStatus');header.hidden=!fail;header.textContent=fail?message:'';
 }
 async function jfDeskApi(path,method='GET',body){
-  const response=await fetch('/api/reading/'+path,{method,headers:body?{'Content-Type':'application/json'}:{},body:body?JSON.stringify(body):undefined,cache:'no-store'});
+  const headers=body?{'Content-Type':'application/json'}:{};
+  if(body&&window.jfRelayClient)headers['X-JF-Relay-Grant']=window.jfRelayGrant;
+  const response=await fetch('/api/reading/'+path,{method,headers,body:body?JSON.stringify(body):undefined,cache:'no-store'});
   const result=await response.json().catch(()=>({error:'服务未返回可解析的数据'}));
   if(!response.ok||result.ok===false)throw Object.assign(Error(result.error||'阅读服务暂时不可用'),{status:response.status});
   return result;
@@ -297,12 +302,15 @@ function jfDeskMergeNote(base,local,remote){
   return {...(mine===before?remote:local),title:title===base.title?remote.title:title};
 }
 function jfDeskMutate(payload,prepareNote){
+  const gate=jfDeskProgressGate;
   // Resolve note edits inside the queue on *every* attempt, including when
   // a queued progress write has already obtained a more recent revision.
   const noteId=payload.action==='note'?payload.note.id:payload.action==='delete-note'?payload.id:null;
   const prior=noteId && (payload.action==='delete-note'&&jfDeskEditorBase?.id===noteId
     ?jfDeskEditorBase:jfDeskWorkspace.notes.find(n=>n.id===noteId));
   const attempt=async(retried)=>{
+    if(payload.action==='progress'&&payload.bookId===jfDeskProgressGate.bookId&&
+       (jfDeskProgressGate.held||gate!==jfDeskProgressGate))return jfDeskWorkspace;
     if(jfDeskSaveFailed)throw Error('笔记数据尚未安全载入；拒绝继续写入');
     let request=payload;
     if(noteId){
@@ -342,6 +350,7 @@ function jfDeskActiveBook(){return jfDeskBook?jfDeskBook.id:'';}
 function jfDeskSetPref(change){
   jfDeskPrefs={...jfDeskPrefs,...change};
   jfApplyTextReadingPrefs();
+  if(window.jfRelayClient===true)return;
   jfDeskMutate({action:'preferences',preferences:{...jfDeskPrefs}}).catch(e=>jfDeskMessage('阅读设置未保存：'+e.message,true));
 }
 // v6.57 PDF reading: keep the current page visible while rendering the next.
@@ -474,9 +483,10 @@ function jfDeskPdfScale(next){
 document.getElementById('jfPdfZoomOut').addEventListener('click',()=>jfDeskPdfScale(jfDeskPdfZoom-.15));
 document.getElementById('jfPdfZoomIn').addEventListener('click',()=>jfDeskPdfScale(jfDeskPdfZoom+.15));
 document.getElementById('jfPdfFit').addEventListener('click',()=>jfDeskPdfScale(1));
-async function jfDeskOpenReader(bookId,chapter){
+async function jfDeskOpenReader(bookId,chapter,relay=null){
   window.JFEpubSelection?.reset?.();
   jfDeskPdfClear();jfDeskPdfInfo=null;jfDeskPdfZoom=1;
+  if(relay?.zoom)jfDeskPdfZoom=relay.zoom;
   jfReadRawText='';jfReadRawToDisplay=null;jfReadVisualText='';jfReadHtml='';
   document.getElementById('jfReadExcerpt').disabled=false;
   jfPdfJsMarksListClose();document.getElementById('jfPdfMarksListToggle').hidden=true;
@@ -516,6 +526,7 @@ async function jfDeskOpenReader(bookId,chapter){
     // interpret its chapter-local page offset as a continuous scrollTop.
     const savedMode=jfDeskWorkspace.progress[bookId]?.mode;
     jfDeskPaged=outline.format==='EPUB'&&savedMode==='paged';
+    if(relay)jfDeskPaged=['EPUB','TXT'].includes(outline.format)&&relay.mode==='paged';
     jfReader.classList.toggle('paged',jfDeskPaged);
     jfDeskSyncTypographyControls();
     window.JFEpubPaperToc?.sync();
@@ -556,7 +567,8 @@ async function jfDeskOpenReader(bookId,chapter){
         document.getElementById('jfReadFormat').textContent='PDF / JUST FUN';
         document.getElementById('jfReadFooter').hidden=false;
         document.getElementById('jfPdfPages').hidden=false;
-        await jfDeskShowPdfPage(Number.isInteger(chapter)?chapter:Math.min(pdfInfo.pages-1,saved?.chapter||0));
+        if(relay)await jfRelaySeekPdf(relay);
+        else await jfDeskShowPdfPage(Number.isInteger(chapter)?chapter:Math.min(pdfInfo.pages-1,saved?.chapter||0));
       }catch(pdfError){
         if(epoch!==jfDeskEpoch)return;
         jfPdfJsError(bookId,pdfError);
@@ -566,7 +578,7 @@ async function jfDeskOpenReader(bookId,chapter){
       jfReadCenter.classList.remove('jf-reading-opening');
     }else{
       document.getElementById('jfReadFooter').hidden=false;
-      const saved=jfDeskWorkspace.progress[bookId];
+      const saved=relay||jfDeskWorkspace.progress[bookId];
       // A negative or missing chapter means "resume where I left off". Only a
       // real chapter index from the UI should override the saved position.
       const explicit=Number.isInteger(chapter)&&chapter>=0;
@@ -995,10 +1007,17 @@ async function jfDeskShowChapter(number,ratio=0,offset=null,scroll=null,anchorY=
       jfDeskRestoring=false;jfReadCenter.classList.remove('jf-reading-opening');
       jfDeskProgressSignature='';jfDeskUpdateProgress();
     }else{
-      requestAnimationFrame(()=>{if(epoch!==jfDeskEpoch)return;
-        jfReadCenter.scrollTo({top:Math.max(0,jfReadCenter.scrollHeight-jfReadCenter.clientHeight)*ratio,behavior:'instant'});
-        jfDeskRestoring=false;jfReadCenter.classList.remove('jf-reading-opening');
-        jfDeskProgressSignature='';jfDeskUpdateProgress();});
+      await new Promise(resolve=>requestAnimationFrame(resolve));
+      if(epoch!==jfDeskEpoch)return;
+      // TXT handoff carries the visible character in the reflowed text. A
+      // different screen width can put that character on a different line.
+      const rect=Number.isFinite(anchorY)?jfDeskRangeAtOffset(jfReadText,offset)?.getClientRects()[0]:null;
+      const top=rect?jfDeskRestoreScrollTarget(jfReadCenter.scrollTop,rect.top,
+        jfReadCenter.getBoundingClientRect().top,anchorY):
+        Math.max(0,jfReadCenter.scrollHeight-jfReadCenter.clientHeight)*ratio;
+      jfReadCenter.scrollTo({top,behavior:'instant'});
+      jfDeskRestoring=false;jfReadCenter.classList.remove('jf-reading-opening');
+      jfDeskProgressSignature='';jfDeskUpdateProgress();
     }
   }catch(e){if(epoch!==jfDeskEpoch)return;
     jfDeskRestoring=false;jfReadCenter.classList.remove('jf-reading-opening');
@@ -4024,7 +4043,8 @@ function jfDeskSyncImmersive(enabled){
 async function jfDeskImmersiveToggle(){
   if(jfReader.hidden)return;
   jfDeskSyncImmersive(!jfDeskImmersive);
-  jfDeskMessage(jfDeskImmersive?'沉浸阅读：按 Esc 返回普通阅读':'已退出沉浸阅读');
+  const tip=window.jfRelayClient?'轻点书页中央显示工具栏':'沉浸阅读：按 Esc 返回普通阅读';
+  jfDeskMessage(jfDeskImmersive?tip:'已退出沉浸阅读');
   // Only paper-book geometry needs re-measuring; continuous mode is untouched.
   if(jfDeskPaged)await jfDeskPagedRelayoutWithBusy('immersive');
 }
@@ -4090,6 +4110,10 @@ document.addEventListener('keydown',event=>{
     else if(!jfReader.hidden&&jfDeskImmersive){
       // First Escape exits immersive reading without closing the book.
       jfDeskImmersiveToggle();event.stopImmediatePropagation();event.preventDefault();return;
+    }
+    else if(!jfReader.hidden&&window.jfRelayClient){
+      document.getElementById('jfRelayReturn')?.focus({preventScroll:true});
+      event.stopImmediatePropagation();event.preventDefault();
     }
     else if(!jfReader.hidden){jfDeskCloseReader();event.stopImmediatePropagation();event.preventDefault();}
   }

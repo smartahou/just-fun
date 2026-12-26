@@ -195,6 +195,7 @@ function jfPdfJsDisplayPage(index){
   document.getElementById('jfReadNext').disabled=index===doc.numPages-1;
   document.getElementById('jfReadProgress').textContent=(index+1)+' / '+doc.numPages;
   document.getElementById('jfReadProgressFill').style.width=((index+1)/doc.numPages*100)+'%';
+  if(jfDeskProgressGate.held&&jfDeskProgressGate.bookId===jfDeskBook?.id)return;
   if((state.pendingProgress?.payload.chapter??state.lastSaved)!==index && jfDeskBook?.id){
     clearTimeout(jfDeskProgressTimer);
     state.pendingProgress={payload:{action:'progress',bookId:jfDeskBook.id,chapter:index,ratio:0,total:doc.numPages}};
@@ -360,7 +361,7 @@ function jfPdfJsOnScroll(){
     }
   });
 }
-async function jfPdfJsPage(index){
+async function jfPdfJsPage(index,instant=false){
   const state=jfPdfJsState,doc=state.doc;if(!doc||!jfDeskBook||!Number.isSafeInteger(index)||index<0||index>=doc.numPages)return;
   // The loading message has vertical margins. Remove it before measuring
   // anchors, otherwise the first open scrolls past the top of the scan.
@@ -373,7 +374,7 @@ async function jfPdfJsPage(index){
   const delta=top-18;
   // Smooth within the existing ten-page stream. Far jumps are an intentional
   // discrete seek, not a multi-thousand-pixel scrolling animation.
-  if(alreadyVisible&&Math.abs(delta)<jfReadCenter.clientHeight*3&&Math.abs(delta)>2)
+  if(!instant&&alreadyVisible&&Math.abs(delta)<jfReadCenter.clientHeight*3&&Math.abs(delta)>2)
     jfReadCenter.scrollTo({top:jfReadCenter.scrollTop+delta,behavior:'smooth'});
   else if(Math.abs(delta)>2)jfReadCenter.scrollTop+=delta;
   jfPdfJsDisplayPage(index);jfPdfJsEnqueue(record);

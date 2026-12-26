@@ -52,6 +52,11 @@ function startServer() {
             }
           }
 
+          if(url.pathname.startsWith('/api/relay/')){
+            await jfRelayControl(req,res,url.pathname,server.address().port);
+            return;
+          }
+
           if (url.pathname === '/favicon.ico') {
              res.writeHead(200, {'Content-Type':'image/x-icon', 'Content-Length':APP_FAVICON_ICO.length, 'Cache-Control':'private, max-age=300'});
              if (req.method === 'HEAD') res.end();

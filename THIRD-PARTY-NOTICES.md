@@ -14,6 +14,10 @@ The offline export worker embeds pdf-lib, jpeg-js and their dependency notices, 
 
 浏览器端离线播放使用 **hls.js@1.6.15**，上游采用 **Apache License 2.0**。构建后的单文件包含 HLS.js 代码，不依赖外部 CDN。发行或再分发时需保留适用的许可证及版权声明，遵循上游软件包自带文本。
 
+## 接力二维码 / Relay QR codes
+
+接力二维码由 **qrcode-generator@2.0.4** 在本地绘制。Copyright (c) 2009 Kazuhiko Arase. The MIT notice is included in [99h-relay.js](src/client/scripts/99h-relay.js) and bundled with the client.
+
 ## FFmpeg / FFprobe
 
 程序调用用户电脑已安装的 FFmpeg/FFprobe，不随此源码仓库分发其可执行文件。若未来制作附带 FFmpeg 的发行版，需根据实际编译选项检查 LGPL/GPL 和分发义务。
