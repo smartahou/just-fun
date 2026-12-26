@@ -67,7 +67,8 @@
     "src/client/styles/54-relay.css",
     "src/client/styles/55-remote.css",
     "src/client/styles/56-surface.css",
-    "src/client/styles/57-web-reading.css"
+    "src/client/styles/57-web-reading.css",
+    "src/client/styles/58-accessibility.css"
   ],
   "scripts": [
     "src/client/scripts/00-state-and-api.js",
@@ -120,7 +121,8 @@
     "src/client/scripts/99h-relay.js",
     "src/client/scripts/99j-desktop-items.js",
     "src/client/scripts/99k-surface.js",
-    "src/client/scripts/99l-web-reading.js"
+    "src/client/scripts/99l-web-reading.js",
+    "src/client/scripts/99m-accessibility.js"
   ],
   "assets": [
     "assets/favicon.ico"

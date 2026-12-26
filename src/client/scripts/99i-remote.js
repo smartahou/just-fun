@@ -116,9 +116,11 @@ const jfRemote=(()=>{
     const video=kind==='video',pdf=initial.mode==='pdf';
     const pad=document.createElement('div');
     pad.id='jfRemotePad';
+    pad.setAttribute('role','main');
+    pad.setAttribute('aria-label',video?'视频遥控':'阅读遥控');
     pad.dataset.kind=kind;
     pad.innerHTML='<div class="jfRemoteBody">'+
-      '<div class="jfRemoteHead"><span>'+icon('screen')+'</span><strong id="jfRemoteTitle"></strong>'+
+      '<div class="jfRemoteHead"><span>'+icon('screen')+'</span><strong id="jfRemoteTitle" aria-live="polite"></strong>'+
       button('Stop','power','断开遥控')+'</div>'+
       '<div class="jfRemoteSurface">'+
         '<button id="jfRemoteTouch" type="button"><span class="jfRemoteOrb"></span><span id="jfRemoteValue"></span></button>'+
@@ -164,6 +166,9 @@ const jfRemote=(()=>{
     }
     function bar(el,value){
       el.value=String(value);
+      const text=el===volume?Math.round(value*100)+'%':pdf?'第 '+value+' 页，共 '+state.pages+' 页':
+        clock(value*state.duration)+'，共 '+clock(state.duration);
+      if(el.getAttribute('aria-valuetext')!==text)el.setAttribute('aria-valuetext',text);
       const ratio=pdf?(value-1)/Math.max(1,state.pages-1):value;
       el.style.setProperty('--fill',100*ratio+'%');
     }
@@ -174,7 +179,8 @@ const jfRemote=(()=>{
       render();
     };
     function render(){
-      get('Title').textContent=state.title;
+      const title=get('Title');
+      if(title.textContent!==state.title)title.textContent=state.title;
       const progress=clamp(state.progress||0,0,1);
       if(video){
         const label=state.paused?'播放':'暂停';

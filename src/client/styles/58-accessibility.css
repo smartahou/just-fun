@@ -1,0 +1,46 @@
+#studioMediaRail [role=tablist]{display:contents}
+.jfVisuallyHidden,
+#jfSkipContent:not(:focus){
+  position:absolute;width:1px;height:1px;padding:0;margin:-1px;
+  overflow:hidden;clip-path:inset(50%);white-space:nowrap;border:0;
+}
+#jfSkipContent:focus{
+  position:fixed;left:12px;top:12px;z-index:100;
+  background:#162942;color:white;padding:10px 16px;border-radius:14px;
+}
+/* Leave the usual search capsule intact. Its focus ring belongs on the
+   wrapper, not on the text field inside it. */
+body .studioHeader .studioSearchWrap:has(input:focus-visible){
+  outline:2px solid #a5caff;outline-offset:2px;
+}
+body :is(button,a[href],select,textarea,[contenteditable=true],[tabindex="0"],input:not([type=search])):focus-visible{
+  outline:2px solid #9fceff;outline-offset:2px;
+}
+body :is(#jfReader.paper,#jfDeskNotes) :is(button,a,input,textarea,[tabindex="0"]):focus-visible{
+  outline-color:#337dcc;
+}
+#jfReadCenter:has(:is(#jfReadText,#jfPageView,#jfPdfPages):focus-visible){
+  outline:2px solid #5998df;outline-offset:-3px;
+}
+body :is(#jfReadText,#jfPageView,#jfPdfPages):focus-visible{outline:none}
+@media(prefers-reduced-motion:reduce){
+  html:root *,html:root *::before,html:root *::after{
+    scroll-behavior:auto!important;animation-duration:.01ms!important;
+    animation-iteration-count:1!important;transition-duration:0s!important;
+    transition-delay:0s!important;animation-delay:0s!important;
+  }
+}
+@media(forced-colors:active){
+  body :is(button,[role=button],input,select,textarea,[role=slider],dialog){
+    border-color:ButtonText;
+  }
+  body :is([aria-pressed=true],[aria-selected=true],[aria-current=true]){
+    outline:1px solid Highlight;outline-offset:-3px;
+  }
+  body :focus-visible,body .studioHeader .studioSearchWrap:has(input:focus-visible),
+  #jfReadCenter:has(:is(#jfReadText,#jfPageView,#jfPdfPages):focus-visible){
+    outline:3px solid Highlight!important;outline-offset:-3px!important;
+  }
+  body .studioSearchWrap input:focus-visible{outline:none!important}
+  body :is(dialog,[role=dialog]){border-color:CanvasText}
+}

@@ -167,6 +167,7 @@ function captureNativeFullscreenOrigin(video) {
 
   nativeFullscreenOrigin = {
     video,
+    label:video.getAttribute('aria-label'),
     sectionKey,
     itemKey:
       video.dataset.itemKey ||
@@ -215,6 +216,7 @@ function restoreNativeFullscreenHost() {
   }
   video.dataset.itemKey = origin.itemKey || origin.sectionKey;
   video.dataset.fullscreenKey = origin.fullscreenKey || origin.sectionKey;
+  if(origin.label)video.setAttribute('aria-label',origin.label);
   video.dataset.rotation = String(normalizeRotation(origin.rotation || 0));
   video.classList.remove('nativeSwitching');
   if (origin.poster) video.setAttribute('poster',origin.poster);
@@ -505,6 +507,7 @@ async function stepNativeFullscreen(
 
   video.dataset.itemKey =
     next.key;
+  video.setAttribute('aria-label',unifiedMediaName(next));
 
   video.dataset.rotation =
     String(

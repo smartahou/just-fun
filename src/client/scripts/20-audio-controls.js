@@ -174,6 +174,8 @@ function syncAudioTrack(audio) {
   if (duration) { seek.max=String(duration); seek.disabled=false; }
   else seek.disabled=true;
   if (!seek.dataset.dragging) seek.value=String(Math.min(at,duration||0));
+  const positionText=audioClock(seek.valueAsNumber)+' / '+audioClock(duration||0);
+  if(seek.getAttribute('aria-valuetext')!==positionText)seek.setAttribute('aria-valuetext',positionText);
   const percent=duration?Math.min(100,Math.max(0,at/duration*100)):0;
   seek.style.setProperty('--audio-progress',percent+'%');
   for(const point of ['a','b']) {
@@ -185,7 +187,10 @@ function syncAudioTrack(audio) {
     track.querySelector('.audio'+point.toUpperCase()).classList.toggle('on',Number.isFinite(n));
   }
   const valid=audioValidAB(state,duration);
-  track.querySelector('.audioABInfo').textContent='A '+(Number.isFinite(state.a)?audioClock(state.a):'未设置')+'  ·  B '+(Number.isFinite(state.b)?audioClock(state.b):'未设置');
+  const info=track.querySelector('.audioABInfo');
+  const bounds='A '+(Number.isFinite(state.a)?audioClock(state.a):'未设置')+'  ·  B '+(Number.isFinite(state.b)?audioClock(state.b):'未设置');
+  // A timeupdate must not repeatedly announce unchanged loop points.
+  if(info.textContent!==bounds)info.textContent=bounds;
   const ab=track.querySelector('.audioABLoop');
   ab.disabled=!valid; ab.classList.toggle('on',valid&&state.enabled);
   ab.setAttribute('aria-pressed',String(Boolean(valid&&state.enabled)));
@@ -202,6 +207,7 @@ function syncAudioTrack(audio) {
   const speedButton=track.querySelector('.audioSpeed');
   speedButton.querySelector('.audioSpeedValue').textContent=audioSpeedLabel(audioPlaybackRate);
   speedButton.title='播放倍速：当前 '+audioSpeedLabel(audioPlaybackRate);
+  speedButton.setAttribute('aria-label',speedButton.title);
   track.querySelectorAll('.audioSpeedChoice').forEach(option=>{
     const selected=Number(option.dataset.audioSpeed)===audioPlaybackRate;
     option.classList.toggle('on',selected);
@@ -212,6 +218,8 @@ function syncAudioTrack(audio) {
   mute.title='音量（点击后竖向调节）';
   const volume=track.querySelector('.audioVolume');
   if (document.activeElement!==volume) volume.value=String(Math.round(audio.volume*100));
+  const volumeText=volume.value+'%';
+  if(volume.getAttribute('aria-valuetext')!==volumeText)volume.setAttribute('aria-valuetext',volumeText);
   if(track.closest('#audioDock')) syncAudioMiniState(audio);
 }
 function syncAudioMiniState(audio){
@@ -265,12 +273,12 @@ function audioDockMarkup(item) {
       '</div><span class="audioABInfo" aria-live="polite">A 未设置 · B 未设置</span>'+
       '<div class="audioRightTools">'+
       '<button type="button" class="audioIconBtn audioLoop'+(audioLoopEnabled?' on':'')+'" data-audio-action="loop" aria-pressed="'+(audioLoopEnabled?'true':'false')+'" title="单曲循环"><span class="audioControlIcon">'+studioIcon('repeat')+'</span><span class="audioControlLabel">单曲循环</span></button>'+
-      '<div class="audioSpeedBox"><button type="button" class="audioIconBtn audioSpeed" data-audio-action="speed" aria-haspopup="true" aria-expanded="false" title="选择播放倍速"><span class="audioSpeedValue">'+audioSpeedLabel(audioPlaybackRate)+'</span></button>'+
+      '<div class="audioSpeedBox"><button type="button" class="audioIconBtn audioSpeed" data-audio-action="speed" aria-expanded="false" title="选择播放倍速"><span class="audioSpeedValue">'+audioSpeedLabel(audioPlaybackRate)+'</span></button>'+
       '<div class="audioSpeedPopup" role="group" aria-label="音频播放倍速">'+AUDIO_SPEED_OPTIONS.map(rate=>
       '<button type="button" class="audioSpeedChoice'+(rate===audioPlaybackRate?' on':'')+'" data-audio-speed="'+rate+'" aria-pressed="'+(rate===audioPlaybackRate?'true':'false')+'">'+audioSpeedLabel(rate)+'</button>'
       ).join('')+'</div></div>'+
       '<button type="button" class="audioIconBtn" data-audio-action="enhance" title="音频增强 · 放大与降噪" aria-label="音频增强"><span class="audioControlIcon">'+studioIcon('volume')+'</span><span class="audioControlLabel">增强</span></button>'+
-      '<div class="audioVolumeBox"><button type="button" class="audioIconBtn audioMute" data-muted="false" data-audio-action="volume" aria-label="调整音量" title="点击调节音量"><span class="audioControlIcon audioVolumeOn">'+studioIcon('volume')+'</span><span class="audioControlIcon audioVolumeOff">'+studioIcon('mute')+'</span></button>'+
+      '<div class="audioVolumeBox"><button type="button" class="audioIconBtn audioMute" data-muted="false" data-audio-action="volume" aria-expanded="false" aria-label="调整音量" title="点击调节音量"><span class="audioControlIcon audioVolumeOn">'+studioIcon('volume')+'</span><span class="audioControlIcon audioVolumeOff">'+studioIcon('mute')+'</span></button>'+
       '<div class="audioVolumePopup"><input class="audioVolume" type="range" min="0" max="100" value="100" step="1" aria-label="音量"></div></div></div></div>'+
       '<div class="audioMessage" role="status" aria-live="polite"></div>'+
       '<audio preload="metadata" playsinline src="'+esc(item.mediaUrl)+'"></audio></article>'+ 
@@ -287,13 +295,15 @@ function closeAudioDock() {
   document.body.classList.remove('audioDockVisible','bgmActive');
   audioDockManuallyMinimized=false;
   activeAudioKey=null;
-  document.querySelectorAll('.audioFileTile.isActive').forEach(el=>el.classList.remove('isActive'));
+  syncActiveAudioTiles();
 }
 function syncActiveAudioTiles() {
   document.querySelectorAll('.audioFileTile').forEach(el=>{
     const isActive=el.dataset.audioFileKey===activeAudioKey;
     el.classList.toggle('isActive',isActive);
-    el.setAttribute('aria-pressed',String(isActive));
+    const open=el.querySelector('.jfMediaOpen');
+    if(isActive)open?.setAttribute('aria-current','true');
+    else open?.removeAttribute('aria-current');
   });
 }
 function openAudioDock(key) {

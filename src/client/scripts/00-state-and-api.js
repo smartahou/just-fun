@@ -1,15 +1,15 @@
 
 // 工作台级快捷键；不劫持播放器、弹窗中的方向键或媒体按键。
 document.addEventListener('keydown', event => {
-  const target=event.target;
-  if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase()==='k') {
-    if (document.querySelector('.feedOverlay.open, .assetView.open, .shotStudioBack, .clipShelfBack:not([hidden])')) return;
-    event.preventDefault(); document.querySelector('#search').focus(); document.querySelector('#search').select();
-  } else if (event.key==='/' && !event.ctrlKey && !event.metaKey && !event.altKey &&
-    !target.closest('input, textarea, select, [contenteditable="true"]') &&
-    !document.querySelector('.feedOverlay.open, .assetView.open, .shotStudioBack, .clipShelfBack:not([hidden])')) {
-    event.preventDefault(); document.querySelector('#search').focus();
-  }
+  if(event.defaultPrevented||event.isComposing||event.altKey)return;
+  const select=(event.ctrlKey||event.metaKey)&&event.key.toLowerCase()==='k';
+  if(!select&&(event.key!=='/'||event.ctrlKey||event.metaKey||
+    event.target.closest?.('input,textarea,select,[contenteditable],[role="textbox"]')))return;
+  if(document.querySelector('dialog:modal')||event.target.isContentEditable)return;
+  const input=document.getElementById(document.body.classList.contains('jfBooksMode')?'jfBooksSearch':'search');
+  if(input.closest('[inert]')||!input.getClientRects().length)return;
+  event.preventDefault();input.focus();
+  if(select)input.select();
 });
 let allItems = [];
 let allFolders = [];
@@ -375,43 +375,23 @@ function formatTime(sec) {
     : m + ':' + String(s).padStart(2,'0');
 }
 
-function feedRatingMarkup(item) {
-  const rating =
-    Number(item.rating || 0);
-
-  const stars =
-    [1,2,3,4,5]
-      .map(n => {
-        const fill =
-          Math.max(
-            0,
-            Math.min(
-              100,
-              (rating - (n - 1)) * 100
-            )
-          );
-
-        return (
-          '<button class="ratingStar" type="button" aria-label="评分 ' + n + '">' +
-            '<span class="ratingStarBase">★</span>' +
-            '<span class="ratingStarFill" style="width:' + fill + '%">★</span>' +
-          '</button>'
-        );
-      })
-      .join('');
-
-  return (
-    '<div class="stars feedRating" data-key="' +
-      esc(item.key) +
-      '" data-rating="' +
-      rating +
-      '" title="拖动或点击评分">' +
-      stars +
-      '<span class="ratingValue">' +
-        rating.toFixed(1) +
-      '</span>' +
-    '</div>'
-  );
+function jfRatingText(rating){
+  return rating?rating+' 星，满分 5 星':'未评分';
+}
+function jfRatingMarkup(item,extra=''){
+  const rating=Number(item.rating||0);
+  const stars=[1,2,3,4,5].map(n=>{
+    const fill=Math.max(0,Math.min(100,(rating-n+1)*100));
+    return '<span class="ratingStar" aria-hidden="true"><span class="ratingStarBase">★</span>'+
+      '<span class="ratingStarFill" style="width:'+fill+'%">★</span></span>';
+  }).join('');
+  return '<div class="stars'+extra+'" data-key="'+esc(item.key)+'" data-rating="'+rating+'"'+
+    ' role="slider" tabindex="0" aria-label="评分 '+esc(unifiedMediaName(item))+'"'+
+    ' aria-valuemin="0" aria-valuemax="5" aria-valuenow="'+rating+'" aria-valuetext="'+jfRatingText(rating)+'">'+
+    stars+'<span class="ratingValue">'+rating.toFixed(1)+'</span></div>';
+}
+function feedRatingMarkup(item){
+  return jfRatingMarkup(item,' feedRating');
 }
 
 // 仅生成新视频，不改动原视频或缓存里的原有记录。

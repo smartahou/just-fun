@@ -3,43 +3,32 @@
 const VIDEO_VIEW_PREF = 'justfun-video-view-v1';
 let videoViewMode = 'cover';
 try { videoViewMode = localStorage.getItem(VIDEO_VIEW_PREF) === 'text' ? 'text' : 'cover'; } catch (_) {}
-function videoTextCard(item,stars){
+// Expose a native primary action alongside the independent card controls.
+function jfMediaOpenButton(item){
+  const action=item.kind==='video'?'播放视频':item.kind==='audio'?'播放音频':item.livePhoto?'查看实况照片':'查看图片';
+  const name=unifiedMediaName(item);
+  return '<button type="button" class="jfMediaOpen" aria-keyshortcuts="ArrowLeft ArrowRight" data-media-action="'+action+'" data-name="'+esc(name)+'"'+
+    ' aria-label="'+(mediaSelectMode?'选择':action)+' '+esc(name)+'"'+
+    (mediaSelectMode?' aria-pressed="'+mediaSelectedKeys.has(item.key)+'"':'')+
+    (item.kind==='audio'&&item.key===activeAudioKey?' aria-current="true"':'')+'></button>';
+}
+function videoTextCard(item){
   const key=esc(item.key), title=esc(item.displayName || item.title || '未命名');
   const author=String(item.creator||'').trim();
   const meta=[item.durationText, item.sizeText].filter(Boolean).map(esc).join(' <span class="metaSep">·</span> ');
-  return '<article class="card mediaTile videoTextTile'+(mediaSelectedKeys.has(item.key)?' unifiedSelected':'')+'" data-key="'+key+'" data-media-key="'+key+'" data-favorite="'+(item.favorite?'true':'false')+'" tabindex="0" title="双击卡片播放">'+
+  return '<article class="card mediaTile videoTextTile'+(mediaSelectedKeys.has(item.key)?' unifiedSelected':'')+'" data-key="'+key+'" data-media-key="'+key+'" data-favorite="'+(item.favorite?'true':'false')+'" tabindex="-1" title="双击卡片播放">'+jfMediaOpenButton(item)+
     '<button type="button" class="mediaTileCheck" data-media-select="'+key+'" aria-label="选择视频">✓</button>'+
     '<div class="videoTextContent">'+
-      '<div class="videoTextHeading"><span class="titleText" data-key="'+key+'" title="'+title+'">'+title+'</span>'+jfPrefRankMarkup('video',item)+'<button type="button" class="unifiedMore" data-media-more="'+key+'" aria-label="更多文件操作">'+studioIcon('more')+'</button></div>'+
+      '<div class="videoTextHeading"><span class="titleText" data-key="'+key+'" title="'+title+'">'+title+'</span>'+jfPrefRankMarkup('video',item)+'<button type="button" class="unifiedMore" aria-haspopup="menu" aria-expanded="false" data-media-more="'+key+'" aria-label="更多文件操作">'+studioIcon('more')+'</button></div>'+
       (author?'<div class="videoTextAuthor"><span class="creatorText" data-key="'+key+'" title="双击编辑作者：'+esc(author)+'">'+esc(author)+'</span>'+(item.creatorLink?'<a class="creatorLinkBtn" target="_blank" rel="noopener noreferrer" href="'+esc(item.creatorLink)+'" aria-label="作者链接">↗</a>':'')+'</div>':'')+
       '<div class="videoTextMeta">'+meta+'</div>'+
-      '<div class="videoTextFoot"><div class="stars" data-key="'+key+'" data-rating="'+Number(item.rating||0)+'">'+stars+'<span class="ratingValue">'+Number(item.rating||0).toFixed(1)+'</span></div>'+
+      '<div class="videoTextFoot">'+jfRatingMarkup(item)+
       '<button type="button" class="iconBtn jfCardTagEdit" data-jf-edit-tags="'+key+'" title="编辑标签" aria-label="编辑标签">'+jfPrefTagIcon()+'</button>'+
       '<button type="button" class="iconBtn multiBtn videoTextMulti" data-key="'+key+'" title="多开视频" aria-label="多开视频">'+studioIcon('multi')+'</button></div>'+
     '</div></article>';
 }
 function card(item) {
-  const stars = [1,2,3,4,5]
-    .map(n => {
-      const fill =
-        Math.max(
-          0,
-          Math.min(
-            100,
-            (Number(item.rating || 0) - (n - 1)) * 100
-          )
-        );
-
-      return (
-        '<button class="ratingStar" type="button" aria-label="评分 ' + n + '">' +
-          '<span class="ratingStarBase">★</span>' +
-          '<span class="ratingStarFill" style="width:' + fill + '%">★</span>' +
-        '</button>'
-      );
-    })
-    .join('');
-
-  if(videoViewMode==='text') return videoTextCard(item,stars);
+  if(videoViewMode==='text') return videoTextCard(item);
 
   // Preserved aspect ratio follows the physical frame orientation, never CSS stretching.
   const dims = String(item.resolution || '').match(/(\d+)\s*[×xX]\s*(\d+)/);
@@ -51,11 +40,12 @@ function card(item) {
   const ratio = frameW && frameH ? Math.max(.52, Math.min(2.35,frameW/frameH)) : (orientation==='landscape'?16/9:9/16);
   const author = String(item.creator || '').trim();
   return `
-  <article class="card mediaTile jfCoverTile${mediaSelectedKeys.has(item.key) ? ' unifiedSelected' : ''}" data-key="${esc(item.key)}" tabindex="0" data-media-key="${esc(item.key)}" data-orientation="${orientation}" style="--jf-video-ratio:${ratio}" data-favorite="${item.favorite ? 'true' : 'false'}">
+  <article class="card mediaTile jfCoverTile${mediaSelectedKeys.has(item.key) ? ' unifiedSelected' : ''}" data-key="${esc(item.key)}" tabindex="-1" data-media-key="${esc(item.key)}" data-orientation="${orientation}" style="--jf-video-ratio:${ratio}" data-favorite="${item.favorite ? 'true' : 'false'}">
+    ${jfMediaOpenButton(item)}
     <button type="button" class="mediaTileCheck" data-media-select="${esc(item.key)}" aria-label="选择媒体">✓</button>
     ${jfPrefRankMarkup('video',item)}
     <div class="coverWrap" data-feed-key="${esc(item.key)}">
-      ${item.cover ? '<img class="cover" loading="lazy" decoding="async" src="' + esc(item.cover) + '">' : '<div class="empty">暂无封面</div>'}
+      ${item.cover ? '<img class="cover" alt="" loading="lazy" decoding="async" src="' + esc(item.cover) + '">' : '<div class="empty">暂无封面</div>'}
       <div class="badges">
         ${item.durationText ? '<span class="badge">' + esc(item.durationText) + '</span>' : ''}
         ${item.resolution ? '<span class="badge">' + esc(item.resolution) + '</span>' : ''}
@@ -71,12 +61,12 @@ function card(item) {
         </div>
         <span class="titleText" data-key="${esc(item.key)}" title="双击修改名称">${esc(item.displayName || item.title || '未命名')}</span>
         <div class="actions">
-          <div class="stars" data-key="${esc(item.key)}" data-rating="${Number(item.rating || 0)}">${stars}<span class="ratingValue">${Number(item.rating || 0).toFixed(1)}</span></div>
+          ${jfRatingMarkup(item)}
           <div class="iconActions">
             <button class="creatorEditBtn" type="button" data-key="${esc(item.key)}" title="修改作者" aria-label="修改作者">${studioIcon(author ? 'rename' : 'addCreator')}</button>
             <button type="button" class="iconBtn jfCardTagEdit" data-jf-edit-tags="${esc(item.key)}" title="编辑标签" aria-label="编辑标签">${jfPrefTagIcon()}</button>
             <button class="iconBtn multiBtn" type="button" data-key="${esc(item.key)}" title="多开" aria-label="多开">${studioIcon('multi')}</button>
-            <button type="button" class="unifiedMore" data-media-more="${esc(item.key)}" title="更多文件操作" aria-label="更多文件操作">${studioIcon('more')}</button>
+            <button type="button" class="unifiedMore" aria-haspopup="menu" aria-expanded="false" data-media-more="${esc(item.key)}" title="更多文件操作" aria-label="更多文件操作">${studioIcon('more')}</button>
             <button class="iconBtn deleteBtn" type="button" data-key="${esc(item.key)}" title="删除媒体" aria-label="删除媒体">${studioIcon('delete')}</button>
           </div>
         </div>

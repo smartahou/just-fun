@@ -102,3 +102,17 @@ html[data-jf-glass] #feedOverlay .jfTimeline .jfVideoSeek{
     -webkit-backdrop-filter:none!important;backdrop-filter:none!important;
   }
 }
+
+/* The native action is keyboard/AT-accessible without covering pointer targets.
+   Keep existing drag, click and double-click hit areas intact. */
+#grid .mediaTile>.jfMediaOpen{
+  position:absolute;inset:0;z-index:6;width:100%;height:100%;margin:0;
+  padding:0;border:0;border-radius:inherit;background:none;box-shadow:none;
+  pointer-events:none;scroll-margin-block:140px;
+}
+#grid .mediaTile>.jfMediaOpen:focus-visible{outline-offset:-4px}
+#grid.pictureWall .pictureTile .photoTileName{
+  text-align:center;padding-inline:min(42px,30%);
+}
+#grid.pictureWall .pictureTile:focus-within .photoTileName{opacity:1}
+.stars[role=slider] .ratingStar{text-align:center}

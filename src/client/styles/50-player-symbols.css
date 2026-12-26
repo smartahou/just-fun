@@ -7,6 +7,23 @@
   box-shadow:inset 0 1px #ffffff0b,0 5px 22px #0003 !important;
 }
 #feedOverlay .feedHeader>button{color:#f5f8ff !important}
+/* Reveal keyboard focus even after the mouse idle timer hides the chrome. */
+#feedOverlay.toolsOpen #feedToolPanel,
+#feedOverlay.railOpen #feedFilmstrip{
+  /* A visibility transition starts hidden and rejects focus on open. */
+  transition-property:opacity,transform;
+}
+#feedOverlay .feedHeader>button:focus-visible,
+#feedOverlay #feedABQuickActions:has(:focus-visible){
+  opacity:1 !important;
+  pointer-events:auto !important;
+  transition:none !important;
+}
+#feedOverlay .jfTimeline input:focus-visible,
+#feedOverlay .feedFilmTile:focus-visible{
+  outline:2px solid var(--jf-amber) !important;
+  outline-offset:1px;
+}
 #feedOverlay .feedHeader>button svg,#feedToolPanel .feedToolGlyph svg{stroke-width:1.85 !important}
 #feedToolPanel .feedToolGlyph,#feedToolPanel .feedToolGlyph svg{opacity:1}
 #feedToolPanel .feedTool:not(.active,.set,.done,.armed,[aria-pressed=true],#feedDelete){

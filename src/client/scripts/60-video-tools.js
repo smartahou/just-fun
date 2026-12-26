@@ -1246,6 +1246,23 @@ function jfCleanupFeedSection(section) {
   return true;
 }
 
+// Adjacent players are preloaded, not additional keyboard destinations. Keep
+// the native fullscreen host accessible even after its source has changed.
+function jfActivateFeedSection(section) {
+  const active=fullscreenVideoElement()?.closest('.feedItem') || section;
+  if(!active?.inert)return;
+  const previous=active.parentElement.querySelector('.feedItem:not([inert])');
+  active.inert=false;
+  active.removeAttribute('aria-hidden');
+  if(!previous)return;
+  if(previous.contains(document.activeElement)){
+    const target=active.querySelector('.jfTimelinePlay') || document.getElementById('feedClose');
+    target.focus({preventScroll:true});
+  }
+  previous.inert=true;
+  previous.setAttribute('aria-hidden','true');
+}
+
 function hydrateFeedWindow(centerIndex) {
   const virtual = jfFeedVirtualState;
   if (virtual) {
@@ -1260,6 +1277,7 @@ function hydrateFeedWindow(centerIndex) {
         mounted.add(i);
       }
     }
+    jfActivateFeedSection(sections[centerIndex]);
     for (const i of [...mounted]) {
       if (i < start || i > end) {
         if (jfCleanupFeedSection(sections[i])) mounted.delete(i);
@@ -1294,6 +1312,7 @@ function hydrateFeedWindow(centerIndex) {
     return;
   }
 
+  jfActivateFeedSection(sections[centerIndex]);
   for (
     let index = 0;
     index < sections.length;
@@ -1402,7 +1421,7 @@ function jfFeedInteriorMarkup(item) {
                 esc(item.title || item.creator || '图片') +
                 '">'
               : '<div class="videoStage">' +
-                '<video class="feedMedia feedVideo" playsinline loop preload="none" data-loaded="0" data-src="' +
+                '<video class="feedMedia feedVideo" aria-label="' + esc(unifiedMediaName(item) || '视频') + '" playsinline loop preload="none" data-loaded="0" data-src="' +
                 esc(item.mediaUrl) +
                 '" data-item-key="' +
                 esc(item.key) +
@@ -1423,7 +1442,7 @@ function jfFeedInteriorMarkup(item) {
   '<button type="button" class="jfTimelinePlay" aria-label="播放或暂停" title="播放 / 暂停"><svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path class="jfPlayFace" fill="currentColor" stroke="none" d="M6 4.8a1.6 1.6 0 0 1 2.4-1.4L20 10.6a1.65 1.65 0 0 1 0 2.8L8.4 20.6A1.6 1.6 0 0 1 6 19.2Z"/><path class="jfPauseFace" stroke-width="4.5" d="M7.5 5.7v12.6m9-12.6v12.6"/></svg></button>' +
   '<span class="jfTimelineTime">0:00 / --:--</span>' +
   '<div class="jfTimelineTrack">' +
-    '<div class="jfAnnotationRail" data-annotation-key="' + esc(item.key) + '" aria-label="视频时间标注"></div>' +
+    '<div class="jfAnnotationRail" role="group" data-annotation-key="' + esc(item.key) + '" aria-label="视频时间标注"></div>' +
     '<input class="jfVideoSeek" type="range" min="0" max="1000" value="0" step="0.01" aria-label="视频播放进度">' +
   '</div>' +
   '<span class="jfTimelineMarkActions" role="group" aria-label="时间标注快捷操作">' +
@@ -1458,7 +1477,7 @@ function jfFeedInteriorMarkup(item) {
 }
 
 function jfFeedSectionMarkup(item,index,lightweight) {
-  return '<section class="feedItem" data-index="' + index +
+  return '<section class="feedItem" inert aria-hidden="true" data-index="' + index +
     '" data-key="' + esc(item.key) +
     '" data-rotation="' + esc(String(Number(item.rotation || 0))) +
     '">' + (lightweight ? '' : jfFeedInteriorMarkup(item)) + '</section>';

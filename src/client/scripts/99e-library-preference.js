@@ -76,6 +76,8 @@ async function jfPrefReload(kind){
 function jfPrefDialog(title){
   const d=document.createElement('dialog');d.className='jfPrefDialog';
   const head=document.createElement('header');const h=document.createElement('strong');h.textContent=title;
+  d.setAttribute('aria-label',title);
+  head.setAttribute('role','presentation');
   head.append(h,jfPrefButton('关闭',()=>d.close()));
   const body=document.createElement('div');body.className='jfPrefDialogBody';
   d.append(head,body);document.body.append(d);d.addEventListener('close',()=>{for(const v of d.querySelectorAll('video'))jfDisposeVideoSource(v);d.remove();});
@@ -99,7 +101,7 @@ function jfPrefOpenTags(kind,ids){
       const b=jfPrefButton(tag+(found&&!all?' · 部分':''),()=>apply(tag,!all));b.setAttribute('aria-pressed',String(all));chips.append(b);
     }
     const form=document.createElement('form');form.className='jfPrefControls';
-    const input=document.createElement('input');input.placeholder='新标签（支持空格）';input.maxLength=32;input.required=true;
+    const input=document.createElement('input');input.placeholder='新标签（支持空格）';input.setAttribute('aria-label','新标签');input.maxLength=32;input.required=true;
     const add=document.createElement('button');add.type='submit';add.textContent='添加';
     form.append(input,add);form.onsubmit=e=>{e.preventDefault();if(input.value.trim())apply(input.value.trim(),true);};body.append(chips,form);
   };paint();

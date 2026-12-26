@@ -54,7 +54,9 @@ function jfBooksRender(){
 }
 function jfBooksRenderView(){
   jfPrefRenderBar('books');
-  const folders=document.getElementById('jfBooksFolders');folders.replaceChildren();
+  const folders=document.getElementById('jfBooksFolders');
+  const refocusFolder=folders.contains(document.activeElement);
+  folders.replaceChildren();
   const folderNames=['all',...new Set(jfBooks.map(b=>b.relativeDir))];
   folderNames.sort((a,b)=>a==='all'?-1:b==='all'?1:a==='root'?-1:b==='root'?1:a.localeCompare(b,'zh-CN',{numeric:true}));
   if(!folderNames.includes(jfBooksFolder))jfBooksFolder='all';
@@ -80,11 +82,15 @@ function jfBooksRenderView(){
     b.addEventListener('click',()=>{jfBooksFolder=dir;jfBooksLimit=120;jfBooksRender();});
     folders.append(b);
   }
-  const grid=document.getElementById('jfBooksGrid');grid.replaceChildren();
+  if(refocusFolder)folders.querySelector('.selected')?.focus({preventScroll:true});
+  const grid=document.getElementById('jfBooksGrid');
+  const focusedBook=document.activeElement?.closest('.jfBookTileWrap')?.dataset.jfBookRank;
+  grid.replaceChildren();
   const frag=document.createDocumentFragment();
   for(const book of visible.slice(0,jfBooksLimit)){
     const btn=document.createElement('button');btn.type='button';btn.className='jfBookTile';btn.title=book.webUrl?book.title+' · '+new URL(book.webUrl).hostname:book.name;
     const cover=document.createElement('span');cover.className='jfBookCover';
+    cover.setAttribute('aria-hidden','true');
     const hue=Number.parseInt(book.id.slice(0,4),16)%360;
     cover.style.setProperty('--jf-book-hue',String(hue));
     const line=document.createElement('span');line.className='jfBookCoverLine';
@@ -116,6 +122,8 @@ function jfBooksRenderView(){
       source.title=[source.textContent,book.webDate].filter(Boolean).join(' · ');
       btn.append(source);
     }
+    btn.setAttribute('aria-label',[book.title,tag.textContent,reading?.label,
+      btn.querySelector('.jfWebSource')?.textContent].filter(Boolean).join('，'));
     btn.addEventListener('click',()=>jfDeskOpenReader(book.id));
     const tileWrap=document.createElement('div');tileWrap.className='jfBookTileWrap';tileWrap.dataset.jfBookRank=book.id;tileWrap.draggable=!!jfPrefSort.books;tileWrap.append(btn);
     const remove=document.createElement('button');remove.type='button';remove.className='jfBookTileRemove';
@@ -134,6 +142,7 @@ function jfBooksRenderView(){
     if(jfPrefSort.books){const rank=document.createElement('template');rank.innerHTML=jfPrefRankMarkup('books',book);tileWrap.append(rank.content);}frag.append(tileWrap);
   }
   grid.append(frag);
+  if(focusedBook)grid.querySelector('[data-jf-book-rank="'+CSS.escape(focusedBook)+'"] .jfBookTile')?.focus({preventScroll:true});
   document.getElementById('jfBooksMore').hidden=visible.length<=jfBooksLimit;
   document.getElementById('jfBooksCount').textContent=visible.length>jfBooksLimit?'已展示 '+jfBooksLimit+' / '+visible.length+' 本':'';
   const empty=document.getElementById('jfBooksEmpty');empty.hidden=visible.length>0;

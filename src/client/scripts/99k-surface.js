@@ -508,7 +508,7 @@
   const distance=([a,b])=>Math.hypot(a.clientX-b.clientX,a.clientY-b.clientY);
   document.addEventListener('touchstart',e=>{
     pinch=null;
-    if(e.touches.length!==2||desk.open||jfReader.hidden||!jfReadCenter.contains(e.target)||
+    if(e.touches.length!==2||window.visualViewport?.scale>1.01||desk.open||jfReader.hidden||!jfReadCenter.contains(e.target)||
        jfPdfJsState.capture||document.querySelector('dialog[open]')||jfDeskRestoring)return;
     const pdf=!!jfPdfJsState.doc;
     if(pdf&&jfDeskPdfZoom>1.01)return;
@@ -518,7 +518,8 @@
   document.addEventListener('touchmove',e=>{
     if(!pinch||e.touches.length!==2)return;
     const ratio=distance(e.touches)/pinch.d;
-    if(ratio>1.1){pinch=null;return;}
+    // Even the first small outward movement must be left to browser zoom.
+    if(ratio>(pinch.pdf?1.1:1)){pinch=null;return;}
     if(!pinch.pdf||ratio<.52)e.preventDefault();
     if(ratio>=.52)return;
     e.stopImmediatePropagation();

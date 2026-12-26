@@ -18,6 +18,7 @@ const jfPipCSS=`
 }
 .jfPipPanel button:hover:not(:disabled),.jfPipRating:hover{background:#ffffff21;color:white}
 .jfPipPanel :is(button,input):focus-visible,.jfPipRating:focus-within{outline:2px solid #f4ce77;outline-offset:-2px}
+.jfPipPanel:focus-visible{outline:2px solid #f4ce77;outline-offset:-3px}
 .jfPipPanel svg{width:18px;height:18px;display:block;pointer-events:none}
 .jfPipPanel button[aria-pressed=true],.jfPipPanel .jfPipRating.rated{color:#f4c577}
 .jfPipPanel button[aria-pressed=true] svg,.jfPipRating.rated svg{fill:currentColor}
@@ -138,7 +139,8 @@ function jfPipPlay(s){
 function jfPipPaint(s){
   const item=jfPipFresh(jfPipCurrent(s));
   const title=item.displayName||item.title||item.originalName||'未命名';
-  s.panel.setAttribute('aria-label',title);
+  s.panel.setAttribute('aria-label','画中画 · '+title);
+  s.video.setAttribute('aria-label',title);
   s.counter.title=title;
   s.counter.textContent=s.queue.length>1?(s.index+1)+' / '+s.queue.length:'';
   s.favorite.setAttribute('aria-pressed',String(!!item.favorite));
@@ -200,7 +202,9 @@ function jfPipClose(s=jfPipSession){
   if(document.pictureInPictureElement===s.video)document.exitPictureInPicture().catch(()=>{});
   const audioPanel=jfAudioPanels.get(s.video.ownerDocument);if(audioPanel?.media===s.video)audioPanel.dialog.close();
   jfDisposeVideoSource(s.video);
+  const restore=!s.win&&s.panel.contains(document.activeElement);
   s.panel.remove();
+  if(restore&&s.returnFocus?.isConnected)s.returnFocus.focus({preventScroll:true});
   if(s.win&&!s.win.closed)try{s.win.close();}catch{}
   if(navigator.mediaSession){
     for(const name of ['previoustrack','nexttrack','play','pause'])try{navigator.mediaSession.setActionHandler(name,null);}catch{}
@@ -240,6 +244,7 @@ function jfPipBuild(queue,index,win,initialRate,ratio=jfPipRatio(null,queue[inde
     mode.setAttribute('aria-label','播放方式 · '+mode.title);
   },'播放方式');
   mode.title=jfPipModeLabels[s.mode];
+  mode.setAttribute('aria-label','播放方式 · '+mode.title);
   const favorite=btn('heart',async()=>{
     if(favorite.disabled||jfPipSession!==s)return;
     const item=jfPipFresh(jfPipCurrent(s)),value=!item.favorite;
@@ -310,20 +315,22 @@ function jfPipBuild(queue,index,win,initialRate,ratio=jfPipRatio(null,queue[inde
     if(jfPipSession===s){status.textContent='';panel.hidden=true;}
   });
   video.addEventListener('leavepictureinpicture',()=>{panel.hidden=false;});
-  if(win){
-    win.addEventListener('pagehide',()=>jfPipClose(s),{once:true});
-    win.addEventListener('keydown',e=>{
-      if(e.repeat||e.target?.closest?.('button,input,select,textarea,video'))return;
-      if(['ArrowLeft','ArrowRight',' '].includes(e.key)){
-        e.preventDefault();
-        if(e.key===' ')video.paused?jfPipPlay(s):video.pause();
-        else jfPipStep(s,e.key==='ArrowLeft'?-1:1);
-      }
-    });
-  }
+  (win||panel).addEventListener('keydown',event=>{
+    if(event.defaultPrevented||event.isComposing||event.ctrlKey||event.metaKey||event.altKey)return;
+    if(event.target!==doc.body&&!panel.contains(event.target))return;
+    if(event.key==='Escape'&&!doc.fullscreenElement&&!event.target.matches('select,video')){
+      event.preventDefault();event.stopPropagation();jfPipClose(s);
+    }else if((event.target===panel||event.target===doc.body)&&['ArrowLeft','ArrowRight',' '].includes(event.key)){
+      event.preventDefault();event.stopPropagation();
+      if(event.repeat)return;
+      if(event.key===' ')video.paused?jfPipPlay(s):video.pause();
+      else jfPipStep(s,event.key==='ArrowLeft'?-1:1);
+    }
+  });
+  if(win)win.addEventListener('pagehide',()=>jfPipClose(s),{once:true});
   return s;
 }
-async function jfOpenPip(native=false){
+async function jfOpenPip(native=false,keyboard=false){
   if(jfPipOpening)return;
   const current=allItems.find(x=>x.key===currentFeedKey&&x.kind==='video');
   if(!current)return;
@@ -350,6 +357,11 @@ async function jfOpenPip(native=false){
     // Pause and release the immersive player; the small window owns playback.
     closeFeed();
     jfPipMediaSession(s);jfPipLoad(s,position);
+    if(keyboard)requestAnimationFrame(()=>{
+      if(jfPipSession!==s||s.panel.hidden)return;
+      s.returnFocus=document.activeElement;
+      s.panel.focus({preventScroll:true});
+    });
     if(native&&!s.unavailable){
       const token=s.generation;
       const enter=()=>{if(s.generation===token)jfPipNative(s);};
@@ -359,7 +371,7 @@ async function jfOpenPip(native=false){
   finally{jfPipOpening=false;}
 }
 const jfPipTrigger=document.getElementById('feedPip');
-jfPipTrigger.addEventListener('click',()=>jfOpenPip());
+jfPipTrigger.addEventListener('click',event=>jfOpenPip(false,event.detail===0));
 if(document.pictureInPictureEnabled){
   jfPipTrigger.title='画中画 · 右键使用原生等比窗口';
   jfPipTrigger.addEventListener('contextmenu',event=>{event.preventDefault();jfOpenPip(true);});

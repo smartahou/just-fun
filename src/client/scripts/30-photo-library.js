@@ -30,11 +30,6 @@ function renderVideoFolders() {
     ' 个视频';
 }
 
-function audioRatingHTML(item){
-  const v=Number(item.rating||0);
-  const stars=[1,2,3,4,5].map(n=>'<button class="ratingStar" type="button" aria-label="评分 '+n+'"><span class="ratingStarBase">★</span><span class="ratingStarFill" style="width:'+Math.max(0,Math.min(100,(v-n+1)*100))+'%">★</span></button>').join('');
-  return '<div class="stars audioStars" data-key="'+esc(item.key)+'" data-rating="'+v+'">'+stars+'<span class="ratingValue">'+v.toFixed(1)+'</span></div>';
-}
 function renderAssets() {
   return jfWithLibraryScroll(jfRenderAssetsView);
 }
@@ -107,11 +102,11 @@ function jfRenderAssetsView() {
     renderPhotoGrid(parent,items,folders);
   } else {
     parent.innerHTML = (items.length?items.map(item=>
-      '<article class="audioFileTile mediaTile'+(activeAudioKey===item.key?' isActive':'')+(mediaSelectedKeys.has(item.key)?' unifiedSelected':'')+'" data-media-key="'+esc(item.key)+'" data-favorite="'+(item.favorite?'true':'false')+'" data-audio-file-key="'+esc(item.key)+'" tabindex="0" role="button" aria-pressed="'+(activeAudioKey===item.key?'true':'false')+'" title="双击播放：'+esc(audioDisplayName(item))+'">'+
-      '<button type="button" class="mediaTileCheck" data-media-select="'+esc(item.key)+'" aria-label="选择音频">✓</button>'+
+      '<article class="audioFileTile mediaTile'+(activeAudioKey===item.key?' isActive':'')+(mediaSelectedKeys.has(item.key)?' unifiedSelected':'')+'" data-media-key="'+esc(item.key)+'" data-favorite="'+(item.favorite?'true':'false')+'" data-audio-file-key="'+esc(item.key)+'" tabindex="-1" title="双击播放：'+esc(audioDisplayName(item))+'">'+
+      jfMediaOpenButton(item)+'<button type="button" class="mediaTileCheck" data-media-select="'+esc(item.key)+'" aria-label="选择音频">✓</button>'+
       '<div class="audioFileText"><div class="audioFileName">'+esc(audioDisplayName(item))+'</div>'+
-      '<div class="audioFileMeta">'+esc(item.durationText || (Number(item.duration)>0 ? audioClock(item.duration) : '--:--'))+'<span class="audioFileSize"> · '+esc(item.sizeText||'')+'</span></div>'+audioRatingHTML(item)+'</div>'+
-      '<button type="button" class="unifiedMore" data-media-more="'+esc(item.key)+'" aria-label="更多文件操作">' + studioIcon('more') + '</button>'+
+      '<div class="audioFileMeta">'+esc(item.durationText || (Number(item.duration)>0 ? audioClock(item.duration) : '--:--'))+'<span class="audioFileSize"> · '+esc(item.sizeText||'')+'</span></div>'+jfRatingMarkup(item,' audioStars')+'</div>'+
+      '<button type="button" class="unifiedMore" aria-haspopup="menu" aria-expanded="false" data-media-more="'+esc(item.key)+'" aria-label="更多文件操作">' + studioIcon('more') + '</button>'+
       '<div class="audioFileActions">'+(item.readOnly?'':'<button type="button" class="audioFileRename" data-rename-audio="'+esc(item.key)+'" title="重命名（F2）" aria-label="重命名 '+esc(audioDisplayName(item))+'">✎</button>')+
       '<button type="button" class="audioFileDelete" data-delete-asset="'+esc(item.key)+'" title="删除文件" aria-label="删除 '+esc(audioDisplayName(item))+'">×</button></div>'+ '</article>'
     ).join(''):(folders.length?'':'<div class="empty">暂无音频，拖入 data 目录后会自动入库</div>'));
@@ -124,9 +119,9 @@ function jfRenderAssetsView() {
 
 function photoTileHTML(item,index) {
   const label = unifiedMediaName(item);
-  return '<button type="button" draggable="true" class="pictureTile mediaTile'+(photoSelectedKeys.has(item.key)?' selected unifiedSelected':'')+'" data-media-key="'+esc(item.key)+'" data-favorite="'+(item.favorite?'true':'false')+'" data-picture-index="'+index+'" title="'+esc(label)+'" aria-label="'+esc(label)+'">'+
-    '<img loading="lazy" decoding="async" alt="'+esc(label)+'" src="/api/image-thumb/'+esc(item.key)+'">'+
-    jfPrefRankMarkup('image',item)+'<span class="photoCheck" aria-hidden="true">✓</span><span class="jfPhotoTagEdit" role="button" tabindex="0" data-jf-edit-tags="'+esc(item.key)+'" title="编辑标签" aria-label="编辑标签">'+jfPrefTagIcon()+'</span>'+(item.livePhoto?'<span class="jfLivePhotoMark" title="实况照片">LIVE</span>':'')+'<span class="photoTileName">'+esc(label)+'</span><span class="unifiedMore" role="button" tabindex="0" data-media-more="'+esc(item.key)+'" aria-label="更多操作">' + studioIcon('more') + '</span></button>';
+  return '<article tabindex="-1" draggable="true" class="pictureTile mediaTile'+(photoSelectedKeys.has(item.key)?' selected unifiedSelected':'')+'" data-media-key="'+esc(item.key)+'" data-favorite="'+(item.favorite?'true':'false')+'" data-picture-index="'+index+'" title="'+esc(label)+'">'+jfMediaOpenButton(item)+
+    '<img loading="lazy" decoding="async" alt="" src="/api/image-thumb/'+esc(item.key)+'">'+
+    jfPrefRankMarkup('image',item)+'<span class="photoCheck" aria-hidden="true">✓</span><button type="button" class="jfPhotoTagEdit" data-jf-edit-tags="'+esc(item.key)+'" title="编辑标签" aria-label="编辑标签">'+jfPrefTagIcon()+'</button>'+(item.livePhoto?'<span class="jfLivePhotoMark" title="实况照片">LIVE</span>':'')+'<span class="photoTileName">'+esc(label)+'</span><button type="button" class="unifiedMore" aria-haspopup="menu" aria-expanded="false" data-media-more="'+esc(item.key)+'" aria-label="更多操作">' + studioIcon('more') + '</button></article>';
 }
 function renderPhotoGrid(parent,items,folders) {
   if (photoObserver) {photoObserver.disconnect();photoObserver=null;}
@@ -149,6 +144,7 @@ function renderPhotoGrid(parent,items,folders) {
       const next=Math.min(items.length,shown+120);
       marker.insertAdjacentHTML('beforebegin',items.slice(shown,next).map((item,i)=>photoTileHTML(item,shown+i)).join(''));
       shown=next;
+      if(mediaSelectMode)syncPhotoSelectionUI();
       if (shown>=items.length) {photoObserver.disconnect();photoObserver=null;marker.remove();}
     },{rootMargin:'450px'});
     photoObserver.observe(marker);
@@ -169,7 +165,7 @@ function syncPhotoSelectionUI() {
     const item=imageViewerList[Number(el.dataset.pictureIndex)];
     el.classList.toggle('selected',!!item&&photoSelectedKeys.has(item.key));
     el.classList.toggle('unifiedSelected',!!item&&photoSelectedKeys.has(item.key));
-    el.setAttribute('aria-pressed',String(!!item&&photoSelectedKeys.has(item.key)));
+    jfSyncMediaAction(el);
   });
 }
 function setPhotoSelectionMode(active) {
@@ -269,6 +265,7 @@ function showImageViewer(index) {
   const img=document.querySelector('#assetViewImg');
   const surface=document.querySelector('.photoImageSurface');
   const title=unifiedMediaName(item);
+  img.alt=title;
   document.querySelector('#assetViewName').textContent=title;
   document.querySelector('#assetViewName').title=title;
   document.querySelector('#photoDetailCount').textContent=(imageViewerIndex+1)+' / '+imageViewerList.length;
@@ -290,12 +287,16 @@ function showImageViewer(index) {
   const photoRail=document.getElementById('photoFilmstrip');
   if(photoRailRenderedList!==imageViewerList){
     photoRail.innerHTML=imageViewerList.map((x,i)=>
-      '<button type="button" data-film-index="'+i+'" title="'+esc(x.originalName||x.title)+'" aria-label="跳转至第 '+(i+1)+' 张"><img loading="lazy" src="'+photoThumb(x)+'" alt=""></button>'
+      '<button type="button" tabindex="-1" data-film-index="'+i+'" title="'+esc(x.originalName||x.title)+'" aria-label="跳转至第 '+(i+1)+' 张"><img loading="lazy" src="'+photoThumb(x)+'" alt=""></button>'
     ).join('');
     photoRailRenderedList=imageViewerList;
   }
-  photoRail.querySelector('.isCurrent')?.classList.remove('isCurrent');
-  photoRail.querySelector('[data-film-index="'+imageViewerIndex+'"]')?.classList.add('isCurrent');
+  const old=photoRail.querySelector('.isCurrent'),current=photoRail.querySelector('[data-film-index="'+imageViewerIndex+'"]');
+  if(old){old.tabIndex=-1;old.removeAttribute('aria-current');old.classList.remove('isCurrent');}
+  if(current){
+    current.tabIndex=0;current.setAttribute('aria-current','true');current.classList.add('isCurrent');
+    if(old&&old!==current&&document.activeElement===old)current.focus({preventScroll:true});
+  }
   viewer.classList.add('open');viewer.setAttribute('aria-hidden','false');
   document.body.classList.add('photoDetailOpen');
   document.querySelector('#photoFilmstrip .isCurrent')?.scrollIntoView({inline:'nearest',block:'center'});
@@ -853,6 +854,7 @@ function resetStudioFeedPanels(){
   clearTimeout(studioChromeIdleTimer);
   overlay.classList.remove('chromeIdle');
   overlay.classList.remove('toolsOpen','railOpen','infoVisible');
+  document.getElementById('feedToolPanel').inert=true;
   document.getElementById('studioRatingDock')?.replaceChildren();
   document.getElementById('studioRatingDock').hidden=true;
   [['feedToolsToggle','aria-expanded'],['feedRailToggle','aria-pressed'],['feedRatingToggle','aria-pressed']].forEach(([id,attr])=>document.querySelector('#'+id)?.setAttribute(attr,'false'));
@@ -885,8 +887,10 @@ function renderFeedFilmstrip(){
   const previous=root.querySelector('.feedFilmTile.current');
   if(previous?.dataset.feedJump===currentFeedKey)return;
   previous?.classList.remove('current');
+  previous?.removeAttribute('aria-current');
   const current=Array.from(root.querySelectorAll('.feedFilmTile')).find(node=>node.dataset.feedJump===currentFeedKey);
   current?.classList.add('current');
+  current?.setAttribute('aria-current','true');
   requestAnimationFrame(centerStudioFilmstrip);
 }
 function renderStudioRatingDock(){
@@ -900,8 +904,10 @@ function renderStudioRatingDock(){
   if(!item || item.kind!=='video'){
     dock.hidden=true;dock.replaceChildren();return;
   }
+  const hadFocus=dock.contains(document.activeElement);
   dock.innerHTML=feedRatingMarkup(item);
   dock.hidden=false;
+  if(hadFocus)dock.querySelector('.feedRating')?.focus({preventScroll:true});
 }
 const studioRatingDock=document.getElementById('studioRatingDock');
 studioRatingDock.addEventListener('pointerdown',event=>{
@@ -935,6 +941,7 @@ function setStudioFeedPanel(kind,force){
   if(on&&kind==='tools'){overlay.classList.remove('railOpen');document.querySelector('#feedRailToggle').setAttribute('aria-pressed','false');const rail=document.getElementById('feedFilmstrip');rail.replaceChildren();rail._studioSequence='';}
   if(!on&&kind==='rail'){const root=document.getElementById('feedFilmstrip');root.replaceChildren();root._studioSequence='';}
   if(on&&kind==='rail'){renderFeedFilmstrip();requestAnimationFrame(centerStudioFilmstrip);}
+  document.getElementById('feedToolPanel').inert=!(on&&kind==='tools');
   wakeStudioFeedChrome();
 }
 // v6.46 — 自由裁剪独立于日常看图手势。坐标归一化映射到解码后的原图，
@@ -991,6 +998,7 @@ function jfCropSetAngle(next){
   const output=document.getElementById('jfPhotoCropLevelValue');
   const value=Math.round(jfCropAngle*10);
   if(slider && Number(slider.value)!==value)slider.value=String(value);
+  if(slider)slider.setAttribute('aria-valuetext',jfCropAngle.toFixed(1)+' 度');
   if(output)output.textContent=(jfCropAngle>0?'+':'')+jfCropAngle.toFixed(1)+'°';
   const board=jfCropBoard();
   if(board)board.style.setProperty('--jf-crop-angle',jfCropAngle.toFixed(1)+'deg');
@@ -1022,8 +1030,10 @@ function jfCropPaint(){
   box.style.left=(jfCropRect.x*100)+'%';box.style.top=(jfCropRect.y*100)+'%';
   box.style.width=(jfCropRect.w*100)+'%';box.style.height=(jfCropRect.h*100)+'%';
   const img=document.getElementById('jfPhotoCropImage');
-  document.getElementById('jfPhotoCropSize').textContent=img.naturalWidth&&img.naturalHeight?
+  const size=document.getElementById('jfPhotoCropSize');
+  const text=img.naturalWidth&&img.naturalHeight?
     Math.round(jfCropRect.w*img.naturalWidth)+' × '+Math.round(jfCropRect.h*img.naturalHeight)+' 像素 · 自由比例':'自由比例';
+  if(size.textContent!==text)size.textContent=text;
 }
 function jfCropSetAspect(){
   const img=document.getElementById('jfPhotoCropImage');

@@ -162,6 +162,12 @@ jobs:
         run: |
           python tests/relay-repeat-v7229.py
           python tests/relay-anchor-v7229.py
+      - name: Keyboard navigation and accessibility
+        run: |
+          python tests/accessibility-shell.py
+          python tests/accessibility-cards.py
+          python tests/accessibility-player.py
+          python tests/accessibility-reading.py
       - name: Remote control and liquid desktop
         run: |
           python tests/remote-scope-v7230.py

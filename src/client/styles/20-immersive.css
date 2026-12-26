@@ -616,7 +616,7 @@ body > .mediaTabs{
  backdrop-filter:blur(30px) saturate(160%)!important;
  -webkit-backdrop-filter:blur(30px) saturate(160%)!important;
 }
-body > .mediaTabs > button{
+body > .mediaTabs button{
  position:relative!important;box-sizing:border-box!important;
  display:grid!important;place-items:center!important;flex:0 0 46px!important;
  width:42px!important;height:46px!important;min-width:42px!important;min-height:46px!important;
@@ -624,19 +624,19 @@ body > .mediaTabs > button{
  font-size:0!important;line-height:0!important;color:#a0b6ce!important;
  background:transparent!important;box-shadow:none!important;cursor:pointer;
 }
-body > .mediaTabs > button.on{
+body > .mediaTabs button.on{
  background:linear-gradient(140deg,#b0daff48,#588ac631)!important;
  border:1px solid #c8e9ff78!important;color:#f3f9ff!important;
  box-shadow:inset 0 1px 0 #ffffff66,0 4px 20px #7aaefc24!important;
 }
-body > .mediaTabs > button:hover{color:#fff!important;background:#b9ddff20!important}
-body > .mediaTabs > button > .studioTabIcon,
-body > .mediaTabs > button > .studioTopActionIcon{
+body > .mediaTabs button:hover{color:#fff!important;background:#b9ddff20!important}
+body > .mediaTabs button > .studioTabIcon,
+body > .mediaTabs button > .studioTopActionIcon{
  position:absolute!important;inset:0!important;display:grid!important;place-items:center!important;
  width:100%!important;height:100%!important;margin:0!important;padding:0!important;
 }
-body > .mediaTabs > button svg{display:block!important;width:23px!important;height:23px!important;margin:auto!important;position:static!important}
-@media(max-width:700px){body>.mediaTabs{top:80px!important;left:7px!important;width:48px!important;padding:5px!important;gap:5px!important}body>.mediaTabs>button{width:36px!important;height:41px!important;min-width:36px!important;min-height:41px!important;flex-basis:41px!important}}
+body > .mediaTabs button svg{display:block!important;width:23px!important;height:23px!important;margin:auto!important;position:static!important}
+@media(max-width:700px){body>.mediaTabs{top:80px!important;left:7px!important;width:48px!important;padding:5px!important;gap:5px!important}body>.mediaTabs button{width:36px!important;height:41px!important;min-width:36px!important;min-height:41px!important;flex-basis:41px!important}}
 
 
 /* 影格 Studio v6.3: owner-first viewing, minimal library controls. */

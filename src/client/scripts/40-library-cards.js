@@ -6,22 +6,55 @@ function jumpStudioFeed(key){
   currentFeedKey=key;hydrateFeedWindow(feedSectionIndex(section));pauseInactiveFeedVideos(section);
   updateFeedABUi();resetFeedDeleteButton();renderFeedFilmstrip();renderStudioRatingDock();
 }
-document.getElementById('feedToolsToggle').addEventListener('click',()=>setStudioFeedPanel('tools'));
-document.getElementById('feedRailToggle').addEventListener('click',()=>setStudioFeedPanel('rail'));
-document.getElementById('feedRatingToggle').addEventListener('click',()=>setStudioFeedPanel('info'));
+const jfFeedPanels={
+  tools:['feedToolsToggle','toolsOpen','#feedToolPanel button:not(:disabled,[hidden])'],
+  rail:['feedRailToggle','railOpen','#feedFilmstrip .current'],
+  info:['feedRatingToggle','infoVisible','#studioRatingDock .feedRating']
+};
+function jfToggleFeedPanel(kind,keyboard){
+  const [id,state,target]=jfFeedPanels[kind];
+  setStudioFeedPanel(kind);
+  if(!keyboard)return;
+  const active=document.getElementById('feedOverlay').classList.contains(state);
+  const first=active&&document.querySelector(target);
+  (first||document.getElementById(id)).focus({preventScroll:true});
+}
+for(const [kind,[id]] of Object.entries(jfFeedPanels)){
+  document.getElementById(id).addEventListener('click',event=>jfToggleFeedPanel(kind,event.detail===0));
+}
 document.getElementById('feedFilmstrip').addEventListener('click',event=>{const b=event.target.closest('[data-feed-jump]');if(b)jumpStudioFeed(b.dataset.feedJump);});
+document.getElementById('feedFilmstrip').addEventListener('keydown',event=>{
+  const tile=event.target.closest('[data-feed-jump]');
+  if(!tile||event.ctrlKey||event.metaKey||event.altKey||event.shiftKey)return;
+  const key=event.key;
+  if(!['ArrowUp','ArrowDown','Home','End'].includes(key))return;
+  event.preventDefault();
+  const next=key==='ArrowUp'?tile.previousElementSibling:key==='ArrowDown'?tile.nextElementSibling:
+    key==='Home'?tile.parentElement.firstElementChild:tile.parentElement.lastElementChild;
+  next?.focus();
+});
 document.getElementById('feedScroller').addEventListener('pointerdown',event=>{
   if(event.target.closest('button,input,.feedRating,video'))return;
   const overlay=document.querySelector('#feedOverlay');
   if(overlay.classList.contains('toolsOpen'))setStudioFeedPanel('tools',false);
 },true);
 document.addEventListener('keydown',event=>{
-  const overlay=document.querySelector('#feedOverlay');if(!overlay.classList.contains('open'))return;
-  if(event.target.closest('input,textarea,select,[contenteditable]'))return;
-  if(event.key.toLowerCase()==='t'&&!event.ctrlKey&&!event.metaKey&&!event.altKey){event.preventDefault();setStudioFeedPanel('tools');}
-  if(event.key.toLowerCase()==='r'&&!event.ctrlKey&&!event.metaKey&&!event.altKey){event.preventDefault();setStudioFeedPanel('info');}
-  if(event.key.toLowerCase()==='l'&&!event.ctrlKey&&!event.metaKey&&!event.altKey){event.preventDefault();setStudioFeedPanel('rail');}
-  if(event.key==='Escape'&&overlay.classList.contains('toolsOpen')){setStudioFeedPanel('tools',false);event.preventDefault();event.stopImmediatePropagation();}
+  const overlay=document.querySelector('#feedOverlay.open');
+  if(!overlay||overlay.inert||event.defaultPrevented||event.isComposing||
+     (event.target!==document.body&&!overlay.contains(event.target)))return;
+  if(event.key==='Escape'&&!fullscreenVideoElement()){
+    const open=Object.keys(jfFeedPanels).find(kind=>overlay.classList.contains(jfFeedPanels[kind][1]));
+    if(open)jfToggleFeedPanel(open,true);
+    else if(overlay.querySelector('.jfFilterPanel:not([hidden])')){
+      jfCloseFilter('video');
+      document.getElementById('feedToolsToggle').focus({preventScroll:true});
+    }else return;
+    event.preventDefault();event.stopImmediatePropagation();return;
+  }
+  if(event.repeat||event.ctrlKey||event.metaKey||event.altKey||
+     event.target.closest('input,textarea,select,[contenteditable]'))return;
+  const kind={t:'tools',r:'info',l:'rail'}[event.key.toLowerCase()];
+  if(kind){event.preventDefault();jfToggleFeedPanel(kind,true);}
 },true);
 
 // Only a visual preference is stored locally. No played-file keys, timestamps or history.
@@ -145,10 +178,10 @@ function jfPaintVideoWindow(force=false){
     cursor=r.end;
   }
   html+=spacer(state.total-cursor);
-  if(pinned===null)state.grid.innerHTML=html;
+  if(pinned===null&&(force||!state.grid.contains(document.activeElement)))state.grid.innerHTML=html;
   else{
-    // Native HTML dragging ends if its source node is removed. Retain the
-    // original source row (and visible rows) while recycling distant rows.
+    // Reuse visible rows while dragging or tabbing. Replacing the focused
+    // button when the viewport scrolls sends keyboard users back to the top.
     const template=document.createElement('template');template.innerHTML=html;
     const previous=new Map([...state.grid.children].filter(el=>el.hasAttribute('data-jf-virtual-row')).map(el=>[el.dataset.jfVirtualRow,el]));
     const desired=[...template.content.children].map(el=>previous.get(el.dataset.jfVirtualRow)||el);
@@ -476,6 +509,7 @@ function beginTextEdit(
 
   input.className =
     'inlineInput';
+  input.setAttribute('aria-label',field==='creator'?'修改作者':'修改名称');
 
   input.value =
     String(
@@ -650,6 +684,8 @@ function paintRating(
       )
     );
 
+  container.setAttribute('aria-valuenow',String(rating));
+  container.setAttribute('aria-valuetext',jfRatingText(rating));
   const stars =
     [...container.querySelectorAll(
       '.ratingStar'
@@ -787,61 +823,56 @@ async function endRating() {
     'ratingActive'
   );
 
-  try {
-    const response =
-      await fetch(
-        '/api/update-rating',
-        {
-          method:'POST',
-          headers:{
-            'Content-Type':
-              'application/json'
-          },
-          body:
-            JSON.stringify({
-              key,
-              rating
-            })
-        }
-      );
-
-    if (response.ok) {
-      const item =
-        allItems.find(
-          value =>
-            value.key === key
-        );
-
-      if (item) {
-        item.rating =
-          rating;
-      }
-
-      document
-        .querySelectorAll(
-          '.stars'
-        )
-        .forEach(
-          stars => {
-            if (
-              stars.dataset.key !==
-                key
-            ) {
-              return;
-            }
-
-            stars.dataset.rating =
-              String(rating);
-
-            paintRating(
-              stars,
-              rating
-            );
-          }
-        );
-    }
-  } catch {}
+  return jfCommitRating(key,rating);
 }
+
+// Keep keyboard repeats responsive without letting a slow save overwrite the
+// next half-star. Pointer and keyboard updates share the same per-item writer.
+const jfRatingWrites=new Map();
+async function jfCommitRating(key,rating){
+  const paint=value=>{
+    for(const bar of document.querySelectorAll('.stars[data-key]')){
+      if(bar.dataset.key!==key)continue;
+      bar.dataset.rating=String(value);
+      paintRating(bar,value);
+    }
+  };
+  paint(rating);
+  if(jfRatingWrites.has(key)){
+    jfRatingWrites.set(key,rating);
+    return;
+  }
+  jfRatingWrites.set(key,rating);
+  try{
+    while(true){
+      const value=jfRatingWrites.get(key);
+      const response=await fetch('/api/update-rating',{
+        method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({key,rating:value})
+      });
+      if(!response.ok)throw Error();
+      const item=allItems.find(v=>v.key===key);
+      if(item)item.rating=value;
+      if(value===jfRatingWrites.get(key)){paint(value);break;}
+    }
+  }catch{
+    paint(Number(allItems.find(v=>v.key===key)?.rating||0));
+    unifiedToast('评分保存失败');
+  }finally{jfRatingWrites.delete(key);}
+}
+document.addEventListener('keydown',event=>{
+  const bar=event.target.closest?.('.stars[role="slider"]');
+  if(!bar||event.defaultPrevented||event.altKey||event.ctrlKey||event.metaKey||event.isComposing)return;
+  const value=Number(bar.getAttribute('aria-valuenow'));
+  const key=event.key;
+  const target=key==='ArrowLeft'||key==='ArrowDown'?value-.5:
+    key==='ArrowRight'||key==='ArrowUp'?value+.5:
+    key==='Home'?0:key==='End'?5:/^[0-5]$/.test(key)?Number(key):null;
+  if(target===null)return;
+  event.preventDefault();
+  event.stopImmediatePropagation();
+  const rating=Math.min(5,Math.max(0,target));
+  if(value!==rating)jfCommitRating(bar.dataset.key,rating);
+},true);
 
 const coverStates = new Map();
 

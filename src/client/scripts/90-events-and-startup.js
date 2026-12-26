@@ -770,6 +770,10 @@ document.addEventListener('keydown', event => {
       event.metaKey || event.shiftKey) return;
 
   const target = event.target;
+  const overlay = document.querySelector('#feedOverlay.open');
+  if (target?.closest?.('#jfPipPlayer') ||
+      (overlay && (overlay.inert || (target!==document.body && !overlay.contains(target)&&
+       !target?.closest?.('#multiDock .miniPlayer'))))) return;
   // Do not override editing, native sliders, screen-shot frame stepping,
   // photo navigation, audio sliders or modal dialog shortcuts.
   if (target?.closest?.('input, textarea, select, [contenteditable], [role="slider"]') ||
@@ -779,7 +783,7 @@ document.addEventListener('keydown', event => {
   const nativeVideo = fullscreen?.matches?.('video.feedVideo, #multiDock .miniPlayer video') ? fullscreen : null;
   const activeMini = target?.closest?.('#multiDock .miniPlayer')?.querySelector('video') ||
     (keyboardActiveMiniVideo?.isConnected ? keyboardActiveMiniVideo : null);
-  const feedOpen = document.querySelector('#feedOverlay')?.classList.contains('open');
+  const feedOpen = !!overlay;
   // When a Feed is open, it wins unless the user explicitly focused a mini
   // video. In library view, only a previously interacted mini player qualifies.
   const focusedMini = target?.closest?.('#multiDock .miniPlayer')?.querySelector('video');
@@ -793,30 +797,17 @@ document.addEventListener('keydown', event => {
 document.addEventListener(
   'keydown',
   event => {
-    if (
-      !document
-        .querySelector(
-          '#feedOverlay'
-        )
-        .classList.contains(
-          'open'
-        )
-    ) {
-      return;
-    }
-
-    const target =
-      event.target;
-
-    if (
-      target &&
-      (
-        target.tagName ===
-          'INPUT' ||
-        target.tagName ===
-          'TEXTAREA'
-      )
-    ) {
+    const overlay=document.querySelector('#feedOverlay.open');
+    const target=event.target;
+    if(!overlay||overlay.inert||event.defaultPrevented||event.isComposing||
+       (target!==document.body&&!overlay.contains(target))||
+       event.ctrlKey||event.altKey||event.metaKey||event.shiftKey)return;
+    if(event.key!=='Escape'&&target.closest('input,textarea,select,[contenteditable],[role="slider"]'))return;
+    if(event.key===' '&&(target===overlay||target===document.body||target.id==='feedScroller')){
+      const video=feedAudibleVideo();
+      if(!video)return;
+      event.preventDefault();
+      if(!event.repeat)video.paused?video.play().catch(()=>{}):video.pause();
       return;
     }
 
@@ -1056,12 +1047,18 @@ function jfToggleFilter(mode){
  if(mode==='photo' && visible){document.getElementById('photoMorePanel').hidden=true;document.getElementById('photoMoreToggle').setAttribute('aria-expanded','false');}
  jfApplyFilter(mode);
 }
-document.querySelector('#feedFilter').addEventListener('click',()=>jfToggleFilter('video'));
+document.querySelector('#feedFilter').addEventListener('click',event=>{
+  jfToggleFilter('video');
+  if(event.detail===0)document.querySelector('#feedOverlay .jfFilterPanel:not([hidden]) [aria-pressed=true]')?.focus({preventScroll:true});
+});
 document.querySelector('#photoFilterToggle').addEventListener('click',()=>jfToggleFilter('photo'));
 document.querySelectorAll('.jfFilterPanel').forEach(panel=>{
  const mode=panel.dataset.jfMode;
  panel.addEventListener('pointerdown',e=>e.stopPropagation());
- panel.querySelector('.jfFilterClose').addEventListener('click',()=>jfCloseFilter(mode));
+ panel.querySelector('.jfFilterClose').addEventListener('click',event=>{
+   jfCloseFilter(mode);
+   if(mode==='video'&&event.detail===0)document.getElementById('feedToolsToggle').focus({preventScroll:true});
+ });
  panel.addEventListener('click',e=>{
   const btn=e.target.closest('[data-jf-preset]');if(!btn)return;
   jfFilterState[mode].preset=btn.dataset.jfPreset;jfApplyFilter(mode);

@@ -104,12 +104,12 @@ html[data-jf-glass] .studioHeader #jfGlassToggle[aria-pressed=true]{
   box-shadow:var(--jf-glass-edge),inset 0 -2px 4px #bdffff80,0 0 16px #7ddfff3d!important;
 }
 html[data-jf-glass] .studioHeader .studioActions :is(.studioTools,.studioSort)>button,
-html[data-jf-glass] body>.mediaTabs#studioMediaRail>button{
+html[data-jf-glass] body>.mediaTabs#studioMediaRail button{
   color:#f2f7ff!important;
 }
 html[data-jf-glass] .studioHeader .studioActions .studioTools>button:is([aria-pressed=true],.open),
 html[data-jf-glass] .studioHeader .studioActions .studioSort>button.active,
-html[data-jf-glass] body>.mediaTabs#studioMediaRail>button.on{
+html[data-jf-glass] body>.mediaTabs#studioMediaRail button.on{
   color:#ffe3a9!important;
 }
 html[data-jf-glass] .studioHeader .studioActions button>svg,

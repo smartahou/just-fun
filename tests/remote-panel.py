@@ -22,6 +22,12 @@ def mount(page, mode):
 def exercise(page):
     for mode in ('flow', 'pdf', 'video'):
         mount(page, mode)
+        expect(page.locator('#jfRemotePad')).to_have_role('main')
+        if mode == 'pdf':
+            expect(page.locator('#jfRemoteSeek')).to_have_attribute('aria-valuetext', '第 12 页，共 1340 页')
+        elif mode == 'video':
+            expect(page.locator('#jfRemoteSeek')).to_have_attribute('aria-valuetext', '2:01，共 5:21')
+            expect(page.locator('#jfRemoteVolume')).to_have_attribute('aria-valuetext', '46%')
         for w, h in [(390, 844), (320, 480), (568, 260), (844, 390), (820, 1180), (1024, 768)]:
             page.set_viewport_size({'width': w, 'height': h})
             page.wait_for_function('w=>window.innerWidth===w', arg=w)

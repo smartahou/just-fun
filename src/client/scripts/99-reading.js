@@ -2,6 +2,27 @@
 const jfReader=document.getElementById('jfReader');
 const jfReadCenter=document.getElementById('jfReadCenter');
 const jfReadText=document.getElementById('jfReadText');
+// Keep the live region short. The actual pages remain available for normal
+// reading, without announcing entire chapters as the virtual window changes.
+const jfReadLocation=document.createElement('span');
+jfReadLocation.className='jfReadLocation jfVisuallyHidden';
+jfReadLocation.setAttribute('role','status');
+jfReadLocation.setAttribute('aria-atomic','true');
+jfReader.append(jfReadLocation);
+function jfDeskLocation(label){
+  if(jfReadLocation.textContent!==label)jfReadLocation.textContent=label;
+}
+function jfDeskPageButtons(){
+  const unit=jfDeskPaged||jfDeskOutline?.nativePdf?'页':'章节';
+  if(unit==='章节')jfDeskLocation('');
+  document.getElementById('jfReadPrev').setAttribute('aria-label','上一'+unit);
+  document.getElementById('jfReadNext').setAttribute('aria-label','下一'+unit);
+}
+function jfDeskFocusBody(){
+  const body=jfDeskOutline?.nativePdf?document.getElementById('jfPdfPages'):
+    jfDeskPaged?document.getElementById('jfPageView'):jfReadText;
+  (body.hidden?document.getElementById('jfReadBack'):body).focus({preventScroll:true});
+}
 // Keep the source chapter untouched: only TXT presentation is reflowed.
 // This leaves EPUB layout, chapter boundaries, and on-disk source intact.
 let jfReadRawText='',jfReadRawToDisplay=null,jfReadHtml='';
@@ -488,6 +509,7 @@ document.getElementById('jfPdfZoomOut').addEventListener('click',()=>jfDeskPdfSc
 document.getElementById('jfPdfZoomIn').addEventListener('click',()=>jfDeskPdfScale(jfDeskPdfZoom+.15));
 document.getElementById('jfPdfFit').addEventListener('click',()=>jfDeskPdfScale(1));
 async function jfDeskOpenReader(bookId,chapter,relay=null){
+  jfDeskLocation('');
   window.jfWebReading?.opening(bookId);
   window.JFEpubSelection?.reset?.();
   jfDeskPdfClear();jfDeskPdfInfo=null;jfDeskPdfZoom=1;
@@ -558,6 +580,7 @@ async function jfDeskOpenReader(bookId,chapter,relay=null){
       view.style.setProperty('--jf-read-family',jfReadFamilyMap[jfDeskPrefs.family]||jfReadFamilyMap.serif);
     }
     jfReader.classList.toggle('jfPdfMode',!!outline.nativePdf);
+    jfDeskPageButtons();
     // EPUB's in-selection toolbar already provides Add to Notes.
     // Do not expose an inert duplicate quote glyph beside the mark index.
     jfReader.classList.toggle('jfEpubMode',outline.format==='EPUB');
@@ -606,7 +629,9 @@ async function jfDeskOpenReader(bookId,chapter,relay=null){
       await jfDeskShowChapter(Math.max(0,Math.min(outline.chapters.length-1,start)),ratio,
         explicit?null:(saved?.offset??null),savedScroll,savedAnchorY,relay?.spreadStart);
     }
-    document.getElementById('jfReadBack').focus({preventScroll:true});
+    // Native Space activates a focused button. Start on the book so it scrolls
+    // the text instead of immediately activating Back.
+    jfDeskFocusBody();
     if(document.getElementById('jfReadError').hidden)jfRememberDeskItem();
   }catch(e){if(epoch!==jfDeskEpoch)return;
     jfDeskRestoring=false;jfReadCenter.classList.remove('jf-reading-opening');
@@ -1158,6 +1183,11 @@ function jfDeskUpdateProgress(){
     document.getElementById('jfReadProgressFill').style.width=pct+'%';
   }else{
     jfDeskChapter=chapter;
+    const chooser=document.getElementById('jfReadChapters');
+    if(chooser&&chooser.selectedIndex!==chapter){
+      chooser.selectedIndex=chapter;
+      jfDeskLocation(chooser.selectedOptions[0]?.textContent||'');
+    }
     const pct=Math.round((chapter+ratio)/jfDeskOutline.chapters.length*100);
     document.getElementById('jfReadProgress').textContent=pct+'%';
     document.getElementById('jfReadProgressFill').style.width=pct+'%';
@@ -1209,7 +1239,15 @@ async function jfDeskCloseReader(){
   document.getElementById('jfPdfPages').hidden=true;
   document.getElementById('jfReadPdf').removeAttribute('src');
   if(document.body.classList.contains('jfNotesMode'))jfDeskOpenNotes();
-  jfBooksRender();return true;
+  jfBooksRender();
+  // Rendering the shelf replaces the original trigger. Resolve its new copy
+  // after the modal focus guard has released the shelf.
+  if(book&&jfNotesPanel.hidden&&!window.jfSurface?.isOpen?.())requestAnimationFrame(()=>{
+    if(!jfReader.hidden||!jfNotesPanel.hidden||
+       (document.activeElement!==document.body&&!jfReader.contains(document.activeElement)))return;
+    document.querySelector('[data-jf-book-rank="'+CSS.escape(book.id)+'"] .jfBookTile')?.focus({preventScroll:true});
+  });
+  return true;
 }
 function jfDeskOpenNotes(){
   jfNotesPanel.hidden=false;
@@ -1219,7 +1257,12 @@ function jfDeskOpenNotes(){
 async function jfDeskCloseNotes(){
   clearTimeout(jfDeskSaveTimer);
   if(!await jfDeskSaveEditor())return false;
-  if(!document.body.classList.contains('jfNotesMode'))jfNotesPanel.hidden=true;return true;
+  if(!document.body.classList.contains('jfNotesMode')){
+    const returnFocus=!jfReader.hidden&&jfNotesPanel.contains(document.activeElement);
+    jfNotesPanel.hidden=true;
+    if(returnFocus)document.getElementById('jfReadNotes').focus({preventScroll:true});
+  }
+  return true;
 }
 // Keep the standalone notes list and PDF excerpt destination chooser in sync.
 // Old empty "新笔记" placeholders stay on disk, but are not selectable notes.
@@ -1229,7 +1272,9 @@ function jfDeskVisibleNotes(){
     .sort((a,b)=>b.updatedAt-a.updatedAt);
 }
 function jfDeskRenderNotes(){
-  const list=document.getElementById('jfDeskNoteList');list.replaceChildren();
+  const list=document.getElementById('jfDeskNoteList');
+  const focused=list.contains(document.activeElement)?document.activeElement.dataset.noteId:null;
+  list.replaceChildren();
   const q=document.getElementById('jfDeskSearchNotes').value.trim().toLocaleLowerCase();
   const notes=jfDeskVisibleNotes()
     .filter(n=>!q||(n.title+' '+n.content+' '+(n.excerpt||'')+' '+(n.quotes||[]).map(ref=>{
@@ -1238,6 +1283,8 @@ function jfDeskRenderNotes(){
     }).join(' ')).toLocaleLowerCase().includes(q));
   for(const n of notes){
     const el=document.createElement('button');el.type='button';el.className='jfDeskNoteItem'+(n.id===jfDeskActiveNote?' active':'');
+    el.dataset.noteId=n.id;
+    if(n.id===jfDeskActiveNote)el.setAttribute('aria-current','true');
     const title=document.createElement('strong');title.textContent=n.title||'无标题';
     const meta=document.createElement('small');
     const quotes=jfDeskQuotesFor(n),images=quotes.filter(q=>q.type==='image');
@@ -1246,6 +1293,7 @@ function jfDeskRenderNotes(){
     meta.textContent=(n.content.trim()||excerpt||'').slice(0,65)||
       (imageCount?('图片摘录 · '+imageCount+' 组'+(pageCount>imageCount?' / '+pageCount+' 页':'')):'尚无内容');
     el.append(title,meta);el.addEventListener('click',()=>jfDeskSelectNote(n.id));list.append(el);
+    if(n.id===focused)el.focus({preventScroll:true});
   }
   document.getElementById('jfDeskNotesEmpty').hidden=notes.length>0||!!jfDeskActiveNote;
   document.getElementById('jfDeskEditor').hidden=!jfDeskActiveNote;
@@ -3579,6 +3627,21 @@ function jfDeskPagedRender(direction){
   const rightPageNumber=pageB.length?
     jfDeskExactPhysicalFolio(pageB,jfDeskPageIndex+1):null;
   const exactNumber=leftPageNumber!=null;
+  if(jfDeskOutline.format==='TXT'){
+    // A one-chapter TXT may contain hundreds of leaves. Its chapter bounds
+    // cannot determine whether the visible spread can turn.
+    const prev=document.getElementById('jfReadPrev'),next=document.getElementById('jfReadNext');
+    const active=document.activeElement;
+    prev.disabled=jfDeskPageIndex===0;
+    next.disabled=jfDeskPageIndex+(twoPages?2:1)>=jfDeskPages.length;
+    if((active===prev||active===next)&&active.disabled)jfDeskFocusBody();
+  }
+  const folio=exactNumber?'第 '+leftPageNumber+(rightPageNumber!=null?' 至 '+rightPageNumber:'')+' 页':'';
+  jfDeskLocation([left.dataset.running,folio].filter(Boolean).join('，'));
+  for(const [sheet,num,side] of [[leftSheet,leftPageNumber,'左页'],[rightSheet,rightPageNumber,'右页']]){
+    sheet.setAttribute('role','group');
+    sheet.setAttribute('aria-label',num==null?side:'第 '+num+' 页');
+  }
   const totalSheets=book.total>0?book.total:0;
   const readPages=exactNumber?Math.max(0,leftPageNumber-1):0;
   const unreadPages=book.exact&&rightPageNumber!=null?
@@ -4030,6 +4093,7 @@ async function jfDeskPagedToggle(){
   const position=jfDeskCurrentPosition();
   const task=(async()=>{
     jfDeskPaged=!oldMode;
+    jfDeskPageButtons();
     if(!jfDeskPaged){jfDeskCachedGeometry=null;jfDeskDropFaces();}
     jfReader.classList.toggle('paged',jfDeskPaged);
     jfDeskSyncTypographyControls();
@@ -4075,6 +4139,7 @@ async function jfDeskPagedToggle(){
       jfDeskPaged=oldMode;
       jfReader.classList.toggle('paged',oldMode);
       jfDeskSyncTypographyControls();
+      jfDeskPageButtons();
       jfReader.classList.toggle('paper',oldMode||jfDeskPrefs.theme==='paper');
       window.JFPaperTextures?.syncButton();
       const btn=document.getElementById('jfReadPaged');
@@ -4111,6 +4176,7 @@ function jfDeskSyncImmersive(enabled){
 async function jfDeskImmersiveToggle(){
   if(jfReader.hidden)return;
   jfDeskSyncImmersive(!jfDeskImmersive);
+  if(jfDeskImmersive&&document.activeElement?.matches?.('#jfReadImmersive:focus-visible'))jfDeskFocusBody();
   const tip=window.jfRelayClient?'轻点书页中央显示工具栏':'沉浸阅读：按 Esc 返回普通阅读';
   jfDeskMessage(jfDeskImmersive?tip:'已退出沉浸阅读');
   // Only paper-book geometry needs re-measuring; continuous mode is untouched.
@@ -4124,7 +4190,14 @@ function jfDeskImmersiveOnScroll(){
   jfDeskImmersiveLast=top;
 }
 
-document.getElementById('jfReadNotes').addEventListener('click',jfDeskOpenNotes);
+document.getElementById('jfReadNotes').addEventListener('click',event=>{
+  jfDeskOpenNotes();
+  if(event.detail===0)document.getElementById('jfDeskNewNote').focus({preventScroll:true});
+});
+jfReader.addEventListener('focusin',event=>{
+  if(jfDeskImmersive&&event.target.closest('.jfReaderHeader,.jfReadFooter')&&event.target.matches(':focus-visible'))
+    jfReader.classList.remove('immersive-hidden');
+});
 document.getElementById('jfReadExcerpt').addEventListener('click',jfDeskExcerpt);
 jfReadCenter.addEventListener('scroll',()=>{if(jfReader.hidden||jfDeskRestoring)return;
   jfDeskImmersiveOnScroll();
@@ -4148,12 +4221,15 @@ jfReadCenter.addEventListener('click',event=>{
 window.addEventListener('resize',()=>{if(jfDeskPaged&&!jfReader.hidden)jfDeskPagedRelayoutWithBusy('resize');});
 document.addEventListener('keydown',event=>{
   if(event.target.closest?.('dialog[open]'))return;
+  // Preserve the native Space action and allow cancelling a page-number edit.
+  if(event.key===' '&&event.target.closest?.('button,summary,[role="button"]'))return;
+  if(event.key==='Escape'&&event.target.id==='jfPdfGoPage')return;
   if(!jfReader.hidden && jfNotesPanel.hidden && !event.altKey && !event.ctrlKey && !event.metaKey &&
     !['INPUT','TEXTAREA','SELECT'].includes(document.activeElement?.tagName) &&
     !document.activeElement?.isContentEditable){
     const key=event.key;
-    if(jfDeskPaged && (key==='ArrowRight'||key==='ArrowLeft'||key==='PageDown'||key==='PageUp')){
-      jfDeskPageTurn(key==='ArrowLeft'||key==='PageUp'?-1:1);
+    if(jfDeskPaged && (key==='ArrowRight'||key==='ArrowLeft'||key==='PageDown'||key==='PageUp'||key===' ')){
+      jfDeskPageTurn(key==='ArrowLeft'||key==='PageUp'||(key===' '&&event.shiftKey)?-1:1);
       event.preventDefault();event.stopImmediatePropagation();return;
     }
     if(jfDeskOutline?.nativePdf && jfDeskPdfInfo && (key==='ArrowRight'||key==='ArrowLeft')){
@@ -4161,7 +4237,7 @@ document.addEventListener('keydown',event=>{
       event.preventDefault();event.stopImmediatePropagation();return;
     }
     if(['PageDown','PageUp',' ','ArrowDown','ArrowUp'].includes(key)){
-      const delta=(key==='PageUp'||key==='ArrowUp'?-1:1)*(key==='ArrowDown'||key==='ArrowUp'?120:Math.round(jfReadCenter.clientHeight*.84));
+      const delta=(key==='PageUp'||key==='ArrowUp'||(key===' '&&event.shiftKey)?-1:1)*(key==='ArrowDown'||key==='ArrowUp'?120:Math.round(jfReadCenter.clientHeight*.84));
       jfReadCenter.scrollBy({top:delta,behavior:window.matchMedia('(prefers-reduced-motion:reduce)').matches?'auto':'smooth'});
       event.preventDefault();event.stopImmediatePropagation();return;
     }
@@ -4190,6 +4266,7 @@ document.addEventListener('keydown',event=>{
 
 // v6.85 · Adjustable divider between the notes index and the writing canvas.
 const jfNoteDivider=document.getElementById('jfDeskNotesDivider');
+jfNoteDivider.setAttribute('aria-controls','jfDeskNoteList');
 let jfNoteDividerDrag=null,jfNoteListWidth=null;
 function jfNoteSplitLimits(){
   const panel=document.getElementById('jfDeskNotes');
@@ -4203,6 +4280,10 @@ function jfNoteSplitApply(value){
   const bounds=jfNoteSplitLimits();
   const target=Math.max(bounds.min,Math.min(bounds.max,value));
   jfNoteListWidth=target;
+  jfNoteDivider.setAttribute('aria-valuemin',String(Math.round(bounds.min)));
+  jfNoteDivider.setAttribute('aria-valuemax',String(Math.round(bounds.max)));
+  jfNoteDivider.setAttribute('aria-valuenow',String(Math.round(target)));
+  jfNoteDivider.setAttribute('aria-valuetext',Math.round(target/bounds.inner*100)+'%');
   panel.style.setProperty('--jf-note-list-width',target+'px');
   requestAnimationFrame(()=>{
     const list=document.getElementById('jfDeskNoteList').getBoundingClientRect();
@@ -4231,6 +4312,9 @@ function jfNoteSplitEnd(){jfNoteDividerDrag=null;jfNoteDivider.classList.remove(
 jfNoteDivider.addEventListener('pointerup',jfNoteSplitEnd);
 jfNoteDivider.addEventListener('pointercancel',jfNoteSplitEnd);
 jfNoteDivider.addEventListener('keydown',e=>{
+  if(e.key==='Home'||e.key==='End'){
+    e.preventDefault();jfNoteSplitApply(e.key==='Home'?0:Infinity);return;
+  }
   if(e.key==='ArrowLeft'||e.key==='ArrowRight'){
     e.preventDefault();jfNoteSplitApply((jfNoteListWidth||252)+(e.key==='ArrowRight'?14:-14));
   }

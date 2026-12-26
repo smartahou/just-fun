@@ -373,6 +373,8 @@ function jfToggleRatePopup(trigger){
 function jfSyncFeedRate(ui,rate){
   const trigger=ui.querySelector('.jfTimelineRate');
   const label=rate===JF_VIDEO_RATE_MIN?'帧':Number(rate.toFixed(2))+'×';
+  const name='视频播放倍速，当前 '+(rate===JF_VIDEO_RATE_MIN?rate:Number(rate.toFixed(2)))+' 倍';
+  if(trigger.getAttribute('aria-label')!==name)trigger.setAttribute('aria-label',name);
   if(trigger.textContent!==label){
     trigger.textContent=label;
     trigger.title='播放倍速 · '+(rate===JF_VIDEO_RATE_MIN?'0.0625×':label);
@@ -391,11 +393,16 @@ function jfTimelineUpdate(video){
   const slider=ui.querySelector('.jfVideoSeek');
   if(!slider.matches(':active'))slider.value=valid?String(Math.min(1000,current/duration*1000)):'0';
   slider.disabled=!valid;
+  const position=valid?jfTimelineTimestamp(current)+'，共 '+jfTimelineTimestamp(duration):'时长未知';
+  if(slider.getAttribute('aria-valuetext')!==position)slider.setAttribute('aria-valuetext',position);
   slider.style.setProperty('--jf-video-progress',valid?(100*current/duration)+'%':'0%');
   ui.querySelector('.jfTimelineTime').textContent=jfTimelineTimestamp(current)+' / '+(valid?jfTimelineTimestamp(duration):'--:--');
   ui.querySelector('.jfTimelinePlay').dataset.playing=String(!video.paused);
   ui.querySelector('.jfTimelinePlay').setAttribute('aria-label',video.paused?'播放':'暂停');
-  ui.querySelector('.jfTimelineVolume').value=video.muted?'0':String(video.volume);
+  const volume=ui.querySelector('.jfTimelineVolume');
+  volume.value=video.muted?'0':String(video.volume);
+  const level=video.muted?'已静音':Math.round(video.volume*100)+'%';
+  if(volume.getAttribute('aria-valuetext')!==level)volume.setAttribute('aria-valuetext',level);
   const speaker=ui.querySelector('.jfTimelineVolumeToggle');
   if(speaker.dataset.muted!==String(video.muted)){
     speaker.dataset.muted=String(video.muted);
@@ -468,6 +475,20 @@ function jfTimelineControls(event){
 }
 function initJfTimeline(){
   const feed=document.querySelector('#feedScroller'),pop=document.querySelector('#jfMarkPopover');
+  // The fine-grained pointer scale is 0..1000. Its native arrow step would
+  // move by a fraction of a millisecond on a short video.
+  feed.addEventListener('keydown',event=>{
+    if(!event.target.matches('.jfVideoSeek')||event.defaultPrevented||
+       event.ctrlKey||event.metaKey||event.altKey||event.shiftKey)return;
+    const video=event.target.closest('.videoStage')?.querySelector('video.feedVideo');
+    if(!Number.isFinite(video?.duration)||video.duration<=0)return;
+    const step=video.duration<10?1:5;
+    const delta={ArrowRight:step,ArrowUp:step,ArrowLeft:-step,ArrowDown:-step,
+      PageUp:video.duration/10,PageDown:-video.duration/10}[event.key];
+    if(!delta)return;
+    event.preventDefault();
+    if(seekVideoSeconds(video,delta))jfTimelineUpdate(video);
+  });
   feed.addEventListener('click',event=>{
     if(!event.target.closest('.jfTimeline'))return;
     if(event.target.closest('.jfAnnotationRail button'))return;

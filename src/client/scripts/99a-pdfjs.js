@@ -194,6 +194,7 @@ function jfPdfJsDisplayPage(index){
   const state=jfPdfJsState,doc=state.doc;if(!doc||index<0||index>=doc.numPages)return;
   jfDeskChapter=index;
   const input=document.getElementById('jfPdfGoPage');if(document.activeElement!==input)input.value=String(index+1);
+  jfDeskLocation('第 '+(index+1)+' 页，共 '+doc.numPages+' 页');
   document.getElementById('jfReadPrev').disabled=index===0;
   document.getElementById('jfReadNext').disabled=index===doc.numPages-1;
   document.getElementById('jfReadProgress').textContent=(index+1)+' / '+doc.numPages;
@@ -331,6 +332,13 @@ async function jfPdfJsRender(record){
     if(gen!==state.generation||state.pages.get(record.index)!==record||revision!==(record.revision||0))return;
     const mod=await jfPdfJsGetModule(),tl=new mod.TextLayer({textContentSource:text,container:layer,viewport});await tl.render();
     if(gen!==state.generation||state.pages.get(record.index)!==record||revision!==(record.revision||0))return;
+    // PDF.js already supplies selectable text. Expose it once, and identify
+    // untagged scans as images without synthesising or guessing their contents.
+    if(text.items.some(item=>item.str?.trim()))canvas.setAttribute('aria-hidden','true');
+    else{
+      canvas.setAttribute('role','img');
+      canvas.setAttribute('aria-label','图像页，无可提取文字');
+    }
     record.el.append(layer);record.status='ready';
     if(state.capture)jfPdfJsCaptureLayer(record);
     jfPdfJsRenderMarks();
@@ -1226,7 +1234,15 @@ document.getElementById('jfPdfSharpen').addEventListener('click',()=>{
 document.getElementById('jfPdfCapture').addEventListener('click',jfPdfJsToggleCapture);
 document.getElementById('jfPdfCaptureCancel').addEventListener('click',jfPdfJsCaptureClear);
 document.getElementById('jfPdfCaptureSave').addEventListener('click',jfPdfJsSaveCapture);
-document.getElementById('jfPdfGoPage').addEventListener('keydown',e=>{if(e.key==='Enter'){jfDeskShowPdfPage(Number(e.currentTarget.value)-1);e.currentTarget.blur();}if(e.key==='Escape')e.currentTarget.blur();});
+document.getElementById('jfPdfGoPage').addEventListener('keydown',e=>{
+  if(e.key!=='Enter'&&e.key!=='Escape')return;
+  e.preventDefault();e.stopPropagation();
+  const input=e.currentTarget;
+  if(e.key==='Escape')input.value=String(jfDeskChapter+1);
+  else if(!input.value||!input.reportValidity())return;
+  // Moving focus commits the native change event only once.
+  document.getElementById('jfPdfPages').focus({preventScroll:true});
+});
 document.getElementById('jfPdfGoPage').addEventListener('change',e=>{const n=Number(e.currentTarget.value);if(Number.isSafeInteger(n))jfDeskShowPdfPage(n-1);});
 const jfPdfJsCovers=new Map();let jfPdfJsCoverWorking=0;
 const jfPdfJsCoverObserver=(typeof IntersectionObserver==='function')?new IntersectionObserver(entries=>{

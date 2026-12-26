@@ -430,6 +430,7 @@ function updateMiniABUi(
           ) +
           '；点击重新设置'
         : '将当前时间设为 A';
+    aButton.setAttribute('aria-label',aButton.title);
   }
 
   if (bButton) {
@@ -452,6 +453,7 @@ function updateMiniABUi(
           ) +
           '；点击重新设置'
         : '将当前时间设为 B';
+    bButton.setAttribute('aria-label',bButton.title);
   }
 
   if (loopButton) {
@@ -466,6 +468,7 @@ function updateMiniABUi(
       state.enabled
         ? '关闭 A-B 循环'
         : '开启 A-B 循环';
+    loopButton.setAttribute('aria-pressed',String(!!state.enabled));
   }
 }
 
@@ -792,6 +795,15 @@ function installMiniAB(
   );
 }
 
+function jfFocusMiniFromKeyboard(box){
+  const opener=document.activeElement;
+  if(!opener?.matches('#feedMulti:focus-visible,.multiBtn:focus-visible'))return;
+  box.jfReturnFocus=opener;
+  document.getElementById('multiDock').classList.remove('hiddenWindows');
+  updateMiniVisibilityToggle();
+  box.querySelector('.miniToolsToggle,.miniClose')?.focus({preventScroll:true});
+}
+
 function openMulti(key) {
   const item =
     allItems.find(
@@ -815,6 +827,7 @@ function openMulti(key) {
     bringMiniToFront(
       existing
     );
+    jfFocusMiniFromKeyboard(existing);
 
     return;
   }
@@ -826,6 +839,11 @@ function openMulti(key) {
 
   box.id = id;
   box.className = 'miniPlayer';
+  box.setAttribute('role','group');
+  box.setAttribute('aria-label','浮窗 · '+unifiedMediaName(item));
+  box.addEventListener('focusin',event=>{
+    if(event.target.matches(':focus-visible'))bringMiniToFront(box);
+  });
 
   miniWindowSeed++;
 
@@ -876,7 +894,7 @@ function openMulti(key) {
             '<button class="miniRotate" type="button" title="旋转视频">'+studioIcon('rotate')+'</button></div>'
           : ''
       ) +
-      '<button class="miniClose" type="button" title="关闭">×</button>' +
+      '<button class="miniClose" type="button" title="关闭" aria-label="关闭浮窗">×</button>' +
     '</div>' +
     '<div class="miniMediaWrap">' +
       media +
@@ -898,6 +916,16 @@ function openMulti(key) {
     event.stopPropagation();
     const open=box.classList.toggle('miniToolsOpen');
     miniToggle.setAttribute('aria-expanded',String(open));
+    if(open&&event.detail===0)box.querySelector('.miniSetA').focus({preventScroll:true});
+  });
+  box.addEventListener('keydown',event=>{
+    if(event.key!=='Escape'||event.defaultPrevented||document.fullscreenElement)return;
+    event.preventDefault();
+    event.stopPropagation();
+    if(box.classList.contains('miniToolsOpen')){
+      miniToggle.click();
+      miniToggle.focus({preventScroll:true});
+    }else box.querySelector('.miniClose').click();
   });
   installMiniDrag(
     box,
@@ -915,6 +943,7 @@ function openMulti(key) {
     );
 
   if (miniVideo) {
+    miniVideo.setAttribute('aria-label',unifiedMediaName(item));
     // 多开视频只在创建时继承一次当前记忆音量；
     // 后续音量调整完全独立，不参与全局同步。
     miniVideo.dataset.independentVolume =
@@ -1065,9 +1094,11 @@ function openMulti(key) {
           );
 
         if(video)jfDisposeVideoSource(video);
+        const restore=box.contains(document.activeElement);
         box.remove();
 
         updateMiniVisibilityToggle();
+        if(restore&&box.jfReturnFocus?.isConnected)box.jfReturnFocus.focus({preventScroll:true});
       }
     );
 
@@ -1083,6 +1114,7 @@ function openMulti(key) {
     jfSetVideoSource(miniVideo,item.mediaUrl,item);
   }
   updateMiniVisibilityToggle();
+  jfFocusMiniFromKeyboard(box);
 }
 
 
