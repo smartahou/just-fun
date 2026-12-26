@@ -165,12 +165,18 @@ def check_refraction(page):
     page.mouse.move(box['x'] + 55, mouse_y)
     assert not tools.evaluate("el=>el.style.getPropertyValue('--jf-shine-x')")
     page.mouse.move(5, 100)
-    page.emulate_media(forced_colors='active')
-    for el in surfaces:
-        expect(el).to_have_css('backdrop-filter', 'none')
-        assert not el.evaluate("el=>el.style.getPropertyValue('--jf-lens')")
-    page.emulate_media(forced_colors='none', reduced_motion='no-preference')
-    expect(tools).to_have_css('backdrop-filter', re.compile('jfLens'))
+    for _ in range(3):
+        page.emulate_media(forced_colors='active')
+        for el in surfaces:
+            expect(el).to_have_css('backdrop-filter', 'none')
+        # The stylesheet takes effect before the matchMedia change event.
+        # Wait for stopRefraction to run, then check its inline cleanup too.
+        expect(page.locator('filter[id^=jfLens]')).to_have_count(0, timeout=1500)
+        for el in surfaces:
+            assert not el.evaluate("el=>el.style.getPropertyValue('--jf-lens')")
+        page.emulate_media(forced_colors='none', reduced_motion='no-preference')
+        for el in surfaces:
+            expect(el).to_have_css('backdrop-filter', re.compile('jfLens'))
     print('PASS reduced motion and forced-colors fallback')
 
 
