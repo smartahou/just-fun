@@ -5,6 +5,7 @@ const assert=require('node:assert/strict');
 const fs=require('node:fs'),path=require('node:path'),vm=require('node:vm');
 const {EventEmitter}=require('node:events');
 const {Readable}=require('node:stream');
+const zlib=require('node:zlib');
 const source=fs.readFileSync(path.join(__dirname,'../src/server/45a-web-fetch.js'),'utf8');
 const good={address:'93.184.216.34',family:4};
 const responses=[],requests=[],resolved=[];
@@ -21,6 +22,7 @@ function get(url,options,receive){
   queueMicrotask(()=>{
     assert.equal(options.agent,false);
     assert.equal(options.rejectUnauthorized,true);
+    assert.deepEqual(options.headers['Accept-Encoding'].split(/,\s*/).sort(),['br','deflate','gzip']);
     assert(!Object.keys(options.headers).some(x=>/cookie|referer|authorization/i.test(x)));
     options.lookup(url.hostname,{all:true},(error,addresses)=>{
       if(error)return req.emit('error',error);
@@ -50,6 +52,52 @@ const {jfWebUrl,jfWebFetch}=vm.runInNewContext(source+'\n;({jfWebUrl,jfWebFetch}
   jfReadingTextDecode:data=>data.toString(),
   require:id=>id==='node:dns'?{lookup}:['node:https','node:http'].includes(id)?{get}:require(id)
 });
+async function checkEncoding(base){
+  // Serve the encoded length and cut the response inside the compression header.
+  // Only the network is mocked. Node's actual decoders and size limits run here.
+  function serve(encoding,data,type='text/html'){
+    responses.push({headers:{'content-type':type,'content-encoding':encoding,'content-length':String(data.length)},
+      data:[data.subarray(0,2),data.subarray(2)]});
+  }
+  const html=Buffer.from('<h1>压缩网页</h1><p>在河边阅读，抵达故事的下一章。</p>');
+  const textLimit=2*1024*1024;
+  const oversized=Buffer.alloc(textLimit+1,97);
+  for(const [encoding,compress] of Object.entries({gzip:zlib.gzipSync,br:zlib.brotliCompressSync,deflate:zlib.deflateSync})){
+    const bytes=compress(html);
+    serve(' '+encoding.toUpperCase()+' ',bytes);
+    const result=await jfWebFetch(base);
+    assert.equal(result.type,'text/html');
+    assert.deepEqual(result.data,html,encoding);
+    assert.equal(result.text,html.toString(),encoding);
+
+    serve(encoding,bytes.subarray(0,bytes.length-3));
+    await assert.rejects(jfWebFetch(base),{status:422,message:/压缩/},encoding+' truncated');
+
+    const small=compress(oversized);
+    assert.ok(small.length<textLimit);
+    serve(encoding,small);
+    await assert.rejects(jfWebFetch(base),{status:413,message:/2 MB/},encoding+' expanded length');
+  }
+  serve('gzip',zlib.gzipSync(oversized.subarray(0,textLimit)));
+  assert.equal((await jfWebFetch(base)).data.length,textLimit);
+  serve('deflate',zlib.deflateSync(Buffer.from([0xd6,0xd0])),'text/plain; charset=gbk');
+  assert.equal((await jfWebFetch(base)).text,'中');
+
+  const png=Buffer.from('89504e470d0a1a0a','hex');
+  serve('br',zlib.brotliCompressSync(png),'image/png');
+  assert.deepEqual((await jfWebFetch(base,{image:true})).data,png);
+  serve('gzip',zlib.gzipSync(html),'image/png');
+  await assert.rejects(jfWebFetch(base,{image:true}),{status:415});
+  const tooBig=Buffer.alloc(4*1024*1024+1);
+  png.copy(tooBig);
+  serve('gzip',zlib.gzipSync(tooBig),'image/png');
+  await assert.rejects(jfWebFetch(base,{image:true}),{status:413,message:/4 MB/});
+
+  for(const encoding of ['unknown','gzip, br']){
+    serve(encoding,html);
+    await assert.rejects(jfWebFetch(base),{status:415},encoding);
+  }
+}
 async function main(){
   const base='https://news.example/post';
   for(const u of ['file:///etc', 'ftp://some.example/', 'https://guest:pass@news.example/', 'https://x.y:8443',
@@ -91,12 +139,13 @@ async function main(){
   assert.equal(picture.type,'image/webp');
   assert(picture.data.equals(webp));
   assert.equal(picture.text,undefined);
+  await checkEncoding(base);
   for(let i=0;i<5;i++)responses.push({status:307,headers:{location:'/loop'}});
   await assert.rejects(jfWebFetch(base),{status:502});
   responses.push({wait:true});
   await assert.rejects(jfWebFetch(base,{timeoutMs:20}),{status:504});
   await assert.rejects(jfWebFetch(base,{signal:AbortSignal.abort()}),{status:504});
   assert.equal(responses.length,0);
-  console.log('PASS web fetch: normalized URLs, public DNS pinning, redirects, content bounds, charset, image signatures, timeout, abort');
+  console.log('PASS web fetch: normalized URLs, public DNS pinning, redirects, gzip/br/deflate, coding errors, compressed and inflated bounds, charset, image signatures, timeout, abort');
 }
 main().catch(error=>{console.error(error);process.exitCode=1;});

@@ -127,6 +127,18 @@ function jfReadingIntegrity(){
     scope:'workspace-and-authenticated-backup-only',
     notChecked:['media-hashes','catalog-hash-map','orphan-objects','windows-dpapi','removable-drive']};
 }
+// These fields outlive the local article. Keep the snapshot independent of
+// the shelf and validate its external link again at the persistence boundary.
+function jfReadingWebSource(source){
+  if(!source||typeof source!=='object'||typeof source.url!=='string')
+    throw jfReaderError(400,'网页摘录来源无效');
+  const url=jfWebUrl(source.url).href;
+  const clean=value=>typeof value==='string'?value.replace(/[\x00-\x1f\x7f\u202a-\u202e\u2066-\u2069]/g,' ').trim().slice(0,160):'';
+  const title=clean(source.title),author=clean(source.author),date=clean(source.date);
+  if(!title||(date&&!/^\d{4}-\d{2}-\d{2}$/.test(date)))
+    throw jfReaderError(400,'网页摘录标题或日期无效');
+  return {url,title,author,date,section:clean(source.section)};
+}
 function jfReadingAddMark(d,value){
   if(!value||typeof value!=='object')throw jfReaderError(400,'标记无效');
   const bookId=String(value.bookId||''),kind=['area','page','epub-image'].includes(value.type)?value.type:'text';
@@ -136,6 +148,7 @@ function jfReadingAddMark(d,value){
     throw jfReaderError(400,'标记书籍和页码无效');
   const color=value.color===undefined?'blue':jfReadingMarkColor(value.color);
   const record={bookId,chapter,type:kind,...(color==='blue'?{}:{color})};
+  if(value.webSource!==undefined)record.webSource=jfReadingWebSource(value.webSource);
   if(value.groupId!==undefined){
     if(!/^[a-f0-9]{24}$/.test(String(value.groupId)))
       throw jfReaderError(400,'组合标记编号无效');
@@ -307,6 +320,7 @@ function jfReadingUpdate(body){
       const align=isImage&&['left','center','right'].includes(q.imageAlign)?q.imageAlign:'left';
       return {...(isImage?{type:'image',image,imageWidth:width,imageAlign:align,
         ...(epubImageIndex===undefined?{}:{epubImageIndex}),...(pages?{pages}:{})}:{}),
+        ...(q.webSource===undefined?{}:{webSource:jfReadingWebSource(q.webSource)}),
         text,bookId:reference,chapter:q.chapter,anchorStart:position};
     });
     if(cleanQuotes.reduce((sum,q)=>sum+(q.pages?q.pages.reduce((n,p)=>n+p.image.length,0):(q.image?.length||0)),0)>1500000)throw jfReaderError(413,'单篇笔记图片总量超限');

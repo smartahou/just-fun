@@ -174,24 +174,64 @@ html[data-jf-glass] .jfBookExportButton{background:var(--jf-glass);box-shadow:va
 }
 
 /* Import an article from the bookshelf. */
-#jfWebDialog{box-sizing:border-box;width:min(430px,calc(100vw - 28px))}
+#jfWebDialog{box-sizing:border-box;width:min(472px,calc(100vw - 28px))}
 .jfBookCover:has(.jfBookCoverImage) .jfBookCoverFormat.jfWebBadge{
   position:absolute;left:9px;top:9px;visibility:visible;color:#f4faff;
   background:#0a1926bf;letter-spacing:.05em;font:500 11px/1.4 system-ui;border-radius:6px;padding:3px 7px;
 }
 #jfWebTitle{display:flex;gap:10px;align-items:center;margin:0 0 17px;font-size:17px;font-weight:600}
 #jfWebTitle small{color:#adebde;background:#90e9d514;font-size:11px;font-weight:500;border-radius:8px;padding:3px 8px}
-#jfWebUrl{
+:is(#jfWebUrl,#jfWebName,#jfWebText){
   box-sizing:border-box;display:block;width:100%;height:44px;border:1px solid #b6d7ed45;border-radius:12px;
   background:#06102070;color:#edf7ff;padding:0 12px;font:inherit;transition:border-color .15s,box-shadow .15s;
 }
-#jfWebUrl::placeholder{color:#a6bacd}
-#jfWebUrl:focus{outline:0!important;border-color:#a2efdeac;box-shadow:0 0 0 3px #a2efde16}
+:is(#jfWebUrl,#jfWebName,#jfWebText)::placeholder{color:#a6bacd}
+:is(#jfWebUrl,#jfWebName,#jfWebText):focus{outline:0!important;border-color:#a2efdeac;box-shadow:0 0 0 3px #a2efde16}
 #jfWebUrl:read-only{color:#b8cad9;box-shadow:none;border-color:#b6d7ed45}
 #jfWebStatus{text-wrap:pretty;font-size:12px;line-height:1.65;margin:10px 2px 20px;color:#b3c7d8;overflow-wrap:anywhere}
 #jfWebStatus.error{color:#ffc0b7}
 .jfWebActions{display:flex;gap:10px;justify-content:flex-end}
-@media(pointer:coarse){#jfWebUrl{font-size:16px}}
+#jfWebDialog [hidden],#jfWebFilters[hidden],body.jfNotesMode #jfWebFilters{display:none!important}
+#jfWebDialog #jfWebCancel{margin-right:auto}
+#jfWebDialog :is(#jfWebPreview,#jfWebLater,#jfWebTag,#jfWebRepair){color:#c3eee4;background:#90e9d514}
+#jfWebDialog :is(#jfWebMethods,#jfWebManage){display:flex;align-items:center;flex-wrap:wrap;gap:6px 16px;margin-top:8px}
+#jfWebDialog :is(#jfWebMethods button,#jfWebHelp a,#jfWebOriginal){
+  background:none;min-height:28px;border-radius:5px;padding:0 2px;color:#a7ebda;font-size:12px;
+}
+#jfWebDialog :is(#jfWebMethods button,#jfWebHelp a,#jfWebOriginal):is(:hover,[aria-expanded=true]){
+  text-decoration:underline;text-underline-offset:4px;
+}
+#jfWebHelp,#jfWebSummary{
+  background:#060e1d45;border:1px solid #d6f3ff1c;border-radius:14px;padding:13px 15px;
+  line-height:1.65;margin-top:12px;overflow-wrap:anywhere;
+}
+#jfWebSummary strong{font-size:15px;font-weight:600}
+#jfWebSummary div,#jfWebHelp p{margin:5px 0 0;color:#b7cddd;font-size:12px}
+#jfWebSummary p{max-height:min(22dvh,154px);overflow:auto;overscroll-behavior:contain;margin:9px 0 0;color:#dbe6f0;font-size:13px}
+#jfWebManage{gap:6px!important}
+#jfWebDialog #jfWebManage button{font-size:12px;min-height:32px;padding-inline:10px}
+#jfWebDialog #jfWebOriginal{margin-left:auto}
+#jfWebProgress{display:block;width:100%;height:5px;margin:18px 0 0;accent-color:#94ead6}
+#jfWebName,#jfWebText{margin-top:10px}
+#jfWebText{padding:10px 12px;height:118px;resize:vertical;line-height:1.6}
+#jfWebFilters{display:flex;gap:10px;margin:0 0 18px;max-width:100%}
+#jfWebFilters select{
+  color-scheme:dark;font:inherit;font-size:13px;min-width:0;max-width:55%;color:#c7dbe7;background:#14222feb;
+  border:1px solid #adcde42a;border-radius:11px;padding:7px 12px;cursor:pointer;
+}
+#jfWebFilters select:focus-visible{outline:2px solid #a7ebda;outline-offset:2px}
+.jfWebSource{display:block;color:#a2b6ca;max-width:100%;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:12px}
+.jfBookExportButton.jfWebEdit{width:auto;padding:0 9px;font-size:12px}
+@media(pointer:coarse){:is(#jfWebUrl,#jfWebName,#jfWebText){font-size:16px}}
+@media(max-width:468px){
+  #jfWebDialog .jfWebActions{gap:6px;flex-wrap:wrap}
+  #jfWebDialog .jfWebActions button{padding-inline:10px;font-size:12px;border-radius:11px}
+  #jfWebDialog #jfWebManage{gap:4px!important}
+}
+@media(max-width:360px){
+  #jfWebDialog .jfWebActions{display:grid;grid-template-columns:repeat(2,1fr)}
+  #jfWebDialog #jfWebCancel{margin-right:0}
+}
 @media(hover:hover) and (prefers-reduced-motion:no-preference){
   #jfWebImport svg path:last-child{transform-origin:18.5px 18.5px;transition:transform .28s var(--jf-symbol-ease)}
   #jfWebImport:hover svg path:last-child{transform:rotate(90deg) scale(1.14)}

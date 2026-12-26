@@ -1132,6 +1132,9 @@ function textPointAt(x,y){
 }
 center.addEventListener('click',event=>{
   if(!ready())return;
+  // The web reader owns external anchors, including linked images and text
+  // that overlaps a highlight. Don't consume the link as an annotation tap.
+  if(jfDeskBook?.webUrl&&event.target.closest('a[href][target="_blank"]'))return;
   const img=imageAt(event.clientX,event.clientY);
   if(img&&!moved&&selectImage(img)){
     event.preventDefault();event.stopImmediatePropagation();

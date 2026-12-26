@@ -102,6 +102,13 @@
 <section id="jfBooksWorkspace" class="jfBooksWorkspace" aria-label="书房" hidden>
   <div class="jfBooksCompactHead"><span id="jfBooksSummary" role="status" aria-live="polite">正在检索书籍…</span><button type="button" id="jfDeskNotesOpen" title="打开笔记" aria-label="打开笔记" hidden>笔记</button></div>
   <nav id="jfBooksFolders" class="jfBooksFolders" aria-label="书籍目录"></nav>
+  <div id="jfWebFilters" hidden>
+    <select id="jfWebHost" aria-label="文章来源"><option value="">全部来源</option></select>
+    <select id="jfWebState" aria-label="文章状态">
+      <option value="">全部文章</option><option value="later">稍后阅读</option>
+      <option value="unread">未读</option><option value="missing">缺少配图</option>
+    </select>
+  </div>
   <section id="jfBooksPreference" class="jfPreferenceBar" aria-label="标签筛选" hidden></section>
   <div id="jfBooksCount" class="jfBooksCount" role="status" aria-live="polite"></div>
   <div id="jfBooksGrid" class="jfBooksGrid"></div>
@@ -110,11 +117,35 @@
 </section>
 <dialog id="jfWebDialog" aria-labelledby="jfWebTitle">
   <form novalidate>
-    <h2 id="jfWebTitle">导入网页 <small>实验</small></h2>
+    <h2 id="jfWebTitle"><span>导入网页</span><small>实验</small></h2>
     <input id="jfWebUrl" name="url" type="url" inputmode="url" required autofocus autocomplete="off" spellcheck="false" autocapitalize="none" aria-label="文章网址" aria-describedby="jfWebStatus" placeholder="粘贴公开文章链接（https://…）">
+    <div id="jfWebMethods">
+      <button type="button" id="jfWebPaste" aria-expanded="false" aria-controls="jfWebManual">粘贴正文</button>
+      <button type="button" id="jfWebClipHelp" aria-expanded="false" aria-controls="jfWebHelp">浏览器采集</button>
+    </div>
+    <div id="jfWebManual" hidden>
+      <input id="jfWebName" placeholder="文章标题（选填）" aria-label="文章标题" maxlength="160">
+      <textarea id="jfWebText" aria-label="文章正文" maxlength="120000" placeholder="保留上方原文链接，在此粘贴你有权保存的正文。至少 24 个非空白字符。"></textarea>
+    </div>
+    <div id="jfWebHelp" hidden>
+      <a href="/api/reading/web-clipper.zip" download>下载 Chrome / Edge 扩展 ↓</a>
+      <p>解压后，在扩展管理中开启「开发者模式」，加载已解压的文件夹。保持 Just Fun 标签页打开，在文章页点击扩展即可预览。也可先选中一段文字。</p>
+      <p>仅采集你有权保存的内容。配图单独下载，不携带登录信息。</p>
+    </div>
+    <section id="jfWebSummary" hidden>
+      <strong></strong><div></div><p></p>
+    </section>
+    <div id="jfWebManage" hidden>
+      <button type="button" id="jfWebTag"></button>
+      <button type="button" id="jfWebRepair">补全配图</button>
+      <a id="jfWebOriginal" target="_blank" rel="noopener noreferrer">查看原文 ↗</a>
+    </div>
+    <progress id="jfWebProgress" aria-label="导入进度" hidden></progress>
     <p id="jfWebStatus" role="status"></p>
     <div class="jfWebActions">
       <button type="button" id="jfWebCancel">取消</button>
+      <button type="button" id="jfWebPreview">预览</button>
+      <button type="button" id="jfWebLater">稍后阅读</button>
       <button type="submit" id="jfWebSubmit">保存并阅读</button>
     </div>
   </form>

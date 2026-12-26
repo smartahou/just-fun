@@ -45,8 +45,8 @@ def fixture(script):
         """)
 
 
-def api(port, path=IMPORT, *, url=None, expected=200, **headers):
-    body = None if url is None else json.dumps(dict(url=url)).encode()
+def api(port, path=IMPORT, *, url=None, token=None, expected=200, **headers):
+    body = None if url is None else json.dumps(dict(url=url, token=token)).encode()
     req = Request(f'http://127.0.0.1:{port}{path}', data=body,
                   headers={'Content-Type': 'application/json', **headers})
     try:
@@ -82,10 +82,14 @@ def main():
             assert api(port, '/api/books?refresh=1')['books'] == []
             assert not list((lib / '网页收藏').glob('*'))
 
-            saved = api(port, url=SOURCE + '#comments')
+            draft = api(port, '/api/reading/web-preview', url=SOURCE)
+            assert draft['preview']['archive'] and draft['preview']['author'] == '阮一峰'
+            assert not draft['preview']['date']
+            saved = api(port, url=SOURCE + '#comments', token=draft['token'])
             assert not saved['existing'] and saved['missingImages'] == 1, saved
             book = saved['book']
             assert book['webUrl'] == SOURCE and book['title'] == TITLE and book['ext'] == 'EPUB', book
+            assert book['webArchive'] and book['webAuthor'] == '阮一峰' and not book['webDate']
             assert re.fullmatch('[a-f0-9]{32}', book['managedName']), book
             physical = lib / '网页收藏' / book['managedName']
             digest = sha(physical)
@@ -100,6 +104,7 @@ def main():
         proc, port, log = launch(script, lib, home)
         try:
             duplicate = api(port, url=SOURCE + '#different')
+            assert duplicate['book']['webArchive']
             assert duplicate['existing'] and duplicate['book']['id'] == book['id'], duplicate
             shelf = api(port, '/api/books?refresh=1')['books']
             assert [(b['id'], b['webUrl']) for b in shelf] == [(book['id'], SOURCE)], shelf

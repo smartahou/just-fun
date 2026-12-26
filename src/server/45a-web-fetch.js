@@ -68,7 +68,7 @@ async function jfWebFetch(raw,{image=false,signal,timeoutMs=image?6000:12000}={}
       const res=await new Promise((resolve,reject)=>{
         client.get(url,{
           agent:false,lookup:jfWebLookup,signal:stop,rejectUnauthorized:true,
-          headers:{Accept:types.join(', '),'Accept-Encoding':'identity','User-Agent':'Just-Fun/1.0 (Reader)'}
+          headers:{Accept:types.join(', '),'Accept-Encoding':'gzip, deflate, br','User-Agent':'Just-Fun/1.0 (Reader)'}
         },resolve).once('error',reject);
       });
       try{
@@ -82,7 +82,9 @@ async function jfWebFetch(raw,{image=false,signal,timeoutMs=image?6000:12000}={}
         if(status!==200)throw jfReaderError(502,'网站未返回可读内容（HTTP '+status+'）');
         const contentType=headers['content-type']||'';
         const type=contentType.split(';')[0].trim().toLowerCase();
-        if(!types.includes(type)||!/^(?:identity)?$/i.test(headers['content-encoding']||''))
+        const encoding=(headers['content-encoding']||'identity').trim().toLowerCase();
+        if(!['identity','gzip','br','deflate'].includes(encoding))throw jfReaderError(415,'暂不支持网站使用的压缩方式');
+        if(!types.includes(type))
           throw jfReaderError(415,image?'不支持这种图片格式':'仅支持 HTML 或文本网页');
         const overLimit=()=>jfReaderError(413,image?'图片超过 4 MB':'网页超过 2 MB');
         if(Number(headers['content-length'])>limit)throw overLimit();
@@ -93,7 +95,17 @@ async function jfWebFetch(raw,{image=false,signal,timeoutMs=image?6000:12000}={}
           if(size>limit)throw overLimit();
           chunks.push(chunk);
         }
-        const data=Buffer.concat(chunks,size);
+        let data=Buffer.concat(chunks,size);
+        if(encoding!=='identity'){
+          const zlib=require('node:zlib');
+          const decompress={gzip:zlib.gunzip,br:zlib.brotliDecompress,deflate:zlib.inflate}[encoding];
+          try{data=await require('node:util').promisify(decompress)(data,{maxOutputLength:limit});}
+          catch(error){
+            if(error.code==='ERR_BUFFER_TOO_LARGE')throw overLimit();
+            throw jfReaderError(422,'网站返回的压缩内容无法读取');
+          }
+          stop.throwIfAborted();
+        }
         if(image&&!jfWebImageMatches(data,type))throw jfReaderError(415,'图片格式与内容不符');
         return {url:url.href,type,data,...(image?{}:{text:jfWebDecode(data,contentType)})};
       }finally{res.destroy();}

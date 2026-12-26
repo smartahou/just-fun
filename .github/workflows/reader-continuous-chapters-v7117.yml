@@ -58,6 +58,7 @@ jobs:
         run: |
           node tests/web-fetch-v7231.js
           node tests/web-article-v7231.js
+          node tests/web-extract-v7233.js
           npm run test:reading-print
           npm run test:epub-paper
           npm run test:reading-controls
@@ -149,6 +150,14 @@ jobs:
         run: |
           python tests/web-snapshot-v7231.py
           python tests/web-reader-v7231.py
+          python tests/web-versions-v7233.py
+          python tests/web-library-v7233.py
+          python tests/web-links-v7233.py
+      - name: Unpacked article clipper and local reader
+        run: |
+          # The branded Chrome build does not support sideloading by flag.
+          python -m playwright install chromium --no-shell
+          python tests/web-clipper-v7233.py
       - name: Tablet handoff - repeated scans, reconnect and PDF rotation
         run: |
           python tests/relay-repeat-v7229.py

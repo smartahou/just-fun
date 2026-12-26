@@ -158,8 +158,15 @@ function startServer() {
             try{
               jfReadingCheckOrigin(req);
               const id=String(url.searchParams.get('id')||'');
-              if(url.pathname==='/api/reading/import-web'&&req.method==='POST')
-                sendJson(res,await jfWebImport(req,res,server.address().port));
+              if(['/api/reading/import-web','/api/reading/web-preview'].includes(url.pathname)&&req.method==='POST')
+                sendJson(res,await jfWebImport(req,res,server.address().port,url.pathname.endsWith('/web-preview')));
+              else if(url.pathname==='/api/reading/web-progress'&&req.method==='GET'){
+                jfWebLocal(req,server.address().port);
+                sendJson(res,jfWebStatus(url.searchParams.get('job')));
+              }else if(url.pathname==='/api/reading/web-clipper.zip'&&req.method==='GET'){
+                jfWebLocal(req,server.address().port);
+                jfWebClipperZip(res);
+              }
               else if(url.pathname==='/api/reading/pdf-optimize'||url.pathname==='/api/reading/pdf-optimize/file')
                 await jfPdfExportRequest(req,res,url);
               else if(url.pathname==='/api/reading/outline' && req.method==='GET')

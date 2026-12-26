@@ -1,0 +1,81 @@
+/* The same wrapping rules apply in the flow, the paper layout probe and the
+   printed sheets so that measurement never relies on horizontal scrolling. */
+.jfWebBook :is(.jfEpubChapter,.jfSheetBody) :is(pre,code){
+  white-space:pre-wrap;overflow-wrap:anywhere;word-break:normal;tab-size:4;
+}
+.jfWebBook :is(.jfEpubChapter,.jfSheetBody) table{width:100%;table-layout:fixed;border-collapse:collapse}
+.jfWebBook :is(.jfEpubChapter,.jfSheetBody) :is(td,th){
+  border:1px solid color-mix(in srgb,currentColor 28%,transparent);
+  padding:.25em .45em;overflow-wrap:anywhere;line-height:1.5;
+}
+.jfWebBook :is(.jfEpubChapter,.jfSheetBody) a[href]{cursor:pointer;text-underline-offset:.18em;overflow-wrap:anywhere}
+.jfWebBook :is(.jfEpubChapter,.jfSheetBody) a[href]:focus-visible{outline:2px solid currentColor;outline-offset:2px}
+#jfReader #jfWebPrevious[hidden]{display:none}
+#jfReader.jfWebBook #jfReadFormat{
+  display:flex;align-items:center;gap:9px;min-width:0;line-height:1.4;letter-spacing:normal;
+}
+#jfReader.jfWebBook #jfReadFormat>a{flex:none;letter-spacing:normal}
+#jfReader.jfWebBook #jfReadFormat>span{
+  display:block;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;
+  font-size:11px;letter-spacing:normal;
+}
+#jfReader.jfWebBook.paper #jfReadFormat{color:#47665a}
+html[data-jf-glass] #jfReader.jfWebBook #jfReadFormat{color:#d0e9ff}
+.jfDeskQuoteSource.jfWebCitation{row-gap:2px}
+.jfWebCitation .jfDeskQuoteMeta{grid-column:1;grid-row:1}
+.jfWebCitation .jfDeskQuoteJump{grid-column:2;grid-row:1}
+.jfWebCitation span:not(.jfDeskQuoteMeta){grid-column:1;grid-row:2}
+.jfWebCitation a{
+  grid-column:2;grid-row:2;color:inherit;min-height:20px;text-align:center;
+  text-decoration:none;white-space:nowrap;
+}
+.jfWebCitation a:is(:hover,:focus-visible){text-decoration:underline;text-underline-offset:3px}
+#jfWebLinkDialog{
+  --link-muted:#a0bac4;--link-tint:#8fe3ce;--link-ink:#103b35;
+  width:min(420px,calc(100vw - 32px));max-height:calc(100dvh - 40px);
+  box-sizing:border-box;padding:22px;margin:auto;background:#10232e;color:#e8f4f6;
+  border:1px solid #9dc1cc38;border-radius:20px;box-shadow:0 20px 68px #01091250;
+  font:14px/1.5 system-ui,sans-serif;
+}
+#jfWebLinkDialog::backdrop{background:#06141f68}
+#jfWebLinkDialog.paper{
+  background:#f8f4ea;color:#293c35;--link-muted:#526d61;--link-tint:#326854;--link-ink:#fff;
+}
+#jfWebLinkDialog .jfWebLinkHead{display:flex;align-items:flex-start;gap:14px}
+#jfWebLinkTitle{flex:1;min-width:0;overflow-wrap:anywhere;font:600 17px/1.55 system-ui;margin:0}
+#jfWebLinkClose{
+  margin:-4px -5px 0 0;border:0;border-radius:9px;width:32px;height:32px;
+  background:transparent;color:var(--link-muted);font-size:21px;cursor:pointer;flex:none;
+}
+#jfWebLinkUrl{
+  margin:7px 0 19px;color:var(--link-muted);font-size:12px;overflow-wrap:anywhere;
+  max-height:7.5em;overflow:auto;user-select:text;
+}
+#jfWebLinkDialog .jfWebLinkActions{display:grid;grid-template-columns:1.3fr 1fr;gap:12px}
+#jfWebLinkDialog .jfWebLinkActions button{
+  border:1px solid #8ba59b69;background:transparent;padding:9px 4px;
+  color:inherit;font:inherit;font-weight:550;cursor:pointer;border-radius:11px;
+}
+#jfWebLinkDialog .jfWebLinkActions #jfWebLinkRead{background:var(--link-tint);color:var(--link-ink);border-color:transparent}
+#jfWebLinkBrowser{grid-column:1/-1;justify-self:center;color:var(--link-muted);text-decoration:none;font-size:13px;padding:4px}
+#jfWebLinkBrowser:hover{text-decoration:underline;text-underline-offset:3px}
+#jfWebLinkDialog button:hover{box-shadow:inset 0 0 0 50px #8da99e25}
+#jfWebLinkDialog :is(button,a):focus-visible{outline:2px solid var(--link-tint);outline-offset:3px}
+@media(max-width:700px){
+  #jfReader.jfWebBook .jfReaderHeader{padding-inline:6px;gap:4px}
+  #jfReader.jfWebBook .jfReaderIdentity{min-width:58px}
+  #jfReader.jfWebBook .jfReaderTools{min-width:0;overflow-x:auto;scrollbar-width:none}
+  #jfReader.jfWebBook #jfReadFormat>span{display:none}
+  html[data-jf-glass] #jfReader.jfWebBook .jfReaderIdentity{display:flex}
+  html[data-jf-glass] #jfReader.jfWebBook .jfReaderBook{flex:0 1 auto;min-width:0;padding-right:8px}
+  html[data-jf-glass] #jfReader.jfWebBook .jfReaderTools{
+    flex:0 0 auto;max-width:calc(100% - 118px);overflow-x:auto;overflow-y:hidden;
+  }
+  html[data-jf-glass] #jfReader.jfWebBook .jfReaderBook:has(#jfWebPrevious:not([hidden]))+.jfReaderTools{
+    max-width:calc(100% - 159px);
+  }
+  html[data-jf-glass] #jfReader.jfWebBook .jfReaderTools>.jfReadIcon{min-width:32px}
+}
+@media(max-width:340px){
+  #jfWebLinkDialog .jfWebLinkActions{grid-template-columns:1fr}
+}

@@ -95,9 +95,18 @@ function bundleVendor() {
 
 // Parsing and packaging run in a disposable Node worker. The single-file
 // reader has no runtime npm dependencies and never evaluates fetched scripts.
+function bundleWebClipper(){
+  const files={};
+  for(const file of ['manifest.json','clipper.js','help.html','help.js','icon32.png','icon128.png']){
+    const src='extensions/web-clipper/'+file;
+    const data=file.endsWith('.png')?fs.readFileSync(path.join(root,src)):Buffer.from(read(src));
+    files[file]=[data,{mtime:new Date(2024,0,1)}];
+  }
+  return Buffer.from(require('fflate').zipSync(files,{level:6})).toString('base64');
+}
 function bundleWebArticle(){
   const result=require('esbuild').buildSync({
-    entryPoints:[path.join(root,'src/workers/web-article.js')],
+    entryPoints:[path.join(root,'src/workers/web-reader.js')],
     platform:'node',format:'cjs',target:'node18',bundle:true,minify:true,write:false,legalComments:'inline'
   });
   const notices=['parse5/LICENSE','parse5/node_modules/entities/LICENSE','fflate/LICENSE',
@@ -405,6 +414,7 @@ function build() {
   pieces[pdfAssetIndex]=replaceOnce(pieces[pdfAssetIndex],'__JUSTFUN_PDFJS_ASSETS__',pdfPayload);
   const webIndex=manifest.server.indexOf('src/server/45b-web-books.js');
   pieces[webIndex]=replaceOnce(pieces[webIndex],'__JUSTFUN_WEB_ARTICLE_WORKER__',bundleWebArticle());
+  pieces[webIndex]=replaceOnce(pieces[webIndex],'__JUSTFUN_WEB_CLIPPER__',bundleWebClipper());
   const exportIndex=manifest.server.indexOf('src/server/47a-pdf-export.js');
   pieces[exportIndex]=replaceOnce(pieces[exportIndex],'__JUSTFUN_PDF_EXPORT_WORKER__',bundlePdfExport());
   const rnnoise=fs.readFileSync(path.join(root,'assets/audio/rnnoise-sync.mjs'));
