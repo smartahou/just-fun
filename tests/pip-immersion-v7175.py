@@ -3,6 +3,25 @@
 import pathlib,tempfile
 from playwright.sync_api import sync_playwright,expect
 from isolated import ROOT,launch,stop
+
+
+def check_keyboard_focus(page, outside):
+    toolbar = page.locator('.jfPipControls')
+    mode = toolbar.locator('button[aria-label^="播放方式"]')
+    toolbar.get_by_role('button', name='下一个视频').press('Tab')
+    expect(mode).to_be_focused()
+    for _ in range(2):
+        page.mouse.move(*outside)
+        page.wait_for_timeout(280)  # Let the 180 ms pointer-only hide timer expire.
+        assert mode.evaluate("b=>b.matches(':focus-visible')"), page.evaluate(
+            "document.activeElement.outerHTML.slice(0, 120)")
+        mode.hover()
+    # A click on the already focused button need not fire focusin again.
+    mode.click()
+    page.mouse.move(*outside)
+    expect(toolbar).to_be_hidden()
+
+
 def main():
     with tempfile.TemporaryDirectory(prefix='jf-architecture-test-pip-') as tmp:
         root=pathlib.Path(tmp);lib=root/'library';lib.mkdir()
@@ -41,6 +60,7 @@ def main():
                 for label in ('上一个视频','下一个视频','播放方式','收藏','音频增强','开启原生画中画','关闭小窗'):
                     expect(toolbar.get_by_role('button',name=label).locator('svg')).to_have_count(1)
                 expect(toolbar.get_by_role('combobox',name='评分')).to_have_count(1)
+                check_keyboard_focus(page, (10,100))
                 for width in (390,320):
                     page.set_viewport_size({'width':width,'height':660})
                     box=panel.bounding_box()
@@ -68,7 +88,7 @@ def main():
                 pip.mouse.move(190,100)
                 expect(pip.locator('.jfPipTray')).to_be_visible()
                 assert frame.bounding_box()=={'x':0,'y':0,'width':420,'height':236}
-                pip.mouse.move(-5,-5)
+                check_keyboard_focus(pip, (-5,-5))
                 expect(pip.locator('.jfPipTray')).to_be_hidden()
                 assert frame.bounding_box()=={'x':0,'y':0,'width':420,'height':236}
                 page.evaluate('jfPipClose()')

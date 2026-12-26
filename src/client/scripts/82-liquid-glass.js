@@ -94,8 +94,14 @@
     for(const el of surfaces)observer.observe(el);
   }
 
+  const lightFades=new Map();
+  function cancelFade(el){
+    lightFades.get(el)?.cancel();
+    lightFades.delete(el);
+  }
   function shine(event,el=event.currentTarget){
     if(quiet.matches||opaque.matches||event.pointerType==='touch')return;
+    if(lightFades.has(el))cancelFade(el);
     const box=el.getBoundingClientRect();
     el.style.setProperty('--jf-shine-x',Math.round(event.clientX-box.left)+'px');
     el.style.setProperty('--jf-shine-y',Math.round(event.clientY-box.top)+'px');
@@ -116,14 +122,27 @@
     el.style.removeProperty('--jf-shine-x');
     el.style.removeProperty('--jf-shine-y');
   }
-  const rest=event=>resetLight(event.currentTarget);
+  function fadeLight(el){
+    const x=el.style.getPropertyValue('--jf-shine-x');
+    if(!x)return;
+    const y=el.style.getPropertyValue('--jf-shine-y');
+    resetLight(el);
+    if(quiet.matches||opaque.matches||!el.animate||!CSS.registerProperty)return;
+    // Hold the pointer reflection in place while the idle reflection returns.
+    const fade=el.animate([0,1].map(value=>({
+      '--jf-shine-x':x,'--jf-shine-y':y,'--jf-shine-return':String(value)
+    })),{duration:150,easing:'ease-out'});
+    lightFades.set(el,fade);
+    fade.onfinish=fade.oncancel=()=>{if(lightFades.get(el)===fade)lightFades.delete(el);};
+  }
+  const rest=event=>fadeLight(event.currentTarget);
   // Recycled cards and timelines share their parent's listeners, never a
   // displacement map or an observer per media item.
   function listLight(event){
     const item=event.target.closest('.jfCoverTile,.jfTimeline');
     if(!item)return;
     if(event.type==='pointerout'){
-      if(!item.contains(event.relatedTarget))resetLight(item);
+      if(!item.contains(event.relatedTarget))fadeLight(item);
     }else shine(event,item);
   }
   function setGlass(on){
@@ -132,6 +151,7 @@
     toggle.setAttribute('aria-pressed',String(on));
     toggle.title=on?'关闭液态玻璃':'开启液态玻璃';
     const method=on?'addEventListener':'removeEventListener';
+    if(!on)for(const el of lightFades.keys())cancelFade(el);
     for(const el of surfaces){
       if(el.classList.contains('studioTools')){
         el[method]('pointermove',glide);

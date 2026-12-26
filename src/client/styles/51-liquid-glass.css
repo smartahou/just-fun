@@ -19,6 +19,9 @@
   .studioHeader #jfGlassToggle{grid-column:3;grid-row:1;margin:0;width:38px;height:38px}
 }
 
+/* Inherit the fade on captions and badges from their shared card. */
+@property --jf-shine-return{syntax:"<number>";inherits:true;initial-value:0}
+
 /* The light bands behind the controls are fixed. Movement comes from the
    pointer and the content that passes underneath the lenses when scrolling. */
 html[data-jf-glass]{
@@ -71,7 +74,9 @@ html[data-jf-glass] #jfReader .jfReaderTools{
 html[data-jf-glass] .studioHeader .studioSearchWrap,
 html[data-jf-glass] .studioHeader :is(.studioTools,.studioSort,#jfGlassToggle),
 html[data-jf-glass] body>:is(#studioRailToggle,#studioMediaRail.mediaTabs){
-  --jf-light:radial-gradient(100px 48px at var(--jf-shine-x,20%) var(--jf-shine-y,-24px),#f6fcff30,transparent);
+  --jf-light:
+    radial-gradient(100px 48px at var(--jf-shine-x,20%) var(--jf-shine-y,-24px),rgb(246 252 255 / calc(.188 * (1 - var(--jf-shine-return,0)))),transparent),
+    radial-gradient(100px 48px at 20% -24px,rgb(246 252 255 / calc(.188 * var(--jf-shine-return,0))),transparent);
   background:var(--jf-light),var(--jf-glass)!important;
   border-color:transparent!important;
   box-shadow:var(--jf-glass-edge)!important;

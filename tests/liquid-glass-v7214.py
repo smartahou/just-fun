@@ -96,6 +96,49 @@ def check_tool_hover(page):
     print('PASS toolbar highlight fades on Tags without moving keyboard focus or selection')
 
 
+def check_reflection_exit(page, surface, child=None):
+    # Inspect the rendered gradient, including the delegated card / timeline cases.
+    box = surface.bounding_box()
+    page.mouse.move(box['x'] + box['width'] * .78, box['y'] + box['height'] / 2)
+    surface.evaluate("""(el, child) => {
+        const target = child ? el.querySelector(child) : el;
+        const image = () => getComputedStyle(target).backgroundImage;
+        const x = el.style.getPropertyValue('--jf-shine-x');
+        const start = image();
+        el.addEventListener('pointerleave', () => {
+            const fade = el.getAnimations().find(a => a.effect.getKeyframes().some(k => '--jf-shine-x' in k));
+            if (!fade) return;
+            fade.pause();
+            fade.currentTime = fade.effect.getTiming().duration / 2;
+            const mid = image();
+            fade.finish();
+            el.reflection = {x, start, mid, end:image()};
+        }, {once:true});
+    }""", child)
+    page.mouse.move(5, 5)
+    sample = surface.evaluate('el => el.reflection')
+    assert sample and sample['x'] and sample['x'] in sample['start'] and sample['x'] in sample['mid'], sample
+    assert sample['mid'] != sample['start'] and sample['x'] not in sample['end'], sample
+
+
+def check_surface_buttons(page):
+    page.locator('#jfSurfaceToggle').click()
+    page.mouse.move(5, 5)
+    for selector in ('.jfSurfaceTools button:enabled', '.jfSurfaceDock button:enabled', '#jfSurfaceClose'):
+        button = page.locator(selector).first
+        button.hover()
+        button.evaluate("""b => {
+            for (const a of b.getAnimations()) if (a.transitionProperty) a.finish();
+            b.addEventListener('pointerleave', () => {
+                b.fading = b.getAnimations().some(a => a.transitionProperty === 'background-color');
+            }, {once:true});
+        }""")
+        page.mouse.move(5, 5)
+        assert button.evaluate('b=>b.fading'), selector
+    page.keyboard.press('Escape')
+    expect(page.locator('#jfSurface')).to_be_hidden()
+
+
 def check_refraction(page):
     # Stripes behind the empty end of the search pill must bend. Compare with
     # the same material and blur, disabling only the displacement filter.
@@ -131,6 +174,8 @@ def check_media(page):
     card.hover()
     expect(info).not_to_have_css('backdrop-filter', 'none')
     assert card.evaluate("e=>e.style.getPropertyValue('--jf-shine-x')")
+    check_reflection_exit(page, card, '.jfCoverInfo')
+    card.hover()
     assert info.evaluate("""e=>{
         const bar=e.getBoundingClientRect(), cover=e.parentNode.getBoundingClientRect();
         return bar.left>cover.left && bar.right<cover.right && bar.bottom<cover.bottom &&
@@ -156,6 +201,9 @@ def check_media(page):
         .every(el=>getComputedStyle(el).backdropFilter.includes('jfLens'))""")
     panel.locator('#feedSetA').hover()
     assert panel.evaluate("e=>e.style.getPropertyValue('--jf-shine-x')")
+    check_reflection_exit(page, panel)
+    check_reflection_exit(page, timeline)
+    panel.locator('#feedSetA').hover()
     expect(panel.locator('#feedSetA')).not_to_have_css('background-image', 'none')
     assert panel.locator('.feedTool').evaluate_all(
         "els=>els.every(e=>getComputedStyle(e).backdropFilter==='none')")
@@ -244,6 +292,11 @@ def main():
             page.locator('#jfStartDuel').hover()
             assert tools.evaluate("el=>el.style.getPropertyValue('--jf-shine-x')")
             check_tool_hover(page)
+            check_reflection_exit(page, page.locator('.studioSearchWrap'))
+            check_reflection_exit(page, page.locator('.studioSort'))
+            expect(sort).to_have_attribute('aria-pressed', 'true')
+            check_surface_buttons(page)
+            print('PASS search and sort reflection fade, stable sort selection and desktop button exits')
             page.emulate_media(forced_colors='active')
             expect(page.locator('filter[id^=jfLens]')).to_have_count(0)
             page.locator('#search').click()

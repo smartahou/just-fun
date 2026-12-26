@@ -37,7 +37,10 @@ html[data-jf-glass] #grid .jfCoverTile .coverWrap>.jfCoverInfo,
 html[data-jf-glass] #grid .jfCoverTile .jfCoverDetails,
 html[data-jf-glass] #grid .jfCoverTile .badges .badge,
 html[data-jf-glass] #grid .jfCoverTile:is(:hover,:focus-within)>.jfPrefActions{
-  background:radial-gradient(110px 46px at var(--jf-shine-x,22%) -12px,#e4f7ff52,transparent),var(--jf-media-glass)!important;
+  background:
+    radial-gradient(110px 46px at var(--jf-shine-x,22%) -12px,rgb(228 247 255 / calc(.322 * (1 - var(--jf-shine-return,0)))),transparent),
+    radial-gradient(110px 46px at 22% -12px,rgb(228 247 255 / calc(.322 * var(--jf-shine-return,0))),transparent),
+    var(--jf-media-glass)!important;
   -webkit-backdrop-filter:var(--jf-media-blur)!important;backdrop-filter:var(--jf-media-blur)!important;
   border-radius:18px!important;border-color:transparent!important;
   box-shadow:var(--jf-media-edge)!important;
@@ -49,7 +52,8 @@ html[data-jf-glass] #studioRatingDock .ratingStarBase{color:#d4e6ff85}
 html[data-jf-glass] #feedOverlay :is(.feedHeader>button,#feedToolPanel,#studioRatingDock,
   #feedFilmstrip,#feedABQuickActions,.jfFilterPanel,.jfTimeline,.jfRatePopup){
   background:
-    radial-gradient(105px 85px at var(--jf-shine-x,22%) var(--jf-shine-y,-30px),#f4faff47,transparent),
+    radial-gradient(105px 85px at var(--jf-shine-x,22%) var(--jf-shine-y,-30px),rgb(244 250 255 / calc(.278 * (1 - var(--jf-shine-return,0)))),transparent),
+    radial-gradient(105px 85px at 22% -30px,rgb(244 250 255 / calc(.278 * var(--jf-shine-return,0))),transparent),
     var(--jf-media-glass)!important;
   border-color:transparent!important;
   box-shadow:var(--jf-media-edge),0 12px 30px -10px #07143475!important;

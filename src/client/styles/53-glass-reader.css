@@ -29,7 +29,9 @@ html[data-jf-glass] #jfReader .jfReaderHeader{
   -webkit-backdrop-filter:none;backdrop-filter:none;
 }
 html[data-jf-glass] #jfReader :is(.jfReaderBook,.jfReaderTools,#jfReadFooter){
-  --jf-reader-light:radial-gradient(106px 54px at var(--jf-shine-x,25%) var(--jf-shine-y,-32px),#f6fcff42,transparent);
+  --jf-reader-light:
+    radial-gradient(106px 54px at var(--jf-shine-x,25%) var(--jf-shine-y,-32px),rgb(246 252 255 / calc(.259 * (1 - var(--jf-shine-return,0)))),transparent),
+    radial-gradient(106px 54px at 25% -32px,rgb(246 252 255 / calc(.259 * var(--jf-shine-return,0))),transparent);
   background:var(--jf-reader-light),var(--jf-glass);
   box-shadow:var(--jf-glass-edge),inset 1px 0 1px #daf7ff42,inset -1px 0 1px #e0ecff3b;
   border:0;border-radius:999px;box-sizing:border-box;

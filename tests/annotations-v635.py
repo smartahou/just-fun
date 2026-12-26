@@ -63,10 +63,10 @@ with tempfile.TemporaryDirectory(prefix='jf-architecture-test-v635-') as folder:
            }
            return {ok:true,json:async()=>({ok:true,clips:window.__marks})};
           }
-          return {ok:true,status:200,json:async()=>({items:[],folders:[],scanStatus:'ready'}),text:async()=>''};
+          return {ok:true,status:200,headers:new Headers(),json:async()=>({items:[],folders:[],scanStatus:'ready'}),text:async()=>''};
         }}''')
         page.set_content(html,wait_until='load',timeout=20000)
-        page.wait_for_timeout(550)
+        page.wait_for_function("!document.body.classList.contains('jfBooting')")
         page.evaluate('''(src)=>{
           allItems=[{key:'v',kind:'video',title:'学习课程',duration:3,mediaUrl:src},
                     {key:'a',kind:'audio',title:'录音',duration:3,mediaUrl:'data:audio/mpeg;base64,'}];
@@ -78,7 +78,7 @@ with tempfile.TemporaryDirectory(prefix='jf-architecture-test-v635-') as folder:
         page.locator('#feedScroller .jfTimelineMarkPoint').evaluate('(b)=>b.click()')
         page.wait_for_function('window.__marks.length===1')
         ck('Timeline quick button saved 1.25 second point',abs(page.evaluate('window.__marks[0].a')-1.25)<.1)
-        page.locator('#feedScroller .jfAnnotationPoint').first.hover(force=True)
+        page.locator('#feedScroller .jfAnnotationPoint').first.hover()
         page.wait_for_function('!document.querySelector("#jfMarkPopover").hidden')
         ck('Six labeled color presets visible',page.locator('#jfMarkPopover [data-jf-color]').count()==6)
         page.locator('#jfMarkPopover [data-jf-color="violet"]').click()

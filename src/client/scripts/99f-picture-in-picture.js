@@ -78,8 +78,11 @@ function jfPipInstallImmersion(s){
     if(inside||selecting||sliding||keyboard)return;
     timer=setTimeout(hide,180);
   };
-  const enter=()=>{inside=true;keyboard=false;show();};
-  const leave=()=>{inside=false;keyboard=false;schedule();};
+  const enter=()=>{inside=true;show();};
+  const leave=()=>{inside=false;schedule();};
+  // Crossing the panel must not hide a keyboard-focused control. A click
+  // hands control back to the pointer even if it hits the same button.
+  panel.addEventListener('pointerdown',()=>{keyboard=false;},true);
   panel.addEventListener('mouseenter',enter);
   panel.addEventListener('mouseleave',leave);
   panel.addEventListener('mousemove',()=>{if(!inside||panel.classList.contains('jfPipImmersive'))enter();});

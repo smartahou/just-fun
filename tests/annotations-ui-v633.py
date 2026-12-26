@@ -34,10 +34,10 @@ with tempfile.TemporaryDirectory(prefix='jf-ui-v632-') as d:
       }
       return {ok:true,json:async()=>({ok:true,clips:window.__annotations.map(x=>({...x}))})};
     }
-    return {ok:true,status:200,json:async()=>({items:window.__testMedia||[],folders:window.__testFolders||[],scanStatus:'ready'}),text:async()=>''};
+    return {ok:true,status:200,headers:new Headers(),json:async()=>({items:window.__testMedia||[],folders:window.__testFolders||[],scanStatus:'ready'}),text:async()=>''};
   }}''')
   page.set_content(html,wait_until='load',timeout=20000)
-  page.wait_for_timeout(1000)
+  page.wait_for_function("!document.body.classList.contains('jfBooting')")
   page.evaluate('''(v)=>{allItems=[{key:'v632-video',kind:'video',title:'三小时学习视频.mp4',creator:'Test',mediaUrl:v,duration:5}];window.__testMedia=allItems;currentRenderedItems=allItems;openFeed('v632-video');}''',video)
   page.wait_for_function('getCurrentFeedVideo()?.readyState>=1',timeout=8000)
   page.evaluate('''()=>{const v=getCurrentFeedVideo();v.pause();v.currentTime=1;}''')
@@ -79,6 +79,23 @@ with tempfile.TemporaryDirectory(prefix='jf-ui-v632-') as d:
   ck('Double clicking annotation closes library',page.evaluate('document.querySelector("#clipShelfBack").hidden'))
   ck('Double clicking point positions playback',abs(page.evaluate('getCurrentFeedVideo().currentTime')-1)<.25)
   page.evaluate('getCurrentFeedVideo().pause()')
+  # Moving across another marker while typing must not move or retarget the editor.
+  page.evaluate("jfAnnotationSaveQuick('v632-video',4)")
+  marks=page.locator('#feedScroller .jfAnnotationPoint')
+  marks.first.hover()
+  field.fill('保留第一条草稿')
+  editor=page.locator('#jfMarkPopover')
+  before=editor.bounding_box()
+  other=page.evaluate('window.__annotations[1].name')
+  marks.last.hover()
+  ck('Hover preserves the focused draft and its position',field.evaluate('el=>el===document.activeElement') and
+     field.input_value()=='保留第一条草稿' and editor.bounding_box()==before)
+  field.blur()
+  page.wait_for_function("window.__annotations[0].name==='保留第一条草稿'")
+  ck('Only the edited annotation is saved',page.evaluate('window.__annotations[1].name')==other)
+  marks.first.hover()
+  marks.last.hover()
+  ck('Switching annotations resumes after editing',field.input_value()==other)
   # Content-filtered directories. Empty folders stay available to move picker.
   page.evaluate('''()=>{
     closeFeed();

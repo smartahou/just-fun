@@ -10,7 +10,9 @@ https://github.com/user-attachments/assets/783f078f-68bd-406c-877d-fa8b89fae601
 
 58 秒 · [1080p 原片](assets/demo/just-fun-trailer.mp4) · [720p 轻量版](assets/demo/just-fun-preview.mp4) · [用宣传片开发和测试](assets/demo/README.md)
 
-**当前版本：v7.231 / Current version: v7.231** · 持续迭代 / Actively evolving
+**当前版本：v7.232 / Current version: v7.232** · 持续迭代 / Actively evolving
+
+**v7.232 · 悬停与编辑焦点**　移出时玻璃反光和书桌按钮底色平滑淡出。用键盘操作画中画时，移走鼠标仍能看到当前控件。编辑时间轴标注时，鼠标经过另一条标注也能保留草稿。[验证记录](GOVERNANCE-CHECKPOINT-v7.232.md)。
 
 **v7.231 · 网页阅读实验**　在书房粘贴文章链接，保存到本地，调字体、翻纸书、选中文字记笔记。离线也能从摘录回到原文。[使用方法](#网页阅读) · [验证记录](GOVERNANCE-CHECKPOINT-v7.231.md)。
 

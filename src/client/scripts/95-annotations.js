@@ -529,7 +529,8 @@ function initJfTimeline(){
   // Hover/focus can open a named popover without blocking time seek or dragging.
   document.addEventListener('pointerover',event=>{
     const mark=event.target.closest?.('.jfAnnotationPoint,.jfAnnotationSpan');
-    if(mark&&mark.dataset.annotationId)jfPopoverOpen(mark.dataset.annotationId,mark);
+    // Hover must not replace a focused editor's draft or retarget its actions.
+    if(mark?.dataset.annotationId&&!pop.contains(document.activeElement))jfPopoverOpen(mark.dataset.annotationId,mark);
   },true);
   document.addEventListener('focusin',event=>{
     const mark=event.target.closest?.('.jfAnnotationPoint,.jfAnnotationSpan');
