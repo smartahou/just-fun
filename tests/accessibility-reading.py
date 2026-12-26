@@ -19,6 +19,16 @@ def open_book(page, name):
     return tile
 
 
+def expect_spread(paper, first=None):
+    # The index advances on keydown. The visible and accessible leaves are
+    # swapped together in the next animation frame, even with reduced motion.
+    # TXT can expose left/right labels until physical page numbers are known.
+    if first is not None:
+        for number in (first, first + 1):
+            expect(paper.get_by_role('group', name=f'第 {number} 页', exact=True)).to_be_visible()
+    expect(paper.get_by_role('group')).to_have_count(2)
+
+
 def exercise(page):
     page.wait_for_function("!document.body.classList.contains('jfBooting')")
     page.evaluate("jfOpenBooks('books')")
@@ -55,13 +65,16 @@ def exercise(page):
         return allowed;
     }"""), 'outward pinch must reach browser zoom'
     expect(page.locator('#jfReadNext')).to_have_accessible_name('下一页')
+    expect_spread(paper, 1)
     paper.press('Space')
     page.wait_for_function('jfDeskPageIndex===2')
+    expect_spread(paper, 3)
     labels = paper.aria_snapshot()
     assert '第 3 页' in labels and '第 4 页' in labels, labels[:400]
     assert 'Chapter 0 · line 0 ·' not in labels, 'cached faces must remain hidden from screen readers'
     paper.press('Shift+Space')
     page.wait_for_function('jfDeskPageIndex===0')
+    expect_spread(paper, 1)
     expect(page.locator('.jfReadLocation')).to_contain_text('第 1 至 2 页')
     page.keyboard.press('Escape')
     expect(tile).to_be_focused()
@@ -70,13 +83,16 @@ def exercise(page):
     tile = open_book(page, 'prose.txt')
     page.locator('#jfReadPaged').press('Space')
     page.wait_for_function('jfDeskPaged && !jfDeskRestoring && jfDeskPages.length>3')
+    expect_spread(paper)
     assert '合成的测试段落' in paper.aria_snapshot()
     expect(page.locator('#jfReadNext')).to_be_enabled()
     page.locator('#jfReadNext').press('Space')
     page.wait_for_function('jfDeskPageIndex===2')
     expect(page.locator('#jfReadPrev')).to_be_enabled()
+    expect_spread(paper)
     page.locator('#jfReadPrev').press('Space')
     expect(paper).to_be_focused()
+    expect_spread(paper)
     page.locator('#jfReadBack').press('Space')
     expect(tile).to_be_focused()
     print('PASS shelf trigger restoration, keyboard activation and active EPUB/TXT leaves')

@@ -10,9 +10,9 @@ https://github.com/user-attachments/assets/783f078f-68bd-406c-877d-fa8b89fae601
 
 58 秒 · [1080p 原片](assets/demo/just-fun-trailer.mp4) · [720p 轻量版](assets/demo/just-fun-preview.mp4) · [用宣传片开发和测试](assets/demo/README.md)
 
-**当前版本：v7.235.1 / Current version: v7.235.1** · 持续迭代 / Actively evolving
+**当前版本：v7.235.2 / Current version: v7.235.2** · 持续迭代 / Actively evolving
 
-**v7.235.1 · 高对比度验证**　阅读器回归测试连续切换三次强制颜色，分别检查滤镜停用、清理和恢复。日常显示和操作保持不变。[验证记录](GOVERNANCE-CHECKPOINT-v7.235.1.md)。
+**v7.235.1–v7.235.2 · 阅读器无障碍验证**　回归测试覆盖[反复切换强制颜色](GOVERNANCE-CHECKPOINT-v7.235.1.md)和[翻页后读屏可访问的书页](GOVERNANCE-CHECKPOINT-v7.235.2.md)。日常显示和操作保持不变。
 
 **v7.235 · 无障碍操作**　键盘可以直接打开媒体、调整半星评分、控制播放、翻页和调整裁剪框。弹窗关闭后焦点回到操作处，读屏能区分播放时间、音量、当前页和扫描图像页。支持系统高对比度和减少动态效果。[使用方法](#无障碍与键盘操作) · [验证记录](GOVERNANCE-CHECKPOINT-v7.235.md)。
 
