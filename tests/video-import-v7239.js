@@ -1,0 +1,180 @@
+'use strict';
+// The production fetch guard, media journal and vault operate on synthetic
+// MP4 boxes in a disposable library. No live requests, DNS, or user media.
+const assert=require('node:assert/strict');
+const fs=require('node:fs'),path=require('node:path'),os=require('node:os');
+const vm=require('node:vm'),crypto=require('node:crypto');
+const {EventEmitter}=require('node:events'),{Readable}=require('node:stream');
+const server=name=>fs.readFileSync(path.join(__dirname,'../src/server',name+'.js'),'utf8');
+const sources=['15-metadata-vault','20-catalog-and-backup','30-media-library','45a-web-fetch','45c-video-import'].map(server);
+const word=n=>{const b=Buffer.alloc(4);b.writeUInt32BE(n);return b;};
+function box(type,...bytes){
+  const data=Buffer.concat(bytes);
+  return Buffer.concat([word(data.length+8),Buffer.from(type),data]);
+}
+function movie(handler='vide',codec='avc1',external=false,wrongOffset=false){
+  const ftyp=box('ftyp',Buffer.from('isom'),word(0),Buffer.from('mp42'));
+  const mdat=box('mdat',Buffer.alloc(256,1));
+  const ref=box('url ',word(external?0:1));
+  const dinf=box('dinf',box('dref',word(0),word(1),ref));
+  const visual=Buffer.alloc(78);
+  visual.writeUInt16BE(64,24);visual.writeUInt16BE(32,26);
+  const stbl=box('stbl',box('stsd',word(0),word(1),box(codec,visual)),
+    box('stsz',word(0),word(256),word(1)),box('stco',word(0),word(1),word(wrongOffset?1:ftyp.length+8)));
+  const mdia=box('mdia',box('hdlr',word(0),word(0),Buffer.from(handler)),box('minf',dinf,stbl));
+  return Buffer.concat([ftyp,mdat,box('moov',box('trak',mdia))]);
+}
+const id='7390102030405060708',cdn='https://v3-web.douyinvod.com/example.mp4?signature=NEVER_SAVE';
+const body=(n=id,urls=[cdn])=>({id:n,url:'https://www.douyin.com/video/'+n,urls,author:'测试作者',title:'视频样例'});
+async function trial(hash,run){
+  const root=fs.mkdtempSync(path.join(os.tmpdir(),'jf-architecture-test-douyin-'));
+  const cache=path.join(root,'.test-cache'),main=path.join(cache,'data.json');
+  const requests=[],responses=[],lookups=[];
+  const lookup=(host,_,done)=>{
+    lookups.push(host);
+    const answers=[{address:'93.184.216.34',family:4}];
+    if(host.startsWith('private.'))answers.push({address:'192.168.0.11',family:4});
+    done(null,answers);
+  };
+  function get(url,opts,resolve){
+    const req=new EventEmitter();
+    req.setTimeout=ms=>assert.equal(ms,20000);
+    queueMicrotask(()=>{
+      assert.equal(opts.agent,false);
+      assert.equal(opts.rejectUnauthorized,true);
+      assert(!Object.keys(opts.headers).some(k=>/cookie|authorization|referer/i.test(k)));
+      opts.lookup(url.hostname,{all:true},error=>{
+        if(error)return req.emit('error',error);
+        const reply=responses.shift();
+        assert(reply,'unexpected network request');
+        requests.push(url.href);
+        if(reply.error)return req.emit('error',reply.error);
+        const stream=Readable.from(reply.chunks||[reply.data||movie()]);
+        stream.statusCode=reply.status||200;
+        stream.headers={'content-type':'video/mp4',...reply.headers};
+        resolve(stream);
+      });
+    });
+    return req;
+  }
+  const c=vm.createContext({fs:Object.create(fs),path,crypto,process,Buffer,URL,AbortSignal,setImmediate,setTimeout,
+    require:name=>name==='node:https'?{get}:name==='node:dns'?{lookup}:require(name),
+    targetDir:root,CACHE_DIR:cache,DATA_FILE:main,DATA_BACKUP_FILE:main+'.bak',DATA_DIR:path.join(root,'data'),
+    HASH_ENABLED:hash,PWD_ENABLED:hash,VAULT_SALT_FILE:path.join(cache,'vault.json'),
+    jfReaderError:(status,msg)=>Object.assign(new Error(msg),{status}),logStep(){},
+    safeManagedName:name=>/^[a-f0-9]{32}$/.test(name),isArchiveSidecar:()=>false,
+    MEDIA_EXTENSIONS:new Set(['.mp4']),mediaKindFromExt:()=>'video',MIME_BY_EXT:{'.mp4':'video/mp4'}});
+  const read=js=>vm.runInContext(js,c);
+  const wait=async job=>{
+    for(let i=0;i<500;i++){
+      const result=c.jfVideoImportStatus(job);
+      assert(!JSON.stringify(result).includes('NEVER_SAVE'));
+      if(result.stage!=='downloading')return result;
+      await new Promise(r=>setTimeout(r,5));
+    }
+    throw new Error('job timeout');
+  };
+  try{
+    fs.mkdirSync(cache);
+    read(sources.join('\n'));
+    c.scanAll=async()=>{};
+    if(hash)c.vaultUnlock('test-only');
+    c.loadCatalogAfterUnlock();
+    assert.equal(read('catalogLoadError'),null);
+    await run({c,read,root,cache,requests,responses,lookups,wait});
+    assert.equal(responses.length,0);
+    assert(!fs.readdirSync(cache).some(name=>name.endsWith('.part')));
+  }finally{fs.rmSync(root,{recursive:true,force:true});}
+}
+async function success(ctx){
+  const {c,read,root,cache,requests,responses,lookups,wait}=ctx;
+  const bytes=movie();
+  responses.push({status:403},{status:302,headers:{location:'https://v9-web.douyinvod.com/direct'}},
+    {chunks:[bytes.subarray(0,3),bytes.subarray(3)],headers:{'content-length':String(bytes.length)}});
+  const input=body(id,[cdn,cdn,'https://v5-web.douyinvod.com/second']);
+  const answer=c.jfVideoImport(input);
+  assert(answer.ok&&answer.job);
+  assert.equal(c.jfVideoImport(input).job,answer.job,'coalesce inflight downloads');
+  assert.equal(c.jfVideoImportStatus(answer.job).stage,'downloading');
+  const result=await wait(answer.job);
+  assert.equal(result.stage,'done',result.error);
+  assert.equal(result.total,bytes.length);
+  assert.equal(result.bytes,bytes.length);
+  assert.equal(requests.length,3);
+  assert.equal(lookups.length,3);
+  assert(c.jfVideoImported(id));
+  assert.equal(read('catalog.items.length'),1);
+  const row=read('catalog.items[0]');
+  assert.equal(row.title,input.title);
+  assert.equal(row.creator,input.author);
+  assert.equal(row.state,'ready');
+  assert.equal(row.originalName,'测试作者 - 视频样例 [dy-'+id+'].mp4');
+  if(c.HASH_ENABLED)assert.match(row.managedName,/^[a-f0-9]{32}$/);
+  else assert.equal(row.managedName,row.originalName);
+  assert.deepEqual(fs.readFileSync(path.join(root,row.managedName)),bytes);
+  assert.equal(fs.readdirSync(root).length,2);
+  assert(!JSON.stringify(c.vaultReadJson(c.DATA_FILE)).includes('NEVER_SAVE'));
+  for(const file of fs.readdirSync(cache))assert(!fs.readFileSync(path.join(cache,file)).includes('NEVER_SAVE'));
+  c.loadCatalogAfterUnlock();
+  assert(c.jfVideoImport(body()).existing);
+  if(!c.HASH_ENABLED){
+    const current=read('catalog.items[0]');
+    fs.renameSync(path.join(root,current.managedName),path.join(root,'renamed.mp4'));
+    current.managedName=current.originalName='renamed.mp4';
+    c.saveCatalog();c.loadCatalogAfterUnlock();
+    assert(c.jfVideoImport(body()).existing,'renaming must not lose the stable work ID');
+  }
+  assert.equal(requests.length,3);
+}
+async function failures({c,read,root,requests,responses,wait}){
+  const bad=['http://v3.douyinvod.com/a','https://douyinvod.com.example.org/a',
+    'https://bad@v3.douyinvod.com/a','https://v3.douyinvod.com:8443/a','https://127.0.0.1/v'];
+  for(const url of bad)assert.throws(()=>c.jfVideoImport(body(id,[url])));
+  assert.throws(()=>c.jfVideoImport({...body(),id:123}));
+  assert.throws(()=>c.jfVideoImport({...body(),url:'https://www.douyin.com/video/99'}));
+  assert.throws(()=>c.jfVideoImport(body(id,Array(7).fill(cdn))));
+  assert.throws(()=>c.jfVideoImportStatus('unknown'));
+  assert.equal(requests.length,0);
+  const fail=async(input=body())=>{
+    const result=await wait(c.jfVideoImport(input).job);
+    assert.equal(result.stage,'failed');
+    assert(result.error&&!result.error.includes(root));
+    assert.equal(read('catalog.items.length'),0);
+    assert(!c.jfVideoImported(id));
+  };
+  const link=c.fs.linkSync;
+  c.fs.linkSync=()=>{throw Object.assign(Error('unsupported'),{code:'ENOTSUP'});};
+  await fail();
+  c.fs.linkSync=link;
+  assert.equal(requests.length,0,'unsupported volume should fail before downloading');
+  await fail(body(id,['https://private.douyinvod.com/a']));
+  assert.equal(requests.length,0);
+  for(const reply of [
+    {status:302,headers:{location:bad[1]}},{status:302,headers:{location:bad[0]}},
+    {status:206},{headers:{'content-length':'536870913'}},{headers:{'content-length':'20000'}},
+    {headers:{'content-type':'text/html'}},{headers:{'content-encoding':'gzip'}},
+    {error:Error('network failure '+cdn)},{data:Buffer.from('<html>error</html>')},
+    {data:movie().subarray(0,100)},{data:movie('soun')},{data:movie('vide','encv')},
+    {data:movie('vide','avc1',true)},{data:movie('vide','avc1',false,true)}
+  ]){
+    responses.push(reply);
+    await fail();
+  }
+  responses.push({data:movie()});
+  const save=c.saveCatalog;
+  c.saveCatalog=()=>{throw Error('fail first publication');};
+  await fail();
+  c.saveCatalog=save;
+  assert.equal(fs.readdirSync(root).length,1,'rollback only the newly linked file');
+  const collision=path.join(root,'测试作者 - 视频样例 [dy-'+id+'].mp4');
+  fs.writeFileSync(collision,'unrelated');
+  responses.push({data:movie()});
+  await fail();
+  assert.equal(fs.readFileSync(collision,'utf8'),'unrelated');
+}
+(async()=>{
+  await trial(false,success);
+  await trial(true,success);
+  await trial(false,failures);
+  console.log('PASS Douyin public MP4: HTTPS/DNS, fallback, stream limits, video validation, deduplication, original/Hash publication and rollback');
+})().catch(error=>{console.error(error);process.exitCode=1;});

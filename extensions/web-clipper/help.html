@@ -3,7 +3,7 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width,initial-scale=1">
-  <title>收藏到书房 · Just Fun</title>
+  <title>一键收藏 · Just Fun</title>
   <link rel="icon" href="icon32.png">
   <style>
     :root{color-scheme:light dark;--bg:#f3f6f8;--text:#152738;--soft:#526879;--line:#cbd4db;--accent:#074e4a;--ink:#f2fffa}
@@ -19,15 +19,23 @@
       margin:26px 0;cursor:pointer;font:inherit;font-size:14px;font-weight:600}
     button:focus-visible{outline:2px solid var(--accent);outline-offset:3px}
     footer{padding-top:16px;border-top:1px solid var(--line);font-size:13px;color:var(--soft)}
+    ul{list-style:none;padding:0;max-height:44vh;overflow:auto}
+    li{display:flex;gap:12px;align-items:center;border-bottom:1px solid var(--line);padding:10px 0}
+    li span{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+    li button,#close{background:transparent;color:var(--accent);border:1px solid var(--line)}
+    li button{margin:0;padding:4px 10px;font-size:13px}
+    button:disabled{opacity:.6;cursor:default}
+    #retry{margin-right:10px}
   </style>
 </head>
 <body>
   <main>
-    <header><img width="32" height="32" src="icon32.png" alt="">Just Fun · 收藏到书房</header>
+    <header><img width="32" height="32" src="icon32.png" alt="">Just Fun · 一键收藏</header>
     <h1 id="heading"></h1>
     <p id="message"></p>
-    <button type="button">关闭此页</button>
-    <footer>只在你点击扩展图标时采集，内容送至本机书房。你也可以先选中一段文字，再点击扩展图标。</footer>
+    <ul id="items" hidden></ul>
+    <button type="button" id="retry" hidden>重试</button><button id="close" type="button">关闭此页</button>
+    <footer>内容仅暂存于本次会话，退出浏览器后清除。</footer>
   </main>
   <script src="help.js"></script>
 </body>

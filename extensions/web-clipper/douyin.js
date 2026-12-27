@@ -1,0 +1,234 @@
+// Classic MV3 worker script. An explicit work URL can be checked before
+// injection. A feed without a work ID needs a visible, identified player.
+function jfDouyinPage(value){
+  try{
+    const u=new URL(value);
+    if(u.protocol!=='https:'||u.port||u.username||u.password||!['www.douyin.com','douyin.com'].includes(u.hostname))return '';
+    const path=u.pathname.match(/^\/video\/(\d{1,24})\/?$/)?.[1];
+    const modal=u.searchParams.getAll('modal_id');
+    if(!modal.length)return path||'';
+    if(modal.length!==1||!/^\d{1,24}$/.test(modal[0])||path&&path!==modal[0])return '';
+    return modal[0];
+  }catch{return '';}
+}
+
+// chrome.scripting serializes this function alone into the isolated world.
+// A previously loaded public detail request can only be reused on this
+// origin for this exact work. Its URL never leaves the injected function.
+async function readDouyin(expectedUrl){
+  if(location.href!==expectedUrl)return {error:'changed'};
+  const page=new URL(location.href);
+  if(page.protocol!=='https:'||page.port||page.username||page.password||
+     !['www.douyin.com','douyin.com'].includes(page.hostname))return {error:'unsupported'};
+  const valid=id=>typeof id==='string'&&/^\d{1,24}$/.test(id);
+  const path=page.pathname.match(/^\/video\/(\d{1,24})\/?$/)?.[1];
+  const modal=page.searchParams.getAll('modal_id');
+  if(modal.length&&(modal.length!==1||!valid(modal[0])||path&&path!==modal[0]))return {error:'unsupported'};
+  const expected=modal[0]||path;
+  if(!expected&&!/^\/(?:recommend\/?)?$/.test(page.pathname))return {error:'unsupported'};
+
+  function visible(el){
+    const r=el.getBoundingClientRect();
+    if(r.right<=0||r.bottom<=0||r.left>=innerWidth||r.top>=innerHeight||!r.width||!r.height)return false;
+    for(let p=el;p;p=p.parentElement){
+      const style=getComputedStyle(p);
+      if(p.hidden||p.inert||p.getAttribute('aria-hidden')==='true'||style.display==='none'||
+         style.visibility==='hidden'||style.opacity==='0')return false;
+    }
+    return true;
+  }
+  const login='.login-mask-enter-done,[data-e2e="login-modal"],[data-e2e="login-dialog"]';
+  if([...document.querySelectorAll(login)].some(visible))return {error:'restricted'};
+  function player(video){
+    const scope=video.closest('[data-e2e="feed-active-video"],[data-e2e="feed-item"],[data-e2e="video-detail"],[data-e2e="aweme-detail"]');
+    const owner=video.closest('[data-aweme-id],[data-item-id]')||video.closest('[data-video-id]');
+    let id=owner?.getAttribute('data-aweme-id')||owner?.getAttribute('data-item-id')||owner?.getAttribute('data-video-id');
+    if(!valid(id))id='';
+    const root=scope||owner||video.parentElement;
+    if(!id&&root&&root!==document.body){
+      const ids=new Set();
+      for(const link of root.querySelectorAll('a[href*="/video/"]')){
+        try{
+          const url=new URL(link.href);
+          const match=url.pathname.match(/^\/video\/(\d{1,24})\/?$/);
+          if(match&&url.origin===page.origin)ids.add(match[1]);
+        }catch{}
+      }
+      if(ids.size===1)id=ids.values().next().value;
+    }
+    return {video,id,root,active:scope?.getAttribute('data-e2e')==='feed-active-video'};
+  }
+  function identify(){
+    const players=[...document.querySelectorAll('video')].filter(visible).map(player);
+    const active=players.filter(p=>p.active);
+    const pool=active.length?active:players;
+    const matches=expected?pool.filter(p=>p.id===expected):pool;
+    if(expected&&pool.length&&!matches.length&&pool.every(p=>p.id))return {error:'changed'};
+    const chosen=matches.length===1?matches[0]:pool.length===1?pool[0]:null;
+    if(!chosen||!expected&&!chosen.id)return {error:'video'};
+    const {video,root}=chosen,id=expected||chosen.id;
+    if(video.mediaKeys||video.controlsList?.contains('nodownload')||
+       video.closest('[data-private="true"],[data-private="1"],[data-allow-download="false"],[data-allow-download="0"],'+
+         '[data-download-disabled="true"],[data-download-disabled="1"],[data-drm="true"]')||
+       root?.querySelector('[data-e2e="video-download"][disabled],[title*="禁止下载"],[aria-label*="禁止下载"]'))return {error:'restricted'};
+    return {video,root,id,single:players.length===1};
+  }
+  const start=identify();
+  if(start.error)return start;
+  const {video,root,id}=start;
+
+  // Work IDs are frequently larger than Number.MAX_SAFE_INTEGER.
+  function parse(raw){
+    return JSON.parse(raw.replace(/("(?:aweme_id|awemeId|itemId|id)"\s*:\s*)(\d{16,24})(?=\s*[,}])/g,'$1"$2"'));
+  }
+  function detailUrl(){
+    const resources=globalThis.performance?.getEntriesByType?.('resource')||[];
+    for(let i=resources.length-1;i>=0;i--){
+      const raw=resources[i].name;
+      if(!raw||raw.length>16384)continue;
+      try{
+        const url=new URL(raw);
+        if(url.origin===page.origin&&!url.username&&!url.password&&url.pathname==='/aweme/v1/web/aweme/detail/'&&
+           url.searchParams.getAll('aweme_id').length===1&&url.searchParams.get('aweme_id')===id)return url.href;
+      }catch{}
+    }
+  }
+  async function publicDetail(url){
+    const controller=new AbortController(),timer=setTimeout(()=>controller.abort(),5000);
+    try{
+      const response=await fetch(url,{method:'GET',mode:'same-origin',credentials:'omit',
+        redirect:'error',referrerPolicy:'no-referrer',signal:controller.signal});
+      if([401,403,451].includes(response.status))return {error:'restricted'};
+      const limit=2*1024*1024;
+      if(!response.ok||response.redirected||!response.body||Number(response.headers.get('Content-Length'))>limit)return;
+      const reader=response.body.getReader(),decoder=new TextDecoder();
+      let bytes=0,raw='';
+      for(;;){
+        const {done,value}=await reader.read();
+        if(done)break;
+        bytes+=value.byteLength;
+        if(bytes>limit)return;
+        raw+=decoder.decode(value,{stream:true});
+      }
+      const result=parse(raw+decoder.decode());
+      if(/登录|无权|私密|禁止下载|不可下载|仅自己|仅好友|login required|forbidden/i.test(result?.status_msg||result?.message||''))return {error:'restricted'};
+      const record=result?.aweme_detail??result?.awemeDetail;
+      if(!record)return;
+      if(String(record.aweme_id??record.awemeId)!==id)return {error:'changed'};
+      return {record};
+    }catch{}finally{clearTimeout(timer);controller.abort();}
+  }
+
+  // Public hydration data may hold a real URL even when the media element
+  // plays a local blob. Parse inert JSON only, with bounded work and no eval.
+  function records(){
+    const found=[];
+    let budget=4*1024*1024,nodes=40000;
+    for(const script of document.querySelectorAll('script#RENDER_DATA,script#__NEXT_DATA__,script[type="application/json"]')){
+      if(!nodes||budget<=0)break;
+      let raw=script.textContent.trim();
+      if(!raw||raw.length>budget)continue;
+      budget-=raw.length;
+      try{
+        if(/^%(?:7b|5b)/i.test(raw))raw=decodeURIComponent(raw);
+        const stack=[parse(raw)];
+        while(stack.length&&nodes>0){
+          const row=stack.pop();nodes--;
+          const key=row.aweme_id??row.awemeId??row.itemId??row.id;
+          if(String(key)===id&&(row.video||row.aweme_id||row.awemeId||row.itemId||row.status))found.push(row);
+          for(const value of Object.values(row)){
+            if(stack.length>=nodes)break;
+            if(value&&typeof value==='object')stack.push(value);
+          }
+        }
+      }catch{} // Ignore unrelated or malformed hydration data.
+    }
+    return found;
+  }
+  const details=records();
+  const yes=x=>x===true||x===1||x==='1'||x==='true';
+  const no=x=>x===false||x===0||x==='0'||x==='false';
+  function restricted(data){
+    return data&&([data.allow_download,data.allowDownload,data.can_download,data.canDownload].some(no)||
+      [data.private,data.is_private,data.isPrivate,data.is_secret,data.prevent_download,data.download_disabled,
+        data.is_drm,data.isDrm,data.encrypted,data.is_encrypted].some(yes)||
+      Number(data.private_status??data.privateStatus)>0||data.drm_info||data.drmInfo);
+  }
+  function blocked(entry){
+    const v=entry.video;
+    if([entry,entry.status,entry.video_control,entry.videoControl,entry.aweme_control,v,v?.play_addr,v?.playAddr].some(restricted))return true;
+    const variants=v?.bit_rate||v?.bitRate||v?.bitRateList;
+    return Array.isArray(variants)&&variants.some(stream=>stream&&[stream,stream.play_addr,stream.playAddr].some(restricted));
+  }
+  if(details.some(blocked))return {error:'restricted'};
+  const url=detailUrl();
+  if(url){
+    const result=await publicDetail(url);
+    if(location.href!==expectedUrl)return {error:'changed'};
+    if([...document.querySelectorAll(login)].some(visible))return {error:'restricted'};
+    const now=identify();
+    if(now.error==='restricted')return now;
+    if(now.id!==id||now.video!==video)return {error:'changed'};
+    if(result?.error)return result;
+    if(result?.record){
+      if(blocked(result.record))return {error:'restricted'};
+      details.unshift(result.record);
+    }
+  }
+  // Select the maximum before validating its URLs. A broken high-quality
+  // variant must never silently fall back to a lower rendition or DOM src.
+  let bitrate=0;
+  const streams=[];
+  for(const {video:v} of details){
+    const variants=v?.bit_rate||v?.bitRate||v?.bitRateList;
+    if(!Array.isArray(variants))continue;
+    for(const stream of variants){
+      const raw=stream?.bit_rate??stream?.bitRate??stream?.bitrate;
+      if(typeof raw!=='number'&&typeof raw!=='string')continue;
+      const value=Number(raw);
+      if(!Number.isFinite(value)||value<=0||value<bitrate)continue;
+      if(value>bitrate){streams.length=0;bitrate=value;}
+      streams.push(stream);
+    }
+  }
+  if(!bitrate)return {error:'quality'};
+  const urls=new Set();
+  function add(raw){
+    if(urls.size>=6||typeof raw!=='string'||raw.length>4096||/[\x00-\x1f\\]/.test(raw)||!/^https:\/\//i.test(raw))return;
+    try{
+      const url=new URL(raw);
+      if(url.port||url.username||url.password||!/(^|\.)douyinvod\.com$/.test(url.hostname)||
+         /\.(?:m3u8|mpd)$/i.test(url.pathname))return;
+      for(const name of url.searchParams.keys()){
+        if(/^(?:msToken|a_bogus|x-bogus|verifyFp|webid|device_id|uifid|cookie|session_?id|authorization|access_token|csrf_token|passport_csrf_token)$/i.test(name))return;
+      }
+      url.hash='';
+      if(url.href.length<=4096)urls.add(url.href);
+    }catch{}
+  }
+  for(const stream of streams){
+    const addr=stream.play_addr||stream.playAddr;
+    const list=addr?.url_list||addr?.urlList;
+    if(!Array.isArray(list))continue;
+    add(list[1]);
+    list.forEach(add);
+  }
+  if(location.href!==expectedUrl)return {error:'changed'};
+  if(!urls.size)return {error:'quality'};
+  function clean(value,n){
+    if(typeof value!=='string'||/(?:msToken|a_bogus|x-bogus|authorization|session_?id|cookie|access_token)\s*[:=]/i.test(value))return '';
+    return Array.from(value.replace(/https?:\/\/\S+/gi,'').replace(/[\s\u0000-\u001f]+/g,' ').trim()).slice(0,n).join('');
+  }
+  function caption(selector){
+    const local=root&&root!==document.body&&root.querySelector(selector);
+    if(local)return local.textContent;
+    if(path&&start.single)return document.querySelector(selector)?.textContent;
+  }
+  const author=clean(details.find(d=>d.author?.nickname)?.author.nickname||
+    caption('div[data-e2e="user-info"] > div:nth-child(2) a')||
+    caption('[data-e2e="user-info"] a,[data-e2e="video-author"],[data-e2e="feed-author"]'),80);
+  const title=clean(details.find(d=>d.desc)?.desc||
+    caption('[data-e2e="video-desc"],[data-e2e="feed-video-desc"]')||
+    (path?document.title.replace(/\s*-\s*抖音\s*$/,''):''),256);
+  return {clip:{id,url:'https://www.douyin.com/video/'+id,urls:[...urls],author,title,bitrate}};
+}

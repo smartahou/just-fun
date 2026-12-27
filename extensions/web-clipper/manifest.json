@@ -1,14 +1,14 @@
 {
   "manifest_version": 3,
-  "name": "Just Fun · 收藏到书房",
-  "description": "点击图标，把本页文章或选中的正文交给同一浏览器中已打开的本机 Just Fun 书房。",
-  "version": "1.0.0",
+  "name": "Just Fun · 一键收藏",
+  "description": "点击收藏网页正文、选段或抖音最高码率视频到本机 Just Fun，右键可预览或直接阅读。",
+  "version": "2.0.0",
   "minimum_chrome_version": "106",
-  "permissions": ["activeTab", "scripting"],
+  "permissions": ["activeTab", "scripting", "storage", "contextMenus", "alarms"],
   "host_permissions": ["http://127.0.0.1/*", "http://localhost/*"],
   "icons": { "32": "icon32.png", "128": "icon128.png" },
   "action": {
-    "default_title": "收藏文章或选中文字到 Just Fun",
+    "default_title": "收藏文章、选段或抖音视频到 Just Fun",
     "default_icon": "icon32.png"
   },
   "background": { "service_worker": "clipper.js" }

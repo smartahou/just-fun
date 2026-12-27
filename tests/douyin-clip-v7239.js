@@ -1,0 +1,159 @@
+'use strict';
+// Synthetic pages only. Re-serialize the injected function as MV3 does, so
+// accidental dependencies on the worker or page globals fail in this test.
+const assert=require('node:assert/strict');
+const fs=require('node:fs'),path=require('node:path'),vm=require('node:vm');
+const script=fs.readFileSync(path.join(__dirname,'../extensions/web-clipper/douyin.js'),'utf8');
+const worker=vm.createContext({URL});
+vm.runInContext(script,worker);
+const parse=worker.jfDouyinPage;
+const id='7391234567890123456',other='7391234567890123457';
+const host='https://www.douyin.com',work=host+'/video/'+id;
+const direct='https://v3-web.douyinvod.com/video/current.mp4?expire=123&x-signature=public-cdn';
+const rate=(n,urls)=>({bit_rate:n,play_addr:{url_list:urls}});
+const video=(...streams)=>({aweme_id:id,video:{bit_rate:streams,play_addr:{url_list:[direct]}}});
+const sample=[JSON.stringify(video(rate(800,[direct])))];
+function node(attrs={},extra={}){
+  return {
+    getAttribute:k=>attrs[k]??null,
+    getBoundingClientRect:()=>({top:20,left:80,right:580,bottom:620,width:500,height:600}),
+    querySelector:()=>null,querySelectorAll:()=>[],...extra
+  };
+}
+function player({key,active,hidden,source=direct,alternates=[],link,locked,drm,author,title}={}){
+  const root=node({'data-e2e':active?'feed-active-video':'video-detail','data-aweme-id':key},{
+    hidden,
+    querySelectorAll:selector=>selector.startsWith('a[')&&link?[{href:link}]:[],
+    querySelector:selector=>selector.includes('user-info')&&author?{textContent:author}:
+      selector.includes('video-desc')&&title?{textContent:title}:null
+  });
+  return node({},{
+    parentElement:root,currentSrc:source,mediaKeys:drm?{}:null,
+    controlsList:{contains:name=>!!locked&&name==='nodownload'},
+    closest:selector=>selector.includes('feed-active-video')||selector.includes('data-aweme-id')&&key?root:null,
+    querySelectorAll:selector=>selector==='source[src]'?alternates.map(src=>({src})):[]
+  });
+}
+async function capture(url,{expected=url,videos=[player()],json=[],login=false,title='示例作品 - 抖音',resources=[],request}={}){
+  const document={
+    title,body:node(),querySelector:()=>null,
+    querySelectorAll:selector=>{
+      if(selector==='video')return videos;
+      if(selector.startsWith('script'))return json.map(textContent=>({textContent}));
+      if(selector.includes('login-mask'))return login?[node()]:[];
+      return [];
+    }
+  };
+  Object.defineProperty(document,'cookie',{get(){throw Error('Unexpected cookie access');}});
+  const inject=vm.runInNewContext('('+worker.readDouyin.toString()+')',{
+    URL,location:{href:url},document,innerWidth:1280,innerHeight:800,fetch:request,
+    setTimeout,clearTimeout,AbortController,TextDecoder,
+    performance:{getEntriesByType:kind=>kind==='resource'?resources.map(name=>({name})):[]},
+    getComputedStyle:()=>({display:'block',visibility:'visible',opacity:'1'})
+  });
+  return JSON.parse(JSON.stringify(await inject(expected)));
+}
+async function test(){
+  assert.equal(parse(work+'/'),id);
+  assert.equal(parse('https://douyin.com/video/'+id+'?from=search#view'),id);
+  const modal=host+'/user/example?modal_id='+id+'&msToken=do-not-forward';
+  assert.equal(parse(modal),id);
+  assert.equal(parse(host+'/recommend'),'');
+  for(const u of ['bad url','http://www.douyin.com/video/'+id,'https://user@www.douyin.com/video/'+id,
+    'https://www.douyin.com.evil.test/video/'+id,'https://example.test/?modal_id='+id,
+    host+':444/video/'+id,work+'/more',work+'?modal_id='+other,modal+'&modal_id='+id,host+'/?modal_id=foobar']){
+    assert.equal(parse(u),'',u);
+    if(u!=='bad url')assert.deepEqual(await capture(u),{error:'unsupported'});
+  }
+  assert.deepEqual(await capture(work,{expected:work+'/'}),{error:'changed'});
+  assert.deepEqual(await capture(work,{videos:[]}),{error:'video'});
+  const picked=await capture(modal,{json:sample,videos:[
+    player({key:other,author:'其他作者',source:'https://douyinvod.com/not-this'}),
+    player({key:id,author:' 某作者 ',title:'第一行\n 第二行'})]});
+  assert.deepEqual(picked,{clip:{id,url:work,urls:[direct],author:'某作者',title:'第一行 第二行',bitrate:800}});
+  assert.deepEqual(await capture(work,{videos:[player({key:id,hidden:true}),player({key:other})]}),{error:'changed'});
+  assert.deepEqual(await capture(work,{videos:[player(),player()]}),{error:'video'});
+  assert.deepEqual(await capture(host+'/recommend',{videos:[player()]}),{error:'video'});
+  const feed=await capture(host+'/',{json:sample,videos:[player({key:other}),player({active:true,link:work})]});
+  assert.equal(feed.clip.url,work);
+  assert.equal((await capture(work,{json:sample})).clip.title,'示例作品');
+  console.log('PASS work URLs, precise modal selection, stale pages, unambiguous feed only');
+
+  const cdn=n=>'https://v'+n+'.douyinvod.com/path/'+n;
+  const details={
+    aweme_id:id,author:{nickname:'作者甲'},desc:'实际作品',
+    video:{bit_rate:[
+      {bit_rate:'200',play_addr:{url_list:[cdn(2)]}},
+      {bit_rate:800,play_addr:{url_list:[cdn(7),cdn(8),cdn(8)]}},
+      {bit_rate:400,play_addr:{url_list:[cdn(4)]}}
+    ],play_addr:{url_list:[cdn(1)]}}
+  };
+  const hydration=JSON.stringify({loaderData:[
+    {aweme_detail:{...details,aweme_id:other,video:{play_addr:{url_list:[cdn(99)]}}}},
+    {aweme_detail:details}
+  ]}).replace('"'+id+'"',id);
+  const blob=player({source:'blob:'+host+'/opaque'});
+  const result=await capture(work,{videos:[blob],json:['invalid',encodeURIComponent(hydration)]});
+  assert.deepEqual(result,{clip:{id,url:work,author:'作者甲',title:'实际作品',urls:[cdn(8),cdn(7)],bitrate:800}});
+  assert.deepEqual(await capture(work,{videos:[blob],json:[JSON.stringify({...details,aweme_id:other})]}),{error:'quality'});
+  const camel={awemeId:id,video:{bitRateList:[{bitRate:1,playAddr:{urlList:[cdn(1)]}}]}};
+  assert.deepEqual((await capture(work,{videos:[blob],json:[JSON.stringify(camel)]})).clip.urls,[cdn(1)]);
+  const unsafe=['javascript:void(0)','https://bad-douyinvod.com/x','https://douyinvod.com.example.test/a',
+    'https://user:pass@douyinvod.com/x','https://douyinvod.com:8443/x','https://douyinvod.com/a.m3u8',
+    cdn(1)+'?msToken=secret',cdn(1)+'?a_bogus=secret',cdn(1)+'?sessionid=s',cdn(1)+'a'.repeat(4096)];
+  assert.deepEqual(await capture(work,{json:[JSON.stringify(video(rate(800,unsafe),rate(500,[direct])))]}),{error:'quality'});
+  assert.deepEqual(await capture(work,{json:[JSON.stringify(video())]}),{error:'quality'});
+  assert.deepEqual(await capture(work),{error:'quality'});
+  const alternates=[direct,...Array.from({length:10},(_,i)=>cdn(i))];
+  const limited=await capture(work,{json:[JSON.stringify(video(rate('800',alternates)))]});
+  assert.deepEqual(limited.clip.urls,[cdn(0),direct,cdn(1),cdn(2),cdn(3),cdn(4)]);
+  assert.deepEqual(await capture(work,{json:[JSON.stringify(video(rate('bad',[direct]),rate(0,[direct])))]}),{error:'quality'});
+  console.log('PASS precise 64-bit ID, embedded metadata, highest bitrate only, no fallback, CDN and query limits');
+
+  const endpoint=host+'/aweme/v1/web/aweme/detail/?aweme_id=';
+  const latest=endpoint+id+'&a_bogus=not-forwarded&msToken=private';
+  const resources=[endpoint+id,latest,endpoint+other,endpoint+id+'&aweme_id='+other,
+    endpoint.replace('www.douyin.com','www.douyin.com.evil.test')+id,
+    endpoint.replace('www.douyin.com','douyin.com')+id,endpoint.replace('/web/','/other/')+id];
+  const seen=[];
+  const response=body=>new Response(JSON.stringify({aweme_detail:body}).replace('"'+id+'"',id));
+  const request=async(url,options)=>{
+    seen.push({url,options});
+    return response({...details,video:video(rate('999',[cdn(5),cdn(9)]),rate(500,[direct])).video});
+  };
+  const selected=await capture(work,{resources,request,json:sample});
+  assert.deepEqual(selected,{clip:{id,url:work,urls:[cdn(9),cdn(5)],title:'实际作品',author:'作者甲',bitrate:999}});
+  assert.equal(seen.length,1);
+  assert.equal(seen[0].url,latest);
+  const options=seen[0].options;
+  assert.equal(options.method,'GET');
+  assert.equal(options.credentials,'omit');
+  assert.equal(options.redirect,'error');
+  assert.equal(options.mode,'same-origin');
+  assert.equal(options.referrerPolicy,'no-referrer');
+  assert(!options.headers&&options.signal);
+  assert.deepEqual(await capture(work,{resources:resources.slice(2),request}),{error:'quality'});
+  assert.equal(seen.length,1);
+  assert.deepEqual(await capture(work,{resources,request:async()=>response({...details,aweme_id:other})}),{error:'changed'});
+  assert.deepEqual(await capture(work,{resources,request:async()=>new Response('{}',{status:403}),json:sample}),{error:'restricted'});
+  assert.deepEqual(await capture(work,{resources,request:async()=>Response.json({status_msg:'请先登录'}),json:sample}),{error:'restricted'});
+  assert.deepEqual(await capture(work,{resources,request:async()=>response({...details,status:{allow_download:false}})}),{error:'restricted'});
+  const oversized=' '.repeat(2*1024*1024)+JSON.stringify({aweme_detail:details});
+  assert.deepEqual(await capture(work,{resources,request:async()=>new Response(oversized)}),{error:'quality'});
+  const changing=player({key:id});
+  assert.deepEqual(await capture(work,{videos:[changing],resources,request:async()=>{
+    changing.parentElement.hidden=true;return response(details);
+  }}),{error:'changed'});
+  console.log('PASS same-origin detail lookup, matching work only, bounded response, privacy and navigation');
+
+  for(const flag of [{status:{allow_download:false}},{status:{private_status:1}},{is_private:true},
+    {video:{bit_rate:[{play_addr:{encrypted:1}}]}},{status:{private:true}},
+    {video_control:{allow_download:0}},{videoControl:{allowDownload:false}},{video:{is_drm:true}}]){
+    assert.deepEqual(await capture(work,{json:[JSON.stringify({...details,...flag})]}),{error:'restricted'});
+  }
+  for(const opts of [{login:true},{videos:[player({locked:true})]},{videos:[player({drm:true})]}]){
+    assert.deepEqual(await capture(work,opts),{error:'restricted'});
+  }
+  console.log('PASS login overlays, disabled downloads, private and protected videos');
+}
+test().catch(error=>{console.error(error);process.exitCode=1;});

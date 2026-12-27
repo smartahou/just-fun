@@ -104,10 +104,10 @@
     if(action==='repair')return {...body,repairId:options.book.id};
     if(action!=='preview'){
       body.refreshId=options.book?.id||preview?.existing?.id;
-      if(preview)return {...body,token:preview.token};
+      if(preview)return {...body,token:preview.token,selection:!!options.clip?.selection};
       if(options.clip)throw Error('请先重新预览这篇文章。');
     }
-    if(options.clip)return {...body,html:options.clip.html,title:options.clip.title};
+    if(options.clip)return {...body,html:options.clip.html,title:options.clip.title,selection:!!options.clip.selection};
     if(!el('Manual').hidden){
       const text=el('Text').value.trim();
       if(text.replace(/\s/g,'').length<24)throw Error('请粘贴至少 24 个非空白字符。');
@@ -216,6 +216,19 @@
        !/^https?:\/\//i.test(clip.url)||document.querySelector('dialog[open]'))return;
     if(show({clip}))event.preventDefault();
   });
+  document.addEventListener('jf-web-saved',()=>{
+    if(jfReader.hidden&&document.body.classList.contains('jfBooksMode')&&!document.body.classList.contains('jfNotesMode'))
+      void jfBooksLoad(false,true);
+  });
+  document.addEventListener('jf-web-open',event=>{
+    const id=event.detail;
+    if(typeof id!=='string'||!/^[a-f0-9]{16}$/.test(id)||document.querySelector('dialog[open]'))return;
+    event.preventDefault();
+    void jfDeskItems.open({kind:'book',id}).then(opened=>{
+      if(opened===false)unifiedToast('已收藏，请先完成当前编辑');
+    }).catch(()=>unifiedToast('已收藏，请从书架打开'));
+  });
   document.documentElement.dataset.jfWebClip='1';
+  document.documentElement.dataset.jfQuickClip='1';
   window.jfWebLibrary={show};
 })();

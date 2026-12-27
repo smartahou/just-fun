@@ -164,7 +164,24 @@ function startServer() {
             try{
               jfReadingCheckOrigin(req);
               const id=String(url.searchParams.get('id')||'');
-              if(['/api/reading/import-web','/api/reading/web-preview'].includes(url.pathname)&&req.method==='POST')
+              const library=req.headers['x-jf-clip-library'];
+              if(library!==undefined&&library!==catalog.libraryId)
+                throw jfReaderError(409,'接收的媒体库已切换');
+              if(url.pathname.startsWith('/api/reading/clip-'))jfWebLocal(req,server.address().port);
+              if(url.pathname==='/api/reading/clip-status'&&req.method==='GET')
+                sendJson(res,{ok:true,library:catalog.libraryId});
+              else if(url.pathname==='/api/reading/clip-lookup'&&req.method==='POST'){
+                const body=await parseBody(req);
+                if(body.kind==='video')sendJson(res,{ok:true,existing:jfVideoImported(body.id)});
+                else{
+                  const book=await jfWebClipLookup(body);
+                  sendJson(res,{ok:true,existing:!!book,id:book?.id||null});
+                }
+              }else if(url.pathname==='/api/reading/clip-video'&&req.method==='POST')
+                sendJson(res,await jfVideoImport(await parseBody(req)));
+              else if(url.pathname==='/api/reading/clip-video'&&req.method==='GET')
+                sendJson(res,jfVideoImportStatus(url.searchParams.get('job')));
+              else if(['/api/reading/import-web','/api/reading/web-preview'].includes(url.pathname)&&req.method==='POST')
                 sendJson(res,await jfWebImport(req,res,server.address().port,url.pathname.endsWith('/web-preview')));
               else if(url.pathname==='/api/reading/web-progress'&&req.method==='GET'){
                 jfWebLocal(req,server.address().port);

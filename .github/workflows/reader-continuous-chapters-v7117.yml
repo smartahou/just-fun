@@ -165,6 +165,10 @@ jobs:
           # The branded Chrome build does not support sideloading by flag.
           python -m playwright install chromium --no-shell
           python tests/web-clipper-v7233.py
+          node tests/douyin-clip-v7239.js
+          node tests/video-import-v7239.js
+          python tests/web-quick-v7239.py
+          python tests/clipper-flow-v7239.py
       - name: Tablet handoff - repeated scans, reconnect and PDF rotation
         run: |
           python tests/relay-repeat-v7229.py

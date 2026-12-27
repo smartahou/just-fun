@@ -50,7 +50,7 @@ def fixture(root, origin):
     assert status == 200 and headers['Content-Type'] == 'application/zip', (status, headers)
     folder = root / 'extension'
     with ZipFile(BytesIO(data)) as archive:
-        assert sorted(archive.namelist()) == ['clipper.js', 'help.html', 'help.js', 'icon128.png',
+        assert sorted(archive.namelist()) == ['clipper.js', 'douyin.js', 'help.html', 'help.js', 'icon128.png',
                                               'icon32.png', 'manifest.json']
         archive.extractall(folder)
     for file in folder.iterdir():
@@ -61,7 +61,7 @@ def fixture(root, origin):
             assert file.read_text(encoding='utf8') == source.read_text(encoding='utf8'), file
     manifest = folder / 'manifest.json'
     package = json.loads(manifest.read_text(encoding='utf8'))
-    assert package['permissions'] == ['activeTab', 'scripting']
+    assert package['permissions'] == ['activeTab', 'scripting', 'storage', 'contextMenus', 'alarms']
     assert package['host_permissions'] == ['http://127.0.0.1/*', 'http://localhost/*']
     assert not {'externally_connectable', 'content_scripts', 'optional_permissions'}.intersection(package)
     package['host_permissions'].append('https://article.test/*')
@@ -102,7 +102,7 @@ def exercise(context, origin, lib):
         with (context.expect_page(timeout=12000) if reason else nullcontext()) as opened:
             worker.evaluate("""async () => {
                 const [tab]=await chrome.tabs.query({active:true,lastFocusedWindow:true});
-                await sendArticle(tab);
+                await sendArticle(tab,'preview');
             }""")
         if reason:
             help_page = opened.value
