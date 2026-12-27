@@ -77,12 +77,17 @@ async function duplicates(){
   const {state,submitted,labels,complete,collect}=setup();
   state.online=true;
   const one=collect(1,'1');
-  await until(()=>submitted.length===1);
-  const two=collect(2,'1');
-  await until(()=>labels[2]==='…');
-  await new Promise(r=>setTimeout(r,30));
-  complete.add('1');
-  await Promise.all([one,two]);
+  let two;
+  try{
+    await until(()=>submitted.length===1);
+    two=collect(2,'1');
+    // The transient ellipsis may already be replaced by shared progress
+    // before the next polling tick. The test owns the completion signal.
+    await until(()=>labels[2]==='50%');
+  }finally{
+    complete.add('1');
+    await Promise.all([one,two]);
+  }
   assert.deepEqual(submitted,['1']);
   assert.equal(labels[1],'✓');
   assert.equal(labels[2],'✓','the second tab must not stay busy');
