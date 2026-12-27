@@ -139,13 +139,13 @@ async function jfPdfJsGetModule(){
   }).catch(err=>{jfPdfJsState.module=null;throw err;});
   return jfPdfJsState.module;
 }
-function jfPdfJsLoadTask(mod,bookId){
+function jfPdfJsLoadTask(mod,bookId,range){
   // PDF.js will otherwise keep streaming the initial GET to EOF even when
   // automatic prefetch is off. Share this policy with both preview paths.
   const worker=new mod.PDFWorker();
   let task;
   try{
-    task=mod.getDocument({worker,url:new URL('/api/reading/pdf?id='+encodeURIComponent(bookId),document.baseURI).href,
+    task=mod.getDocument({worker,range,url:new URL('/api/reading/pdf?id='+encodeURIComponent(bookId),document.baseURI).href,
       cMapUrl:'/api/jf-pdf/cmaps/',cMapPacked:true,standardFontDataUrl:'/api/jf-pdf/standard_fonts/',wasmUrl:'/api/jf-pdf/wasm/',
       disableAutoFetch:true,disableStream:true,rangeChunkSize:65536,isEvalSupported:false});
   }catch(error){worker.destroy();throw error;}
@@ -155,6 +155,7 @@ function jfPdfJsLoadTask(mod,bookId){
   const aborted=new Promise((_,reject)=>{cancel=reject;});
   async function stop(){
     cancel(new DOMException('PDF 载入已取消','AbortError'));
+    range?.abort();
     // A late cancellation can also strand the worker's Terminate reply
     // during image decoding. Only this document owns the worker.
     let timer;
@@ -1388,6 +1389,34 @@ async function jfPdfJsStoredCover(key,url){
     };
   }catch{} // Private browsing / storage denied: the shelf still works in memory.
 }
+// Opening a book often interrupts its cover in the middle of a Range fetch.
+// PDF.js's built-in reader can abort that fetch before its first read has
+// attached a rejection handler. Own only the short-lived preview requests
+// through its public range transport, with an immediate catch on every read.
+function jfPdfJsCoverTask(mod,job){
+  const {id,size}=job.cover.__jfCoverBook;
+  if(!Number.isSafeInteger(size)||size<=0)throw Error('PDF 文件大小无效');
+  const range=new mod.PDFDataRangeTransport(size,null,true);
+  const controller=new AbortController(),signal=controller.signal;
+  range.abort=()=>controller.abort();
+  async function read(begin,end){
+    const headers=new Headers({Range:'bytes='+begin+'-'+(end-1)});
+    const response=await fetch('/api/reading/pdf?id='+encodeURIComponent(id),{headers,signal});
+    if(response.status!==206||response.headers.get('Content-Range')!=='bytes '+begin+'-'+(end-1)+'/'+size)
+      throw Error('PDF 分段读取失败，请刷新书架');
+    const bytes=new Uint8Array(await response.arrayBuffer());
+    if(bytes.length!==end-begin)throw Error('PDF 数据不完整');
+    if(!signal.aborted)range.onDataRange(begin,bytes);
+  }
+  range.requestDataRange=(begin,end)=>{
+    read(begin,end).catch(error=>{
+      if(signal.aborted||jfPdfJsCoverJobs.get(job.cover)!==job)return;
+      console.warn('[PDF封面]',error.message);
+      jfPdfJsCancelCover(job.cover);
+    });
+  };
+  return jfPdfJsLoadTask(mod,id,range);
+}
 function jfPdfJsCancelCover(cover){
   const job=jfPdfJsCoverJobs.get(cover);
   if(!job)return;
@@ -1462,7 +1491,7 @@ async function jfPdfJsRenderCover(job){
   if(!url){
     const pdfjs=await jfPdfJsGetModule();
     if(stale())return;
-    job.task=jfPdfJsLoadTask(pdfjs,cover.__jfCoverBook.id);
+    job.task=jfPdfJsCoverTask(pdfjs,job);
     const canvas=document.createElement('canvas');
     try{
       const doc=await job.task.promise;

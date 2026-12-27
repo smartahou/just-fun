@@ -119,6 +119,44 @@ def late_cancel(page):
     print('PASS in-flight image cancellation, scoped cleanup and duel priority on one slot')
 
 
+def early_cancel(page):
+    # A click on a new book can dispose of the thumbnail during its first
+    # fetch, before PDF.js has issued the corresponding read on the worker.
+    result = page.evaluate("""async()=>{
+      jfPdfJsCoverScope();jfPdfJsResetCovers();jfPdfJsCovers.clear();
+      const original=window.fetch,host=document.createElement('div');
+      document.body.append(host);
+      const calls=[],signals=[];
+      const book=jfBooks[0];
+      const wait=async check=>{
+        for(let i=0;i<300&&!check();i++)await new Promise(resolve=>setTimeout(resolve,20));
+        if(!check())throw Error('cover queue stalled');
+      };
+      try{
+        for(const mode of ['cancel','stale','normal']){
+          const cover=document.createElement('span');host.append(cover);
+          cover.__jfCoverBook=book;
+          window.fetch=(url,options)=>{
+            if(!String(url).includes('/api/reading/pdf?'))return original(url,options);
+            calls.push(options.headers.get('Range'));
+            if(mode==='normal')return original(url,options);
+            signals.push(options.signal);
+            if(mode==='stale')return Promise.resolve(new Response(null,{status:409}));
+            const response=original(url,options);
+            queueMicrotask(()=>jfPdfJsResetCovers(cover));
+            return response;
+          };
+          jfPdfJsQueueCover(cover);
+          await wait(()=>!jfPdfJsCoverWorking&&!jfPdfJsCoverJobs.size);
+          if(!!cover.querySelector('img')!==(mode==='normal'))throw Error('unexpected preview');
+        }
+        return [calls.length>=3&&calls.every(Boolean),signals.length>=2&&signals.every(s=>s.aborted)];
+      }finally{window.fetch=original;jfPdfJsResetCovers(host);host.remove();}
+    }""")
+    assert result == [True, True], result
+    print('PASS early range cancellation, stale preview rejected and next cover rendered')
+
+
 def run(browser, root, lib, size, protected=False, large=False):
     flags = ['--pwd'] if protected else []
     proc, port, log = launch(BUILD, lib, root / ('locked' if protected else 'home'),
@@ -185,6 +223,7 @@ def run(browser, root, lib, size, protected=False, large=False):
         page.evaluate('jfBooksRender()')
         page.locator('.jfBookTile .jfBookCoverImage').first.wait_for()
         print('PASS cancelled running and queued covers release all slots')
+        early_cancel(page)
         page.close()
         for low in [False, True]:
             page = browser.new_page(viewport={'width': 1160, 'height': 800}, has_touch=low)

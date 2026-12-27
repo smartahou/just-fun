@@ -43,7 +43,15 @@
 - 连接期间立即从地址栏取走票据，最多暂存最后一次扫码。等本次连接处理结束再校验，过期票据保持当前会话不变。再次接入有效的新会话仍会重建阅读器。服务端验证规则不变。
 - `tests/relay-repeat-v7229.py` 增加对工作区读取的可控暂停，加载中重扫旧码在旧构建触发 `scan reloaded the opening reader`，修复后连续两次通过，另保留完全打开后重扫、断网重连、第二标签页接管和原文件校验。临时延迟正文场景也已复测通过。
 - 修复后重新运行上表中五个 v7237 脚本的普通规模，以及 `relay-v7228.py`、`relay-anchor-v7229.py`、`remote-scope-v7230.py`、`remote-v7230.py`、`remote-reconnect.py`、`remote-panel.py`，均通过。
-- 重新执行 `node scripts/build.js`，最终工作区 `sourceSha256` 为 `da13857f9dca1427c4c96327650440fe02afd06d83071003d002d69ee3804b1d`。
+- 重新执行 `node scripts/build.js`，本次接力修复的工作区 `sourceSha256` 为 `da13857f9dca1427c4c96327650440fe02afd06d83071003d002d69ee3804b1d`。
+
+## 同版本封面请求取消修复
+
+- [接力回归](https://github.com/smartahou/just-fun/actions/runs/52109736475) 的交接、进度与权限断言通过，随后收集到未处理的 `AbortError`，同一提交重跑仍有异常。Chromium 三倍 CPU 降速重现，记录到桌面端 PDF.js 的 `PDFFetchStreamRangeReader.cancel`。封面还在申请数据时立即打开书籍，取消可能早于库内准备好接收拒绝的读取操作。
+- 书架与对决封面改用 PDF.js 公开的 `PDFDataRangeTransport`，每次分段请求立即处理失败，校验 206、范围、文件大小和实际响应字节数。取消时中止同一封面的所有请求。未过滤浏览器异常，保留阅读器、书桌预览和 PDF.js 版本。
+- `pdf-budget-v7237.py` 和 `--large` 通过，补测首个请求中途取消、409 后不显示错误封面、下一任务成功绘制。临时压测 96 次封面抢先取消，共发起 387 个请求，均带 Range，队列清空，未捕获到未处理的拒绝。三倍 CPU 降速的接力测试复跑两次通过。
+- 封面修复后复跑通过的脚本包括 `book-scale-v7237.py`、`relay-v7228.py`、`relay-repeat-v7229.py`、`relay-anchor-v7229.py`、`pdf-scan-flow-v7227.py`、`surface-items-v7230.py`、`bookshelf-repair-v654.py`、`pdf-scroll-v661.py`、`pdf-pinch-v664.py`、`bookshelf-ux-v653.py`、`remote-v7230.py`、`pdf-spread-latency-v678.py`。
+- `node scripts/build.js` 通过，最终工作区 `sourceSha256` 为 `4cc5fcc82bf9079d76eeb4fd99113df827de92c14cb2dcf077970157ce7929c2`。
 
 ## 影响面及未测范围
 
