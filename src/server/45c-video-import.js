@@ -115,14 +115,25 @@ async function jfVideoCheckMp4(handle,length){
 async function jfVideoDownload(url,handle,progress,signal,budget){
   for(let hop=0;hop<=4;hop++){
     signal.throwIfAborted();
+    let firstResponse,timedOut=false;
     const response=await new Promise((resolve,reject)=>{
       const req=require('node:https').get(url,{
         agent:false,lookup:jfWebLookup,signal,rejectUnauthorized:true,
         headers:{Accept:'video/mp4, application/octet-stream','Accept-Encoding':'identity','User-Agent':'Just-Fun/1.0'}
       },resolve);
+      const timeout=()=>{
+        if(timedOut)return;
+        timedOut=true;
+        const error=new JfVideoImportError('视频下载超时，请重试');
+        req.destroy(error);
+        reject(error);
+      };
       req.once('error',reject);
-      req.setTimeout(20000,()=>req.destroy(new Error('timeout')));
-    });
+      // Socket inactivity alone does not cover DNS or the initial connection.
+      // Bound this hop so a silent host cannot consume all fallback time.
+      firstResponse=setTimeout(timeout,20000);
+      req.setTimeout(20000,timeout);
+    }).finally(()=>clearTimeout(firstResponse));
     try{
       const {statusCode:status,headers}=response;
       if([301,302,303,307,308].includes(status)&&headers.location){
@@ -152,6 +163,12 @@ async function jfVideoDownload(url,handle,progress,signal,budget){
         throw new JfVideoImportError('视频下载不完整');
       await jfVideoCheckMp4(handle,progress.bytes);
       return;
+    }catch(error){
+      if(signal.aborted)throw signal.reason;
+      if(timedOut)throw new JfVideoImportError('视频下载超时，请重试');
+      if(error.code==='ECONNRESET'||error.code==='ERR_STREAM_PREMATURE_CLOSE')
+        throw new JfVideoImportError('视频下载中断，请重试');
+      throw error;
     }finally{response.destroy();}
   }
   throw new JfVideoImportError('视频直链跳转次数过多');

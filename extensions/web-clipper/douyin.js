@@ -71,7 +71,11 @@ async function readDouyin(expectedUrl){
        video.closest('[data-private="true"],[data-private="1"],[data-allow-download="false"],[data-allow-download="0"],'+
          '[data-download-disabled="true"],[data-download-disabled="1"],[data-drm="true"]')||
        root?.querySelector('[data-e2e="video-download"][disabled],[title*="禁止下载"],[aria-label*="禁止下载"]'))return {error:'restricted'};
-    return {video,root,id,single:players.length===1};
+    // SPA feeds can recycle a video element before updating its work ID.
+    // Keep these values here solely for identity checks, never for download.
+    return {video,root,id,single:players.length===1,bound:chosen.id,
+      source:video.currentSrc||video.src,declared:video.getAttribute('src'),
+      stream:video.srcObject,poster:video.poster};
   }
   const start=identify();
   if(start.error)return start;
@@ -96,7 +100,7 @@ async function readDouyin(expectedUrl){
   async function publicDetail(url){
     const controller=new AbortController(),timer=setTimeout(()=>controller.abort(),5000);
     try{
-      const response=await fetch(url,{method:'GET',mode:'same-origin',credentials:'omit',
+      const response=await fetch(url,{method:'GET',mode:'same-origin',credentials:'omit',cache:'no-store',
         redirect:'error',referrerPolicy:'no-referrer',signal:controller.signal});
       if([401,403,451].includes(response.status))return {error:'restricted'};
       const limit=2*1024*1024;
@@ -121,6 +125,7 @@ async function readDouyin(expectedUrl){
 
   // Public hydration data may hold a real URL even when the media element
   // plays a local blob. Parse inert JSON only, with bounded work and no eval.
+  const inspected=new WeakMap();
   function records(){
     const found=[];
     let budget=4*1024*1024,nodes=40000;
@@ -129,6 +134,8 @@ async function readDouyin(expectedUrl){
       let raw=script.textContent.trim();
       if(!raw||raw.length>budget)continue;
       budget-=raw.length;
+      if(inspected.get(script)===raw)continue;
+      inspected.set(script,raw);
       try{
         if(/^%(?:7b|5b)/i.test(raw))raw=decodeURIComponent(raw);
         const stack=[parse(raw)];
@@ -145,7 +152,7 @@ async function readDouyin(expectedUrl){
     }
     return found;
   }
-  const details=records();
+  let details=records();
   const yes=x=>x===true||x===1||x==='1'||x==='true';
   const no=x=>x===false||x===0||x==='0'||x==='false';
   function restricted(data){
@@ -154,11 +161,13 @@ async function readDouyin(expectedUrl){
         data.is_drm,data.isDrm,data.encrypted,data.is_encrypted].some(yes)||
       Number(data.private_status??data.privateStatus)>0||data.drm_info||data.drmInfo);
   }
+  function variants(v){
+    return [v?.bit_rate,v?.bitRate,v?.bitRateList].filter(Array.isArray).flat();
+  }
   function blocked(entry){
     const v=entry.video;
     if([entry,entry.status,entry.video_control,entry.videoControl,entry.aweme_control,v,v?.play_addr,v?.playAddr].some(restricted))return true;
-    const variants=v?.bit_rate||v?.bitRate||v?.bitRateList;
-    return Array.isArray(variants)&&variants.some(stream=>stream&&[stream,stream.play_addr,stream.playAddr].some(restricted));
+    return variants(v).some(stream=>stream&&[stream,stream.play_addr,stream.playAddr].some(restricted));
   }
   if(details.some(blocked))return {error:'restricted'};
   const url=detailUrl();
@@ -168,8 +177,15 @@ async function readDouyin(expectedUrl){
     if([...document.querySelectorAll(login)].some(visible))return {error:'restricted'};
     const now=identify();
     if(now.error==='restricted')return now;
-    if(now.id!==id||now.video!==video)return {error:'changed'};
+    if(now.id!==id||now.video!==video||now.root!==root||now.stream!==start.stream||
+       start.bound&&now.bound!==start.bound||start.source&&now.source!==start.source||
+       start.declared&&now.declared!==start.declared||
+       start.poster&&now.poster&&now.poster!==start.poster)return {error:'changed'};
     if(result?.error)return result;
+    // A restriction or another rendition may have arrived during the GET.
+    const updates=records();
+    if(updates.some(blocked))return {error:'restricted'};
+    if(updates.length)details=updates.concat(details);
     if(result?.record){
       if(blocked(result.record))return {error:'restricted'};
       details.unshift(result.record);
@@ -180,9 +196,7 @@ async function readDouyin(expectedUrl){
   let bitrate=0;
   const streams=[];
   for(const {video:v} of details){
-    const variants=v?.bit_rate||v?.bitRate||v?.bitRateList;
-    if(!Array.isArray(variants))continue;
-    for(const stream of variants){
+    for(const stream of variants(v)){
       const raw=stream?.bit_rate??stream?.bitRate??stream?.bitrate;
       if(typeof raw!=='number'&&typeof raw!=='string')continue;
       const value=Number(raw);
@@ -193,13 +207,20 @@ async function readDouyin(expectedUrl){
   }
   if(!bitrate)return {error:'quality'};
   const urls=new Set();
+  // Only explicit Unix times are unambiguous. A short TTL is not a date.
+  const now=Date.now();
+  function expired(value){
+    const stamp=String(value);
+    return /^\d{10}(?:\d{3})?$/.test(stamp)&&Number(stamp)*(stamp.length===10?1000:1)<=now;
+  }
   function add(raw){
     if(urls.size>=6||typeof raw!=='string'||raw.length>4096||/[\x00-\x1f\\]/.test(raw)||!/^https:\/\//i.test(raw))return;
     try{
       const url=new URL(raw);
       if(url.port||url.username||url.password||!/(^|\.)douyinvod\.com$/.test(url.hostname)||
          /\.(?:m3u8|mpd)$/i.test(url.pathname))return;
-      for(const name of url.searchParams.keys()){
+      for(const [name,value] of url.searchParams){
+        if(/^(?:expires?|x-expires|expire_time)$/i.test(name)&&expired(value))return;
         if(/^(?:msToken|a_bogus|x-bogus|verifyFp|webid|device_id|uifid|cookie|session_?id|authorization|access_token|csrf_token|passport_csrf_token)$/i.test(name))return;
       }
       url.hash='';
@@ -208,6 +229,7 @@ async function readDouyin(expectedUrl){
   }
   for(const stream of streams){
     const addr=stream.play_addr||stream.playAddr;
+    if(expired(addr?.url_expire??addr?.urlExpire))continue;
     const list=addr?.url_list||addr?.urlList;
     if(!Array.isArray(list))continue;
     add(list[1]);

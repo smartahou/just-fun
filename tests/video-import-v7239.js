@@ -32,13 +32,19 @@ async function trial(hash,run){
   const requests=[],responses=[],lookups=[];
   const lookup=(host,_,done)=>{
     lookups.push(host);
+    // Use the real ClientRequest with a synthetic resolver that never
+    // supplies an address. No socket can connect and no DNS traffic leaves.
+    if(host==='stalled.douyinvod.com')return;
     const answers=[{address:'93.184.216.34',family:4}];
     if(host.startsWith('private.'))answers.push({address:'192.168.0.11',family:4});
     done(null,answers);
   };
   function get(url,opts,resolve){
+    if(url.hostname==='stalled.douyinvod.com')return require('node:https').get(url,opts,resolve);
     const req=new EventEmitter();
-    req.setTimeout=ms=>assert.equal(ms,20000);
+    let idle,stream;
+    req.setTimeout=(ms,callback)=>{assert.equal(ms,20000);idle=callback;};
+    req.destroy=error=>{req.emit('error',error);stream?.destroy(error);};
     queueMicrotask(()=>{
       assert.equal(opts.agent,false);
       assert.equal(opts.rejectUnauthorized,true);
@@ -49,15 +55,19 @@ async function trial(hash,run){
         assert(reply,'unexpected network request');
         requests.push(url.href);
         if(reply.error)return req.emit('error',reply.error);
-        const stream=Readable.from(reply.chunks||[reply.data||movie()]);
+        stream=reply.idle?new Readable({read(){}}):Readable.from(reply.chunks||[reply.data||movie()]);
         stream.statusCode=reply.status||200;
         stream.headers={'content-type':'video/mp4',...reply.headers};
         resolve(stream);
+        if(reply.idle){
+          stream.push(movie().subarray(0,20));
+          setTimeout(idle,5);
+        }
       });
     });
     return req;
   }
-  const c=vm.createContext({fs:Object.create(fs),path,crypto,process,Buffer,URL,AbortSignal,setImmediate,setTimeout,
+  const c=vm.createContext({fs:Object.create(fs),path,crypto,process,Buffer,URL,AbortSignal,setImmediate,setTimeout,clearTimeout,
     require:name=>name==='node:https'?{get}:name==='node:dns'?{lookup}:require(name),
     targetDir:root,CACHE_DIR:cache,DATA_FILE:main,DATA_BACKUP_FILE:main+'.bak',DATA_DIR:path.join(root,'data'),
     HASH_ENABLED:hash,PWD_ENABLED:hash,VAULT_SALT_FILE:path.join(cache,'vault.json'),
@@ -85,6 +95,51 @@ async function trial(hash,run){
     assert.equal(responses.length,0);
     assert(!fs.readdirSync(cache).some(name=>name.endsWith('.part')));
   }finally{fs.rmSync(root,{recursive:true,force:true});}
+}
+async function interruptions({c,read,root,cache,requests,responses,lookups,wait}){
+  const fallback='https://v5-web.douyinvod.com/backup';
+  // Compress the clock rather than waiting three minutes for a stalled DNS
+  // answer. Keep the per-attempt wait shorter than the overall task budget.
+  c.setTimeout=(fn,ms)=>setTimeout(fn,ms===20000?30:ms);
+  c.AbortSignal={timeout(ms){assert.equal(ms,180000);return AbortSignal.timeout(500);}};
+  responses.push({data:movie()});
+  const result=await wait(c.jfVideoImport(body('100',['https://stalled.douyinvod.com/video',fallback])).job);
+  assert.equal(lookups[0],'stalled.douyinvod.com');
+  assert.equal(result.stage,'done','a stalled DNS answer must not starve the same-quality fallback');
+  assert.equal(requests[0],fallback);
+  const bytes=movie();
+  async function* broken(){
+    yield Buffer.alloc(bytes.length+300,1);
+    throw Object.assign(Error('reset '+cdn),{code:'ECONNRESET'});
+  }
+  responses.push({chunks:broken()},{idle:true},{data:bytes.subarray(0,80),headers:{'content-length':String(bytes.length)}},
+    {data:bytes});
+  const recovered=await wait(c.jfVideoImport(body('101',[cdn,cdn+'2',cdn+'3',fallback])).job);
+  assert.equal(recovered.stage,'done');
+  assert.equal(recovered.bytes,bytes.length);
+  assert.equal(recovered.total,bytes.length);
+  const item=read('catalog.items.find(x=>x.douyinId==="101")');
+  assert.deepEqual(fs.readFileSync(path.join(root,item.managedName)),bytes,'failed downloads must leave no trailing bytes');
+  responses.push({idle:true});
+  const timeout=await wait(c.jfVideoImport(body('102')).job);
+  assert.equal(timeout.stage,'failed');
+  assert.match(timeout.error,/超时/);
+  assert.equal(read('catalog.items.length'),2);
+  assert(!fs.readdirSync(cache).some(name=>name.endsWith('.part')));
+  responses.push({data:bytes});
+  assert.equal((await wait(c.jfVideoImport(body('102')).job)).stage,'done','an explicit retry should work');
+  assert.equal(read('catalog.items.length'),3);
+  responses.push({chunks:broken()});
+  const reset=await wait(c.jfVideoImport(body('103')).job);
+  assert.equal(reset.stage,'failed');
+  assert.match(reset.error,/中断/);
+  c.AbortSignal={timeout(ms){assert.equal(ms,180000);return AbortSignal.timeout(10);}};
+  const sent=requests.length;
+  const expired=await wait(c.jfVideoImport(body('104',['https://stalled.douyinvod.com/wait',fallback])).job);
+  assert.equal(expired.stage,'failed');
+  assert.match(expired.error,/超时/);
+  assert.equal(requests.length,sent,'do not start a fallback after the whole job expires');
+  assert.equal(read('catalog.items.length'),3);
 }
 async function success(ctx){
   const {c,read,root,cache,requests,responses,lookups,wait}=ctx;
@@ -176,5 +231,6 @@ async function failures({c,read,root,requests,responses,wait}){
   await trial(false,success);
   await trial(true,success);
   await trial(false,failures);
-  console.log('PASS Douyin public MP4: HTTPS/DNS, fallback, stream limits, video validation, deduplication, original/Hash publication and rollback');
+  await trial(false,interruptions);
+  console.log('PASS Douyin public MP4: HTTPS/DNS, deadlines, interrupted transfer fallback, stream limits, video validation, deduplication, original/Hash publication and rollback');
 })().catch(error=>{console.error(error);process.exitCode=1;});

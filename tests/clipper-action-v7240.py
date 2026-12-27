@@ -1,0 +1,158 @@
+"""Trigger the installed MV3 action via Chromium's shortcut UI and activeTab.
+
+Run after building, with Playwright's full Chromium and FFmpeg. All profiles,
+library files and synthetic pages are disposable. The extension ZIP is untouched.
+"""
+from io import BytesIO
+import json
+from pathlib import Path
+import re
+import runpy
+import subprocess
+from tempfile import TemporaryDirectory
+from zipfile import ZipFile
+
+from playwright.sync_api import expect, sync_playwright
+from isolated import BUILD, launch, sha, stop, urlopen
+
+
+ARTICLE = 'https://article.test/spring'
+FEED = 'https://www.douyin.com/recommend'
+WORK = '7390102030405060708'
+CDN = 'https://v3-web.douyinvod.com/'
+VIDEO = {'aweme_id': WORK, 'desc': '春日样片', 'video': {'bit_rate': [
+    {'bit_rate': rate, 'play_addr': {'url_list': [CDN + name]}}
+    for rate, name in [(900, 'low'), (11000, 'high-b'), (1900, 'medium')]
+]}}
+
+
+def configure_shortcut(context):
+    settings = context.new_page()
+    settings.goto('chrome://extensions/shortcuts')
+    settings.locator('cr-icon-button#edit').click()
+    settings.keyboard.press('Control+Shift+Y')
+    expect(settings.get_by_role('textbox')).to_have_value(re.compile(r'Ctrl\s*\+\s*Shift\s*\+\s*Y'))
+    settings.close()
+
+
+def trigger(source, worker):
+    # No source host permissions. Navigation to the other origin must also
+    # revoke the previous activeTab grant, even when reusing the same tab.
+    tab_id, url = worker.evaluate("""async () => {
+      const [tab] = await chrome.tabs.query({active:true,lastFocusedWindow:true});
+      return [tab.id,tab.url ?? null];
+    }""")
+    assert url is None, url
+    # Playwright keyboard.press alone misses the browser-level accelerator.
+    # Send a native key code as well as CDP's virtual key code to dispatch it.
+    cdp = source.context.new_cdp_session(source)
+    try:
+        for event in ('rawKeyDown', 'keyUp'):
+            cdp.send('Input.dispatchKeyEvent', dict(type=event, key='Y', code='KeyY',
+                     windowsVirtualKeyCode=ord('Y'), nativeVirtualKeyCode=ord('Y'), modifiers=2 | 8))
+    finally:
+        cdp.detach()
+    for _ in range(100):
+        state = worker.evaluate("""async tabId => {
+          const tab = await chrome.tabs.get(tabId);
+          return [tab.active,tab.url,await chrome.action.getBadgeText({tabId}),
+                  await chrome.action.getTitle({tabId}),observedClicks,activatedTabs];
+        }""", tab_id)
+        active, granted, badge, title, clicks, activated = state
+        assert active and not activated, state
+        if badge in ('✓', '!') and clicks:
+            break
+        source.wait_for_timeout(100)
+    assert granted == source.url and clicks == [source.url] and badge == '✓', state
+    return title
+
+
+def exercise(context, root, origin, library):
+    worker = context.service_workers[0] if context.service_workers else context.wait_for_event('serviceworker')
+    assert worker.evaluate('chrome.action.onClicked.hasListeners()')
+    configure_shortcut(context)
+    unexpected = []
+
+    def intercept(route):
+        url = route.request.url
+        if url.startswith((origin + '/', 'chrome-extension://')):
+            route.continue_()
+        elif url == ARTICLE:
+            route.fulfill(content_type='text/html; charset=utf-8', body=(
+                '<title>河畔的春天</title><article><p>河边的杨树长出了第一片叶子，'
+                '附近的居民带着孩子来散步。晚霞从桥的一端飘到了另一端。</p></article>'))
+        elif url == FEED:
+            route.fulfill(content_type='text/html; charset=utf-8', body=(
+                f'<div data-e2e="feed-active-video" data-aweme-id="{WORK}"><video></video></div>'
+                f'<script type="application/json">{json.dumps(VIDEO)}</script>'))
+        else:
+            unexpected.append(url)
+            route.abort()
+
+    context.route('**/*', intercept)
+    app = context.new_page()
+    app.goto(origin + '/')
+    app.wait_for_function("document.documentElement.dataset.jfQuickClip==='1' && !document.body.classList.contains('jfBooting')")
+    source = context.new_page()
+    source.goto(ARTICLE)
+    source.bring_to_front()
+    # Observe native events only. Do not call the worker's collection functions.
+    worker.evaluate("""() => {
+      globalThis.observedClicks = [];
+      globalThis.activatedTabs = [];
+      chrome.action.onClicked.addListener(tab => observedClicks.push(tab.url));
+      chrome.tabs.onActivated.addListener(({tabId}) => activatedTabs.push(tabId));
+    }""")
+    with app.expect_request('**/api/reading/import-web') as saved:
+        assert '文章已收藏' in trigger(source, worker)
+    payload = saved.value.post_data_json
+    assert payload['url'] == ARTICLE and payload['quick'] and '杨树' in payload['html'], payload
+    assert len(list(library.rglob('*.epub'))) == 1
+    expect(app.locator('#jfReader')).to_be_hidden()
+    expect(app.locator('#jfWebDialog')).to_be_hidden()
+
+    source.goto(FEED)
+    worker.evaluate('observedClicks.length = 0')
+    with app.expect_request('**/api/reading/clip-video') as saved:
+        assert '最高码率视频已存入媒体库' in trigger(source, worker)
+    payload = saved.value.post_data_json
+    assert payload['id'] == WORK and payload['bitrate'] == 11000 and payload['urls'] == [CDN + 'high-b'], payload
+    assert (root / 'requests').read_text().splitlines() == [CDN + 'high-b']
+    [movie] = library.glob('*.mp4')
+    assert sha(movie) == sha(root / 'fixture.mp4')
+    assert not unexpected, unexpected
+
+
+if __name__ == '__main__':
+    with TemporaryDirectory(prefix='jf-architecture-test-native-action-') as tmp, sync_playwright() as pw:
+        root = Path(tmp)
+        library = root / 'library'
+        library.mkdir()
+        subprocess.run(['ffmpeg', '-loglevel', 'error', '-nostdin', '-f', 'lavfi', '-i',
+                        'testsrc2=size=160x284:rate=8:duration=1', '-an', '-c:v', 'mpeg4',
+                        str(root / 'fixture.mp4')], check=True, timeout=20)
+        # Same local-only HTTPS transport as the end-to-end clipper regression.
+        prelude = runpy.run_path(str(Path(__file__).with_name('clipper-flow-v7239.py')))['PRELUDE']
+        script = root / 'douyin.js'
+        script.write_bytes(b"'use strict';\n" + prelude.encode() + BUILD.read_bytes())
+        proc, port, log = launch(script, library, root / 'home')
+        try:
+            origin = f'http://127.0.0.1:{port}'
+            status, _, data = urlopen(origin + '/api/reading/web-clipper.zip')
+            assert status == 200
+            ext = root / 'extension'
+            with ZipFile(BytesIO(data)) as archive:
+                archive.extractall(ext)
+            manifest = json.loads((ext / 'manifest.json').read_text(encoding='utf8'))
+            assert manifest['host_permissions'] == ['http://127.0.0.1/*', 'http://localhost/*']
+            assert 'activeTab' in manifest['permissions'] and 'tabs' not in manifest['permissions']
+            assert not manifest.get('optional_host_permissions')
+            with pw.chromium.launch_persistent_context(
+                root / 'profile', channel='chromium', headless=True,
+                args=['--no-sandbox', '--disable-background-networking', '--disable-extensions-except=' + str(ext),
+                      '--load-extension=' + str(ext), '--host-resolver-rules=MAP * ~NOTFOUND, EXCLUDE localhost, EXCLUDE 127.0.0.1']
+            ) as context:
+                exercise(context, root, origin, library)
+        finally:
+            stop(proc, log)
+    print('PASS original ZIP, native Chromium action, activeTab grant and revocation, quiet EPUB and highest-only feed MP4')

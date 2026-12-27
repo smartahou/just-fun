@@ -1,0 +1,128 @@
+'use strict';
+// Exercise the real MV3 worker with a controllable browser, receiver and network.
+// The platform-specific DOM reader and full ZIP are covered in the browser tests.
+const assert = require('node:assert/strict');
+const {webcrypto} = require('node:crypto');
+const {readFileSync} = require('node:fs');
+const vm = require('node:vm');
+const workerSource = ['douyin.js','clipper.js'].map(name=>
+  readFileSync(require.resolve('../extensions/web-clipper/'+name),'utf8')).join('\n');
+const local={id:100,windowId:1,url:'http://localhost:3456/',status:'complete'};
+async function until(test){
+  for(let i=0;i<150&&!test();i++)await new Promise(resolve=>setTimeout(resolve,4));
+  assert(test(),'expected worker progress');
+}
+function setup(){
+  const events={addListener(){}},state={},labels={},pages={},store={},submitted=[],complete=new Set();
+  let statusGate=Promise.resolve();
+  const chrome={
+    storage:{session:{
+      get:async key=>structuredClone(key?{[key]:store[key]}:store),
+      set:async values=>Object.assign(store,structuredClone(values)),
+      remove:async key=>{delete store[key];},getBytesInUse:async()=>0
+    }},
+    runtime:{onInstalled:events,onMessage:events},contextMenus:{onClicked:events},
+    action:{onClicked:events,setBadgeText:async({tabId,text})=>{labels[tabId]=text;},
+      setBadgeBackgroundColor:async()=>{},setTitle:async()=>{}},
+    alarms:{onAlarm:events,get:async()=>true},
+    tabs:{onRemoved:events,onUpdated:events,query:async()=>state.online?[local]:[],get:async id=>pages[id]},
+    scripting:{executeScript:async({target:{tabId},func,args})=>{
+      const answer=result=>[{result,documentId:'doc'+tabId}];
+      if(func.name==='readDouyin'){
+        const id=pages[tabId].work;
+        return answer({clip:{id,url:'https://www.douyin.com/video/'+id,title:'合成视频 '+id,bitrate:9180000}});
+      }
+      if(func.name==='readArticle')return answer({clip:{url:pages[tabId].url,html:'<article>test</article>'}});
+      assert.equal(tabId,local.id);
+      const [,action,,body]=args;
+      if(action==='probe')return answer({quick:true});
+      if(action==='clip-status'){
+        state.started=true;await statusGate;
+        return answer({ok:true,library:'a'.repeat(24)});
+      }
+      if(action==='clip-lookup')return answer({ok:true,existing:false});
+      if(action==='import-web'){submitted.push('article');return answer({ok:true,id:'b'.repeat(16)});}
+      if(action==='saved')return answer({ok:true});
+      if(action==='clip-video'){
+        submitted.push(body.id);
+        return answer({ok:true,job:body.id});
+      }
+      if(action.startsWith('clip-video?job=')){
+        const id=action.split('=')[1];
+        return answer({ok:true,stage:complete.has(id)?'done':'downloading',bytes:1,total:2});
+      }
+      throw Error('unexpected '+action);
+    }}
+  };
+  const worker=vm.createContext({chrome,URL,crypto:webcrypto,TextEncoder,importScripts(){},setTimeout:fn=>setTimeout(fn,5)});
+  vm.runInContext(workerSource,worker);
+  function collect(tabId,work){
+    const url=work?'https://www.douyin.com/recommend':'https://article.test/story';
+    const tab=pages[tabId]={id:tabId,url,work};
+    return worker.sendArticle({...tab},'save');
+  }
+  return {worker,state,submitted,pages,labels,complete,collect,pause:()=>{statusGate=new Promise(r=>{state.resume=r;});}};
+}
+async function swipe(){
+  const {state,submitted,pages,complete,collect,pause}=setup();
+  state.online=true;pause();
+  complete.add('1');complete.add('2');
+  const saving=collect(1,'1');
+  await until(()=>state.started);
+  pages[1].work='2';state.resume();
+  await saving;
+  assert.deepEqual(submitted,['1'],'do not capture the next video while waiting for the local app');
+}
+async function duplicates(){
+  const {state,submitted,labels,complete,collect}=setup();
+  state.online=true;
+  const one=collect(1,'1');
+  await until(()=>submitted.length===1);
+  const two=collect(2,'1');
+  await until(()=>labels[2]==='…');
+  await new Promise(r=>setTimeout(r,30));
+  complete.add('1');
+  await Promise.all([one,two]);
+  assert.deepEqual(submitted,['1']);
+  assert.equal(labels[1],'✓');
+  assert.equal(labels[2],'✓','the second tab must not stay busy');
+}
+async function offlineDuplicates(){
+  const {worker,state,submitted,labels,complete,collect}=setup();
+  await collect(1,'1');
+  await collect(2,'1');
+  assert.equal((await worker.queued()).length,1);
+  state.online=true;complete.add('1');
+  await worker.flush();
+  assert.deepEqual(submitted,['1']);
+  assert.equal(labels[1],'✓');
+  assert.equal(labels[2],'✓');
+}
+async function backlog(){
+  const {worker,state,submitted,complete,collect}=setup();
+  for(const id of [1,2,3])await collect(id,String(id));
+  await collect(4);
+  state.online=true;
+  const flush=worker.flush();
+  let first,second;
+  try{
+    await until(()=>submitted.length>=3);
+    first=[...submitted];
+    complete.add('1');
+    await until(()=>submitted.includes('3'));
+    second=[...submitted];
+  }finally{
+    for(const id of ['1','2','3'])complete.add(id);
+    await flush;
+  }
+  assert.equal(submitted.length,4);
+  assert.deepEqual(first.sort(),['1','2','article'],'a slow video should not block the other slots');
+  assert(second.includes('3'),'fill a freed slot immediately');
+  assert.equal((await worker.queued()).length,0);
+}
+(async()=>{
+  for(const test of [swipe,duplicates,offlineDuplicates,backlog]){
+    try{await test();console.log('PASS',test.name);}
+    catch(error){console.error('FAIL',test.name,error);process.exitCode=1;}
+  }
+})().catch(error=>{console.error(error);process.exitCode=1;});

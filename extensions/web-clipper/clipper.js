@@ -148,7 +148,7 @@ function help(reason){
   return chrome.tabs.create({url:chrome.runtime.getURL('help.html#'+reason)});
 }
 const session=chrome.storage.session;
-const running=new Map();
+const running=new Map(),waiting=new Map(),adding=new Map();
 // The recommendation feed can switch works without changing its URL.
 const latest=new Map();
 const wait=ms=>new Promise(resolve=>setTimeout(resolve,ms));
@@ -156,13 +156,24 @@ async function digest(value){
   const bytes=await crypto.subtle.digest('SHA-256',new TextEncoder().encode(value));
   return Array.from(new Uint8Array(bytes),byte=>byte.toString(16).padStart(2,'0')).join('');
 }
-async function badge(source,text,title,color='#196958'){
+// One library operation may have been requested from several tabs.
+function subscribe(item,{tabId,fingerprint,request}){
+  const recipient={tabId,fingerprint,request};
+  if(tabId===item.tabId)Object.assign(item,recipient);
+  else{
+    item.followers=(item.followers||[]).filter(row=>row.tabId!==tabId).slice(-11);
+    item.followers.push(recipient);
+  }
+}
+function badge(source,text,title,color='#196958'){
+  return Promise.all([source,...(source.followers||[])].map(tab=>paint(tab,source,text,title,color)));
+}
+async function paint({tabId,fingerprint,request},source,text,title,color){
   try{
-    const {tabId,fingerprint}=source;
     const tab=await chrome.tabs.get(tabId);
     // No badges from an old page after navigation, including SPA swipes.
     if(!tab.url||await digest(tab.url)!==fingerprint||
-       latest.has(tabId)&&latest.get(tabId)!==source.request)return;
+       latest.has(tabId)&&latest.get(tabId)!==request)return;
     if(source.video&&source.clip){
       if(source.clip.bitrate)title+=' · '+Math.round(source.clip.bitrate/1000)+' kbps';
       if(source.clip.title)title+=' · '+source.clip.title.slice(0,48);
@@ -218,7 +229,7 @@ async function wakeLater(){
 }
 async function queued(){
   const data=await session.get(null);
-  return Object.entries(data).filter(([key])=>key.startsWith('clip:'));
+  return Object.entries(data).filter(([key])=>key.startsWith('clip:')).sort((a,b)=>a[1].created-b[1].created);
 }
 async function later(item){
   await wakeLater();
@@ -242,11 +253,35 @@ async function videoResult(target,key,item,restarted=false){
   await session.set({[key]:item});
   return videoResult(target,key,item,true);
 }
-async function deliver(key,item,target,mode='auto'){
-  if(running.has(key))return;
-  running.set(key,item);
+// Match the two video slots and one book writer on the receiver. Keep
+// waiting jobs removable and start the next one as soon as a slot opens.
+function pump(){
+  let videos=2,articles=1;
+  for(const item of running.values())if(item.video)videos--;else articles--;
+  for(const [key,row] of waiting){
+    if(row.item.video?videos<=0:articles<=0)continue;
+    if(row.item.video)videos--;else articles--;
+    waiting.delete(key);
+    running.set(key,row.item);
+    deliver(key,row.item,row.target,row.mode).then(row.resolve,row.reject).finally(()=>{
+      running.delete(key);
+      pump();
+    });
+  }
+}
+function schedule(key,item,target,mode='auto'){
+  if(!target||item.library&&item.library!==target.library)return later(item);
+  return new Promise((resolve,reject)=>{
+    waiting.set(key,{item,target,mode,resolve,reject});
+    pump();
+  });
+}
+async function deliver(key,item,target,mode){
   try{
-    if(!target||item.library&&item.library!==target.library)return await later(item);
+    if(item.expires<=Date.now()){
+      await session.remove(key);
+      return await problem(item,'待导入内容已过期，请在原页重新收藏');
+    }
     item.library=target.library;
     await session.set({lastLibrary:target.library,[key]:item});
     const {video,clip}=item;
@@ -265,7 +300,7 @@ async function deliver(key,item,target,mode='auto'){
   }catch{
     if((await session.get(key))[key])await later(item);
     else if(mode==='read')await help('changed');
-  }finally{running.delete(key);}
+  }
 }
 
 let draining;
@@ -274,41 +309,54 @@ async function flush(){
   draining=(async()=>{
     const rows=await queued();
     if(!rows.length)return;
-    const matches=await receivers();
+    const matches=await receivers(),tasks=[];
     for(const [key,record] of rows){
-      if(running.has(key))continue;
+      if(assigned(key))continue;
       const item=(await session.get(key))[key];
-      if(!item||item.created!==record.created)continue;
+      if(!item||item.created!==record.created||assigned(key))continue;
       if(item.expires<=Date.now()){
         await session.remove(key);
         await problem(item,'待导入内容已过期，请在原页重新收藏');
         continue;
       }
       const targets=matches.filter(target=>!item.library||item.library===target.library);
-      if(targets.length===1)await deliver(key,item,targets[0]);
+      if(targets.length===1)tasks.push(schedule(key,item,targets[0]));
     }
+    await Promise.all(tasks);
     if((await queued()).length)await wakeLater();
   })().finally(()=>{draining=null;});
   return draining;
 }
+function assigned(key){
+  return running.get(key)||waiting.get(key)?.item||adding.get(key);
+}
 async function enqueue(item,target,mode){
-  const {clip,video}=item;
+  const {clip}=item;
   const key='clip:'+await digest(JSON.stringify([item.library,clip.url,clip.selection?clip.html:'']));
-  const active=running.get(key);
+  const active=assigned(key);
   if(active){
-    if(active.tabId===item.tabId)active.request=item.request;
+    subscribe(active,item);
     return badge(item,'…','正在导入此内容','#155783');
   }
-  const previous=(await session.get(key))[key];
-  if(!previous&&((await queued()).length>=12||await session.getBytesInUse(null)>5*1024*1024))
-    return problem(item,'待导入已满 · 右键扩展可管理');
-  if(previous?.job)item.job=previous.job;
-  item.created=Date.now();
-  item.expires=item.created+(video?10:720)*60000;
-  try{await session.set({[key]:item});}
-  catch{return problem(item,'扩展会话空间不足 · 请清理待导入或缩小选段');}
-  await wakeLater();
-  return deliver(key,item,target,mode);
+  adding.set(key,item);
+  try{
+    const previous=(await session.get(key))[key];
+    if(!previous&&((await queued()).length>=12||await session.getBytesInUse(null)>5*1024*1024))
+      return problem(item,'待导入已满 · 右键扩展可管理');
+    item.created=Date.now();
+    if(previous?.expires>item.created){
+      if(previous.job)item.job=previous.job;
+      // Multiple tabs may queue the same item before a receiver exists.
+      // Keep their badge targets but retain only the latest captured content.
+      for(const tab of [previous,...(previous.followers||[])])
+        if(tab.tabId!==item.tabId&&!item.followers?.some(other=>other.tabId===tab.tabId))subscribe(item,tab);
+    }
+    item.expires=item.created+(item.video?10:720)*60000;
+    try{await session.set({[key]:item});}
+    catch{return problem(item,'扩展会话空间不足 · 请清理待导入或缩小选段');}
+    await wakeLater();
+  }finally{adding.delete(key);}
+  return schedule(key,item,target,mode);
 }
 
 async function sendArticle(tab,mode='save',selected=false){
@@ -316,8 +364,16 @@ async function sendArticle(tab,mode='save',selected=false){
   const page=new URL(tab.url);
   const video=['www.douyin.com','douyin.com'].includes(page.hostname);
   const preview=mode==='preview';
-  const source={tabId:tab.id,fingerprint:await digest(tab.url),request:crypto.randomUUID()};
-  if(!preview)latest.set(tab.id,source.request);
+  const id=video&&jfDouyinPage(tab.url);
+  const capture=()=>chrome.scripting.executeScript({
+    target:{tabId:tab.id},func:video?readDouyin:readArticle,args:[tab.url]
+  }).then(rows=>rows[0]?.result,()=>({error:'unsupported'}));
+  // Freeze a selection or identify the feed item at click time. Probing a
+  // sleeping reader first can capture the next work at the very same URL.
+  const early=!id&&!preview&&(!video||mode==='save')?capture():null;
+  const request=crypto.randomUUID();
+  if(!preview)latest.set(tab.id,request);
+  const source={tabId:tab.id,fingerprint:await digest(tab.url),request};
   const fail=reason=>mode!=='save'?help(reason):problem(source,{
     quality:'未找到最高码率视频 · 请等作品加载完成，或打开作品详情页重试',
     video:'未识别到当前视频 · 请打开作品详情页',
@@ -335,7 +391,6 @@ async function sendArticle(tab,mode='save',selected=false){
   const target=matches[0];
   if(!target&&preview)return fail('missing');
   // A known work can be checked by ID alone, even after its media URLs expire.
-  const id=video&&jfDouyinPage(tab.url);
   if(id&&target){
     const result=await call(target,'clip-lookup',{kind:'video',id}).catch(()=>null);
     if(result?.existing){
@@ -343,13 +398,7 @@ async function sendArticle(tab,mode='save',selected=false){
       return badge(source,'✓','媒体库已收录此视频');
     }
   }
-  let payload;
-  try{
-    const [capture]=await chrome.scripting.executeScript({
-      target:{tabId:tab.id},func:video?readDouyin:readArticle,args:[tab.url]
-    });
-    payload=capture?.result;
-  }catch{return fail('unsupported');}
+  const payload=await (early||capture());
   if(!payload?.clip)return fail(payload?.error||'select');
   const {clip}=payload;
   if(selected&&!clip.selection)return fail('select');
@@ -399,6 +448,11 @@ chrome.runtime.onMessage.addListener((message,sender,reply)=>{
     if(/^clip:[a-f0-9]{64}$/.test(message.remove)&&!running.has(message.remove)){
       const item=(await session.get(message.remove))[message.remove];
       if(item&&!running.has(message.remove)){
+        const task=waiting.get(message.remove);
+        if(task){
+          waiting.delete(message.remove);
+          task.resolve();
+        }
         await session.remove(message.remove);
         await badge(item,'','收藏到 Just Fun');
       }

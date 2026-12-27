@@ -98,6 +98,16 @@ async function test(){
   assert.deepEqual(await capture(work,{videos:[blob],json:[JSON.stringify({...details,aweme_id:other})]}),{error:'quality'});
   const camel={awemeId:id,video:{bitRateList:[{bitRate:1,playAddr:{urlList:[cdn(1)]}}]}};
   assert.deepEqual((await capture(work,{videos:[blob],json:[JSON.stringify(camel)]})).clip.urls,[cdn(1)]);
+  const mixed={...details,video:{...details.video,bitRateList:[{bitRate:1200,playAddr:{urlList:[cdn(12)]}}]}};
+  assert.deepEqual((await capture(work,{json:[JSON.stringify(mixed)]})).clip.urls,[cdn(12)]);
+  const past=Date.now()-60000;
+  const timed=[cdn(1)+'?Expires='+past,cdn(2)+'?x-expires='+Math.floor(past/1000)];
+  const fresh=cdn(3)+'?x-expires='+Math.floor(Date.now()/1000+3600);
+  const timedClip=urls=>capture(work,{json:[JSON.stringify(video(rate(1200,urls),rate(800,[direct])))]});
+  assert.deepEqual(await timedClip(timed),{error:'quality'});
+  assert.deepEqual((await timedClip([...timed,fresh])).clip.urls,[fresh]);
+  const old=rate(1200,[direct]);old.play_addr.url_expire=past;
+  assert.deepEqual(await capture(work,{json:[JSON.stringify(video(old,rate(800,[direct])))]}),{error:'quality'});
   const unsafe=['javascript:void(0)','https://bad-douyinvod.com/x','https://douyinvod.com.example.test/a',
     'https://user:pass@douyinvod.com/x','https://douyinvod.com:8443/x','https://douyinvod.com/a.m3u8',
     cdn(1)+'?msToken=secret',cdn(1)+'?a_bogus=secret',cdn(1)+'?sessionid=s',cdn(1)+'a'.repeat(4096)];
@@ -128,6 +138,7 @@ async function test(){
   const options=seen[0].options;
   assert.equal(options.method,'GET');
   assert.equal(options.credentials,'omit');
+  assert.equal(options.cache,'no-store');
   assert.equal(options.redirect,'error');
   assert.equal(options.mode,'same-origin');
   assert.equal(options.referrerPolicy,'no-referrer');
@@ -144,6 +155,20 @@ async function test(){
   assert.deepEqual(await capture(work,{videos:[changing],resources,request:async()=>{
     changing.parentElement.hidden=true;return response(details);
   }}),{error:'changed'});
+  const reused=player({active:true,key:id,source:'blob:'+host+'/before'});
+  assert.deepEqual(await capture(host+'/recommend',{videos:[reused],resources,request:async()=>{
+    reused.currentSrc='blob:'+host+'/after';return response(details);
+  }}),{error:'changed'});
+  const pending=[JSON.stringify(details)];
+  assert.deepEqual(await capture(work,{resources,json:pending,request:async()=>{
+    pending[0]=JSON.stringify({...details,status:{allow_download:false}});return response(details);
+  }}),{error:'restricted'});
+  const arriving=[];
+  const during=await capture(work,{resources,json:arriving,request:async()=>{
+    arriving.push(JSON.stringify(mixed));return response(details);
+  }});
+  assert.equal(during.clip.bitrate,1200);
+  assert.deepEqual(during.clip.urls,[cdn(12)]);
   console.log('PASS same-origin detail lookup, matching work only, bounded response, privacy and navigation');
 
   for(const flag of [{status:{allow_download:false}},{status:{private_status:1}},{is_private:true},

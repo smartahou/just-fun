@@ -43,6 +43,8 @@ def exercise(context, root, origin, library):
     worker = context.service_workers[0] if context.service_workers else context.wait_for_event('serviceworker')
     assert worker.evaluate('chrome.contextMenus.onClicked.hasListeners() && chrome.action.onClicked.hasListeners()')
     bad, details = [], []
+    feed = site + "/recommend"
+    swipe = []
     urls = [cdn + 'high-b', cdn + 'high-a']
     variants = [{'bit_rate': 900, 'play_addr': {'url_list': [cdn + 'low']}},
                 {'bit_rate': '11000', 'play_addr': {'url_list': urls[::-1]}},
@@ -50,7 +52,17 @@ def exercise(context, root, origin, library):
 
     def intercept(route):
         addr = route.request.url
-        if addr.startswith((origin + '/', 'chrome-extension://')):
+        if addr == feed:
+            rows = [{'aweme_id': w, 'desc': w, 'video': {'bit_rate': variants}}
+                    for w in ['444444441', '444444442']]
+            route.fulfill(content_type='text/html; charset=utf-8', body=(
+                '<div data-e2e="feed-active-video" data-aweme-id="444444441">'
+                '<video width="320" height="180"></video></div>'
+                '<script type="application/json">' + json.dumps(rows) + '</script>'))
+        elif addr == origin + '/api/reading/clip-status' and swipe:
+            source.locator('[data-aweme-id]').evaluate("(node,id)=>node.dataset.awemeId=id", swipe.pop())
+            route.continue_()
+        elif addr.startswith((origin + '/', 'chrome-extension://')):
             route.continue_()
         elif addr.startswith(story):
             route.fulfill(content_type='text/html; charset=utf-8',
@@ -184,6 +196,19 @@ def exercise(context, root, origin, library):
       await badge(previous,'!','stale');
       return await chrome.action.getBadgeText({tabId:tab.id});
     }""") == '✓'
+    # The feed player is recycled with the same URL while the receiver
+    # is being probed. Bind to the work at the time of the click.
+    source.goto(feed)
+    swipe.append('444444442')
+    with app.expect_request('**/api/reading/clip-video') as sent:
+        status = collect()
+    assert status[0] == '✓' and not swipe, status
+    assert sent.value.post_data_json['id'] == '444444441'
+    assert source.locator('[data-aweme-id]').get_attribute('data-aweme-id') == '444444442'
+    assert any('444444441' in p.name for p in library.glob('*.mp4'))
+    assert not any('444444442' in p.name for p in library.glob('*.mp4'))
+    assert not bad, bad
+
     # Reject accidental cross-origin submissions, including lookups.
     for path in ('clip-lookup', 'clip-video'):
         response = context.request.post(origin + '/api/reading/' + path, data=payload,
