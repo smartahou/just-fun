@@ -130,18 +130,30 @@ function jfPrefManage(kind){
 }
 async function jfPrefDuel(kind){
   const paged=kind==='books'&&!!jfShelfPage;
-  let scope=kind==='books'?jfBooksFiltered():unifiedVisibleItems();
-  if(paged){
-    const params=jfShelfQuery();params.set('view','duel');
-    try{
-      const r=await fetch('/api/books?'+params,{cache:'no-store'}).then(r=>r.json());
-      if(!r.ok)throw Error(r.error);
-      scope=r.books;
-    }catch{unifiedToast('读取对决列表失败');return;}
+  const filters=paged?jfShelfQuery():null;
+  const ids=paged?null:new Set((kind==='books'?jfBooksFiltered():unifiedVisibleItems()).map(jfPrefId));
+  const candidates=()=>jfPrefItems(kind).filter(x=>ids.has(jfPrefId(x)));
+  async function requestPair(){
+    const params=new URLSearchParams(filters);
+    params.set('view','pair');
+    for(const key of jfPrefRecent.books)params.append('recent',key);
+    const result=await fetch('/api/books?'+params,{cache:'no-store'}).then(r=>r.json());
+    if(!result.ok)throw Error(result.error||'读取对决列表失败');
+    return result;
   }
-  const ids=new Set(scope.map(jfPrefId));if(ids.size<2){unifiedToast('当前列表至少需要两个资源');return;}
+  let round=null;
+  if(paged){
+    try{round=await requestPair();}
+    catch(e){unifiedToast(e.message);return;}
+    if(!document.body.classList.contains('jfBooksMode')||document.body.classList.contains('jfNotesMode'))return;
+  }
+  if((paged?round.total:ids.size)<2){unifiedToast('当前列表至少需要两个资源');return;}
   const {d,body}=jfPrefDialog('偏好对决');d.classList.add('jfDuelDialog');
-  let pair=null,busy=false,last=null,completed=0;
+  let pair=null,busy=false,last=null,completed=0,changed=false;
+  if(kind==='books')d.addEventListener('close',()=>{
+    jfPdfJsResetCovers(body);
+    if(changed)jfPrefRefresh(kind);
+  });
   const progress=document.createElement('div');progress.className='jfDuelProgress';
   const rounds=document.createElement('span');rounds.className='jfDuelRounds';rounds.setAttribute('aria-live','polite');
   const coverage=document.createElement('div');coverage.className='jfDuelCoverage';
@@ -150,31 +162,66 @@ async function jfPrefDuel(kind){
   coverage.append(coverageText,meter);progress.append(rounds,coverage);
   d.querySelector('header').insertBefore(progress,d.querySelector('header').lastElementChild);
   const updateProgress=()=>{
-    const available=candidates();
-    const covered=available.filter(x=>Number(x.preference?.count)>0).length;
-    const total=available.length;
+    const available=paged?null:candidates();
+    const covered=paged?round.covered:available.filter(x=>Number(x.preference?.count)>0).length;
+    const total=paged?round.total:available.length;
     rounds.textContent='本次 '+completed+' 场';
     coverageText.textContent='已参与 '+covered+' / '+total;
     meter.max=Math.max(1,total);meter.value=covered;
     meter.title='累计已有对决记录的资源数；100% 仅表示全部参与过，不代表排名完成';
   };
   const token=()=>Array.from(crypto.getRandomValues(new Uint8Array(16)),x=>x.toString(16).padStart(2,'0')).join('');
-  const candidates=()=>paged?scope:jfPrefItems(kind).filter(x=>ids.has(jfPrefId(x)));
-  const next=()=>{pair=jfChoosePair(candidates(),jfPrefRecent[kind]);paint();};
+  const next=async()=>{
+    if(paged){
+      busy=true;
+      try{round=await requestPair();}
+      catch(e){if(d.open){d.close();unifiedToast(e.message);}return;}
+      finally{busy=false;}
+      if(!d.open)return;
+      pair=round.books.length===2?round.books:null;
+    }else pair=jfChoosePair(candidates(),jfPrefRecent[kind]);
+    paint();
+  };
+  const remember=()=>{
+    if(!pair)return;
+    const recent=jfPrefRecent[kind];
+    recent.push(pair.map(jfPrefId).sort().join(':'));
+    if(recent.length>20)recent.shift();
+  };
+  function updateRank(response){
+    if(paged){
+      changed=true;
+      if(!d.open)jfPrefRefresh(kind);
+      return;
+    }
+    for(const x of jfPrefItems(kind))x.preference=response.entries[jfPrefId(x)]||null;
+    jfPrefRefresh(kind);
+  }
   const apply=async(result)=>{
-    if(busy||!pair)return;busy=true;
+    if(busy||!pair)return;
+    busy=true;
     const selected=pair.slice(),id=token();
     for(const b of body.querySelectorAll('button'))b.disabled=true;
     try{
-      const response=await jfPrefPost({action:'vote',kind,a:jfPrefId(selected[0]),b:jfPrefId(selected[1]),result,token:id});
-      for(const x of paged?scope:jfPrefItems(kind))x.preference=response.entries[jfPrefId(x)]||null;
-      last={id,pair:selected};completed++;remember();if(d.open)next();jfPrefRefresh(kind);
+      const response=await jfPrefPost({action:'vote',kind,a:jfPrefId(selected[0]),b:jfPrefId(selected[1]),result,token:id,compact:paged});
+      updateRank(response);
+      last={id,pair:selected,round};completed++;remember();
+      if(d.open)await next();
     }catch(e){alert(e.message);if(d.open)paint();}finally{busy=false;}
   };
-  const remember=()=>{if(pair){const recent=jfPrefRecent[kind];recent.push(pair.map(jfPrefId).sort().join(':'));if(recent.length>20)recent.shift();}};
-  const undo=async()=>{if(busy||!last)return;busy=true;try{const response=await jfPrefPost({action:'undo',kind,token:last.id});for(const x of paged?scope:jfPrefItems(kind))x.preference=response.entries[jfPrefId(x)]||null;pair=last.pair;last=null;completed=Math.max(0,completed-1);if(d.open)paint();jfPrefRefresh(kind);}catch(e){alert(e.message);}finally{busy=false;}};
+  const undo=async()=>{
+    if(busy||!last)return;
+    busy=true;
+    try{
+      const response=await jfPrefPost({action:'undo',kind,token:last.id,compact:paged});
+      updateRank(response);
+      pair=last.pair;round=last.round;last=null;completed=Math.max(0,completed-1);
+      if(d.open)paint();
+    }catch(e){alert(e.message);}finally{busy=false;}
+  };
   function paint(){
     updateProgress();
+    if(kind==='books')jfPdfJsResetCovers(body);
     for(const v of body.querySelectorAll('video'))jfDisposeVideoSource(v);
     body.replaceChildren();if(!pair){body.textContent='当前没有可比较的资源';return;}
     const stage=document.createElement('div');stage.className='jfDuelStage';
@@ -182,6 +229,10 @@ async function jfPrefDuel(kind){
       const panel=document.createElement('section');panel.className='jfDuelItem';
       const title=document.createElement('span');title.textContent=item.title||item.displayName||item.name||'未命名';
       if(kind==='video'){const v=document.createElement('video');v.controls=true;v.autoplay=true;v.defaultMuted=false;v.muted=false;v.volume=1;v.playsInline=true;v.preload='auto';v.dataset.independentVolume='1';if(item.cover)v.poster=item.cover;panel.append(v);jfSetVideoSource(v,item.mediaUrl,item);}
+      else if(kind==='books'&&item.ext==='PDF'&&!item.coverName){
+        panel.classList.add('jfDuelPdf');
+        jfPdfJsObserveCover(item,panel);
+      }
       else{const img=document.createElement('img');img.alt=title.textContent;img.src=kind==='books'?'/api/books/cover?id='+encodeURIComponent(item.id):item.mediaUrl||'/api/image-thumb/'+item.key;img.onerror=()=>img.remove();panel.append(img);}
       panel.append(title,jfPrefButton(i===0?'选 A':'选 B',()=>apply(i===0?1:0)));stage.append(panel);
     });
@@ -212,7 +263,7 @@ async function jfPrefDuel(kind){
     controls.append(jfPrefButton('差不多',()=>apply(.5)),jfPrefButton('跳过',()=>{if(!busy){remember();next();}}),undoBtn);if(!stage.isConnected)body.append(stage,controls);
   }
   d.addEventListener('keydown',e=>{if(e.repeat||e.target.closest('video,input,textarea,select'))return;const key=e.key.toLowerCase();if(key==='a'||key==='b'){e.preventDefault();e.stopPropagation();apply(key==='a'?1:0);}});
-  next();
+  if(paged){pair=round.books;paint();}else void next();
 }
 // Capture phase takes precedence over the existing folder-move drag only
 // while preference sorting is on. Other modes keep their existing behavior.
@@ -222,8 +273,9 @@ async function jfPrefCommitOrder(request){
   jfPrefReordering=true;
   try{
     const {kind,action,moved}=request;
-    const response=await jfPrefPost(request);
-    for(const item of jfPrefItems(kind)){
+    const paged=kind==='books'&&!!jfShelfPage;
+    const response=await jfPrefPost(paged?{...request,compact:true}:request);
+    if(!paged)for(const item of jfPrefItems(kind)){
       if(action==='divider')item.preferenceDivider=item.key===response.dividerKey;
       else item.preference=response.entries[jfPrefId(item)]||null;
     }

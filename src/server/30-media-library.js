@@ -200,6 +200,7 @@ function jfMatchPendingImport(item,file){
 }
 
 function recoverPendingImports() {
+  if(!catalog.items.some(item=>item.state==='pending'))return;
   let changed = false;
 
   for (
@@ -1032,6 +1033,17 @@ function probeDue(item) {
   return true;
 }
 
+// The first import of a large photo library may have persisted its metadata
+// before announcing readiness. Restore that transient status before serving
+// requests; a status-only save on restart would invalidate the entire ETag.
+function jfRestorePhotoScanStatus(){
+  if(catalog.items.length>=512&&catalog.items.every(item=>
+    item.state==='ready'&&itemMediaKind(item)==='image')){
+    catalog.scanStatus='ready';
+    catalog.scanMessage=HASH_ENABLED?'就绪 · 匿名媒体库':'就绪 · 原名媒体库';
+  }
+}
+
 async function enrichCatalog(published=false) {
   const started =
     Date.now();
@@ -1179,7 +1191,8 @@ async function enrichCatalog(published=false) {
 // A read-only pass can yield to HTTP requests without exposing half-imported
 // files. Only positive hits are reused. Missing paths, moves and deletes still
 // run the normal live checks in the commit phase. Keep the I/O queue bounded.
-async function jfMediaScanInputs(){
+let jfMediaSweepSlot=0;
+async function jfMediaScanInputs(periodic=false){
   const stamp=catalog.updatedAt;
   const known=new Map(),folders=new Set(),stats=new Map(),pax=new Set(),prepared=new Map();
   let dirty=false;
@@ -1191,6 +1204,12 @@ async function jfMediaScanInputs(){
     if(folder.state==='pending')dirty=true;
     if(folder.relativeDir!=='source')folders.add(folder.relativeDir);
   }
+  // Always enumerate every name. Only the 15s safety sweep may rotate stat
+  // checks on unchanged original-name photos. Hash and interrupted imports,
+  // startup, watcher callbacks and coalesced passes use full verification.
+  const rotate=periodic&&!HASH_ENABLED&&!dirty&&known.size>=10000;
+  const slot=rotate?jfMediaSweepSlot++%8:-1;
+  let skipped=0;
   async function inspect(file,id,item,name,virtual){
     let stat;
     try{stat=await fs.promises.lstat(file);}
@@ -1204,7 +1223,7 @@ async function jfMediaScanInputs(){
         // Perform CPU-heavy parsing and key generation in the existing
         // bounded async batches. A fresh directory walk and current index
         // still decide which candidates can be inserted at commit time.
-        if(!HASH_ENABLED)prepared.set(id,jfScannedMedia(name,virtual,stat));
+        if(!HASH_ENABLED&&!rotate)prepared.set(id,jfScannedMedia(name,virtual,stat));
       }
     }else if(item.modifiedTimeMs!==stat.mtimeMs||!item.modifiedAt||
        (item.fingerprint&&item.fingerprint!==stat.size+'-'+Math.floor(stat.mtimeMs)))dirty=true;
@@ -1232,6 +1251,11 @@ async function jfMediaScanInputs(){
         if(virtual&&!data&&name.startsWith('.'))continue;
         const id=virtual+'/'+name,item=known.get(id);
         if(!item&&!MEDIA_EXTENSIONS.has(path.extname(name).toLowerCase()))continue;
+        if(rotate&&item?.kind==='image'&&item.fingerprint&&item.modifiedAt&&
+           (parseInt(String(item.key).slice(-1),16)&7)!==slot){
+          skipped++;
+          continue;
+        }
         pending.push(inspect(path.join(dir,name),id,item,name,virtual));
         if(pending.length===32){
           await Promise.all(pending);
@@ -1243,7 +1267,13 @@ async function jfMediaScanInputs(){
     for(const args of children)await walk(...args);
   }
   await walk(targetDir,'',0,false);
-  if(folders.size||stats.size-pax.size!==catalog.items.length||stamp!==catalog.updatedAt)dirty=true;
+  // data/ folders may be retained as virtual groups after their physical
+  // directory disappears. Only missing source folders need reconciliation.
+  for(const folder of folders)if(folder?.startsWith('source/')){dirty=true;break;}
+  if(stats.size+skipped-pax.size!==catalog.items.length||stamp!==catalog.updatedAt)dirty=true;
+  // A partial snapshot can never authorize a commit, even if a watcher raced
+  // the sweep. Re-read all inputs and build the write set from scratch.
+  if(dirty&&rotate)return jfMediaScanInputs();
   return {dirty,stats,pax,prepared};
 }
 
@@ -1251,7 +1281,7 @@ let scanRunning = false;
 let rescanPending = false;
 
 async function scanAll(
-  reason = ''
+  reason = '', periodic = false
 ) {
   if (scanRunning) {
     rescanPending =
@@ -1276,7 +1306,8 @@ async function scanAll(
 
       jfRecoverPendingHlsMove();
       recoverPendingImports();
-      const scan=await jfMediaScanInputs();
+      const scan=await jfMediaScanInputs(periodic);
+      periodic=false;
       const large=scan.dirty&&scan.stats.size>=512;
       if(large)await new Promise(resolve=>setImmediate(resolve));
       const priorStamp=catalog.updatedAt;

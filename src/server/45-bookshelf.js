@@ -116,9 +116,12 @@ async function jfBookHashBatch(batch,names){
   }
   if(failed)jfBookNamesSave(names);
 }
-async function jfBookDelete(id){
+async function jfBookDelete(id,expected={}){
   if(jfBookScanCache.pending)await jfBookScanCache.pending;
   const {info,file,stat}=await jfBookFindById(id);
+  // Another tab can refresh the index after a same-path replacement.
+  if(('size' in expected&&expected.size!==info.size)||('modified' in expected&&expected.modified!==info.modified))
+    throw jfReaderError(409,'书籍已变化，请刷新书架');
   const st=await fs.promises.lstat(file);
   if(st.ino!==stat.ino||st.dev!==stat.dev||st.size!==stat.size||st.mtimeMs!==stat.mtimeMs)
     throw jfReaderError(409,'书籍已变化，请刷新书架');
@@ -231,7 +234,14 @@ async function jfListBooks(force=false){
 function jfBookShelfIndex(books){
   const prefs=catalog.libraryPreference;
   const cached=jfBookScanCache.shelf;
-  if(cached?.books===books&&cached.prefs===prefs)return cached;
+  if(cached?.books===books&&cached.prefs?.bookTags===prefs?.bookTags){
+    if(cached.prefs?.books?.entries!==prefs?.books?.entries){
+      cached.entries=prefs?.books?.entries||{};
+      cached.ranked=null;cached.key=null;
+    }
+    cached.prefs=prefs;
+    return cached;
+  }
   const folders=new Set(),hosts=new Set(),counts=new Map(),editions=new Map(),numbers=new Map();
   const tags=prefs?.bookTags||{},entries=prefs?.books?.entries||{};
   let hasPdf=false;
@@ -271,6 +281,7 @@ function jfBookMatches(index,params){
     if(!index.ranked)index.ranked=books.map((b,i)=>({id:b.id,title:b.title,preference:entries[b.id],i})).sort(jfPreferenceOrder);
     rows=index.ranked;
   }
+  if(!q&&folder==='all'&&!selected.length&&!rank)return books;
   const matches=[];
   for(let i=0;i<rows.length;i++){
     const pos=rank?rows[i].i:i,b=books[pos];
@@ -286,6 +297,18 @@ function jfBookMatches(index,params){
   if(!progress){index.key=key;index.matches=matches;}
   return matches;
 }
+async function jfBookVerifyVisible(slice){
+  if(jfBookScanCache.warm){
+    // Same-name replacements while Just Fun was closed must not paint a stale
+    // thumbnail. File/Range endpoints still perform their own identity checks.
+    await Promise.all(slice.map(async b=>{
+      try{
+        const st=await fs.promises.lstat(path.join(targetDir,b[jfBookRelative]));
+        if(st.isFile()){b.size=st.size;b.modified=Math.floor(st.mtimeMs);}
+      }catch{jfBookScanCache.dirty=true;}
+    }));
+  }
+}
 async function jfBookShelfResponse(params,local){
   const result=await jfListBooks(params.get('refresh')==='1');
   const view=params.get('view'),{books,total}=result;
@@ -297,25 +320,34 @@ async function jfBookShelfResponse(params,local){
     return {...common,books:[...new Set(items)].map(detail)};
   }
   const pageSize=120;
-  if(!['tags','shelf','duel'].includes(view)||(view==='shelf'&&total<=pageSize))
+  if(!['tags','shelf','duel','pair'].includes(view)||(view==='shelf'&&total<=pageSize))
     return {...common,books:books.map(detail)};
   const index=jfBookShelfIndex(books);
   if(view==='tags')return {ok:true,tagCounts:index.tagCounts};
+  if(view==='pair'){
+    // Membership follows the active filters. The displayed sort order has no
+    // bearing on random selection and would require a fresh sort after votes.
+    params.delete('sort');
+    const recent=params.getAll('recent').slice(-20);
+    let covered=0;
+    const candidates=[];
+    for(const book of jfBookMatches(index,params)){
+      if(!jfBookScanCache.byId.get(book.id))continue;
+      const preference=index.entries[book.id];
+      if(preference?.count>0)covered++;
+      candidates.push({id:book.id,preference,book});
+    }
+    const pair=jfChoosePair(candidates,recent);
+    const choices=pair?pair.map(x=>x.book):[];
+    await jfBookVerifyVisible(choices);
+    return {ok:true,total:candidates.length,covered,books:choices.map(detail)};
+  }
   const rows=jfBookMatches(index,params);
   if(view==='duel')return {ok:true,books:rows.map(b=>({id:b.id,title:b.title,preference:index.entries[b.id]}))};
   const pages=Math.max(1,Math.ceil(rows.length/pageSize));
   const page=Math.max(1,Math.min(pages,Math.floor(Number(params.get('page'))||1)));
   const slice=rows.slice((page-1)*pageSize,page*pageSize);
-  if(jfBookScanCache.warm){
-    // Same-name replacements while Just Fun was closed must not paint a stale
-    // thumbnail. File/Range endpoints still perform their own identity checks.
-    await Promise.all(slice.map(async b=>{
-      try{
-        const st=await fs.promises.lstat(path.join(targetDir,b[jfBookRelative]));
-        if(st.isFile()){b.size=st.size;b.modified=Math.floor(st.mtimeMs);}
-      }catch{jfBookScanCache.dirty=true;}
-    }));
-  }
+  await jfBookVerifyVisible(slice);
   const folderPage=Math.max(1,Math.min(Math.ceil(index.folders.length/80),Math.floor(Number(params.get('dirs'))||1)));
   const folders=index.folders.slice((folderPage-1)*80,folderPage*80);
   const active=params.get('folder');

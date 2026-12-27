@@ -27,8 +27,54 @@ function jfTagTransform(tags,from,to){
   return jfTagNormalize((tags||[]).flatMap(t=>t.toLowerCase()===from.toLowerCase()?(to?[to]:[]):[t]));
 }
 
+// Equivalent to shuffling ties and retaining the first five after the
+// stable participation / distance sort, without sorting a whole library.
+function jfLargePair(items,recent,random){
+  const key=x=>x.key||x.id,preferFresh=random()<.7;
+  let first,best=Infinity,ties=0;
+  for(const x of items){
+    const count=preferFresh?(x.preference?.count||0):0;
+    if(count<best){best=count;ties=0;}
+    if(count===best){
+      ties++;
+      if(random()<1/ties)first=x;
+    }
+  }
+  const excluded=new Set(),id=key(first);
+  for(const pair of recent){
+    const [a,b]=pair.split(':');
+    if(a===id)excluded.add(b);
+    if(b===id)excluded.add(a);
+  }
+  const nearest=random()<.7,score=jfPreferenceScore(first.preference);
+  const pool=[];
+  function collect(retry){
+    for(const x of items){
+      if(key(x)===id||(!retry&&excluded.has(key(x))))continue;
+      const distance=nearest?Math.abs(jfPreferenceScore(x.preference)-score):0;
+      const count=x.preference?.count||0,j=random();
+      let pos=pool.length;
+      while(pos){
+        const prev=pool[pos-1];
+        if((distance-prev.distance||count-prev.count||j-prev.j)>=0)break;
+        pos--;
+      }
+      if(pos<5){
+        pool.splice(pos,0,{x,distance,count,j});
+        if(pool.length>5)pool.pop();
+      }
+    }
+  }
+  collect(false);
+  if(!pool.length)collect(true);
+  if(!pool.length)return null;
+  const second=pool[Math.floor(random()*pool.length)].x;
+  return random()<.5?[first,second]:[second,first];
+}
+
 function jfChoosePair(items, recent=[], now=Date.now(),random=Math.random){
   if(items.length<2)return null;
+  if(items.length>512)return jfLargePair(items,recent,random);
   const shuffled=items.map(item=>({item,j:random()})).sort((a,b)=>a.j-b.j).map(x=>x.item);
   const fresh=shuffled.sort((a,b)=>(a.preference?.count||0)-(b.preference?.count||0));
   const first=random()<.7?fresh[0]:fresh[Math.floor(random()*fresh.length)];

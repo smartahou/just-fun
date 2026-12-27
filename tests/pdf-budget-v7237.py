@@ -70,6 +70,55 @@ def check_reader(page, limit):
     assert page.evaluate('!jfPdfJsState.pages.size && !jfPdfJsState.active')
 
 
+def late_cancel(page):
+    # Reproduce an image Range still in flight after the document has opened.
+    # A tablet has one slot, so a lost completion stalls every remaining book.
+    result = page.evaluate("""async()=>{
+      jfPdfJsCoverScope();jfPdfJsResetCovers();jfPdfJsCovers.clear();
+      const original=jfPdfJsRenderCover,fetch=window.fetch,order=[],blocked=[];
+      const host=document.createElement('div');host.style.cssText='position:fixed;left:0;top:0';
+      document.body.append(host);
+      function add(id){
+        const el=document.createElement('section');el.id=id;
+        el.style.cssText='width:32px;height:32px;overflow:hidden';
+        if(id==='duel')el.className='jfDuelItem';
+        if(id==='offscreen')el.style.transform='translateY(5000px)';
+        host.append(el);
+        jfPdfJsObserveCover(jfBooks[0],el);
+        return el;
+      }
+      const wait=async check=>{
+        for(let i=0;i<600&&!check();i++)await new Promise(r=>setTimeout(r,20));
+      };
+      jfPdfJsRenderCover=job=>{order.push(job.cover.id);return original(job);};
+      const first=add('first');
+      window.fetch=(url,options)=>{
+        if(!jfPdfJsCoverJobs.get(first)?.render||!options?.headers?.has('Range'))return fetch(url,options);
+        const signal=options.signal;
+        blocked.push(signal);
+        return new Promise((_,reject)=>signal.addEventListener('abort',()=>reject(signal.reason),{once:true}));
+      };
+      try{
+        await wait(()=>blocked.length);
+        const shelf=add('shelf'),removed=add('removed'),offscreen=add('offscreen'),duel=add('duel');
+        await wait(()=>jfPdfJsCoverJobs.has(duel));
+        jfPdfJsResetCovers(removed);jfPdfJsResetCovers(offscreen);
+        offscreen.style.transform='';
+        jfPdfJsResetCovers(first);
+        await wait(()=>!jfPdfJsCoverWorking&&!jfPdfJsCoverJobs.size);
+        return {order,aborted:blocked.length>0&&blocked.every(s=>s.aborted),
+          loaded:[duel,shelf].every(el=>!!el.querySelector('.jfBookCoverImage')),
+          idle:!jfPdfJsCoverWorking&&!jfPdfJsCoverJobs.size&&!jfPdfJsObservedCovers.size};
+      }finally{
+        window.fetch=fetch;jfPdfJsRenderCover=original;
+        jfPdfJsResetCovers(host);host.remove();
+      }
+    }""")
+    assert result == {'order': ['first', 'duel', 'shelf'], 'aborted': True,
+                      'loaded': True, 'idle': True}, result
+    print('PASS in-flight image cancellation, scoped cleanup and duel priority on one slot')
+
+
 def run(browser, root, lib, size, protected=False, large=False):
     flags = ['--pwd'] if protected else []
     proc, port, log = launch(BUILD, lib, root / ('locked' if protected else 'home'),
@@ -143,6 +192,8 @@ def run(browser, root, lib, size, protected=False, large=False):
             page.on('pageerror', lambda e: errors.append(str(e)))
             shelf(page, port)
             assert page.evaluate('jfPdfJsConcurrency') == (1 if low else 2)
+            if low:
+                late_cancel(page)
             check_reader(page, 8000000 if low else 14000000)
             page.close()
         assert not errors, errors

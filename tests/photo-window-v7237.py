@@ -12,7 +12,11 @@ def exercise(page):
     page.wait_for_function("typeof jfWithLibraryScroll==='function' && typeof jfBooksRender==='function'")
     page.route('**/api/data', lambda r: r.fulfill(status=304))
     svg = '<svg xmlns="http://www.w3.org/2000/svg" width="160" height="100"><rect width="160" height="100" fill="#446f9d"/></svg>'
-    page.route('**/api/image-thumb/*', lambda r: r.fulfill(content_type='image/svg+xml', body=svg))
+    def thumb(route):
+        i = int(route.request.url.rsplit('/', 1)[-1], 16)
+        body = svg.replace('height="100"', 'height="300"') if 20000 < i < 40000 and i % 2 else svg
+        route.fulfill(content_type='image/svg+xml', body=body)
+    page.route('**/api/image-thumb/*', thumb)
     page.evaluate("""()=>{
         document.getElementById('jfAppSplash')?.remove();
         document.body.classList.remove('jfBooting','jfBooksMode','jfNotesMode');
@@ -130,7 +134,38 @@ def exercise(page):
         const a=strip.getBoundingClientRect(),b=strip.querySelector('.isCurrent').getBoundingClientRect();
         return b.top>a.top&&b.bottom<a.bottom&&film().length<40;
     }""")
-    page.evaluate("hideImageViewer();allItems=allItems.slice(0,5);render();showImageViewer(2)")
+    assert page.evaluate("""()=>{
+        const key=photoCurrentItem().key,title=document.querySelector('#assetViewImg').alt;
+        allItems.shift();render();
+        return imageViewerIndex===41999&&photoCurrentItem().key===key&&
+            document.querySelector('#assetViewImg').alt===title&&strip.querySelector('.isCurrent').dataset.filmIndex==='41999';
+    }""")
+    page.evaluate("allItems.splice(imageViewerIndex,1);render()")
+    assert page.evaluate("!document.getElementById('assetView').classList.contains('open')")
+    page.evaluate("scrollTo(0,document.documentElement.scrollHeight*.62)")
+    page.wait_for_function('shown().some(n=>n.querySelector("img").naturalHeight===300)')
+    for _ in range(5):
+        page.evaluate('scrollBy(0,480)')
+        page.wait_for_timeout(100)
+    page.wait_for_function('shown().some(n=>n.querySelector("img").naturalHeight===300)')
+    page.evaluate("""()=>{
+        setUnifiedSelectMode(true);
+        document.getElementById('unifiedSelectAll').click();
+        const tile=shown()[0];
+        window.beforeKey=tile.dataset.mediaKey;
+        tile.querySelector('.jfMediaOpen').focus({preventScroll:true});
+        allItems.shift();render();
+    }""")
+    page.wait_for_function('shown().some(n=>n.querySelector("img").naturalHeight===300)')
+    assert page.evaluate("""()=>{
+        const tile=document.activeElement.closest('.pictureTile');
+        return tile?.dataset.mediaKey===beforeKey&&photoSelectedKeys.size===allItems.length&&
+            Math.abs(tile.getBoundingClientRect().top)<innerHeight;
+    }""")
+    page.evaluate("setUnifiedSelectMode(false); document.getElementById('search').value='pic002';render()")
+    assert page.evaluate('wall().length===100&&wall().every(n=>n.dataset.mediaKey===imageViewerList[n.dataset.pictureIndex].key)')
+    print('PASS mixed aspect refresh / open viewer identity / external deletion / search', flush=True)
+    page.evaluate("document.getElementById('search').value='';allItems=allItems.slice(0,5);render();showImageViewer(2)")
     assert page.evaluate('photoObserver===null&&wall().length===5&&film().length===5')
     page.evaluate("""()=>{
         hideImageViewer();

@@ -157,7 +157,7 @@ function jfBooksRenderView(){
   const grid=document.getElementById('jfBooksGrid');
   const focusedBook=document.activeElement?.closest('.jfBookTileWrap')?.dataset.jfBookRank;
   jfShelfUpdatePager();
-  jfPdfJsResetCovers();
+  jfPdfJsResetCovers(grid);
   grid.replaceChildren();
   const frag=document.createDocumentFragment();
   for(const book of visible.slice(0,jfBooksLimit)){
@@ -348,7 +348,7 @@ async function jfBooksConfirmDelete(book,button){
   if(!book||!window.confirm('永久删除书籍「'+book.title+'」？\n原始文件将被删除，此操作不可撤销。关联笔记和摘录会保留。'))return;
   button.disabled=true;
   try{
-    const response=await fetch('/api/books/delete',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({id:book.id})});
+    const response=await fetch('/api/books/delete',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({id:book.id,size:book.size,modified:book.modified})});
     const result=await response.json();if(!response.ok||!result.ok)throw Error(result.error||'删除失败');
     jfBooksHideDetail();jfShelfReferences.delete(book.id);await jfBooksLoad(false,true);
   }catch(error){alert('删除书籍失败：'+error.message);}finally{button.disabled=false;}

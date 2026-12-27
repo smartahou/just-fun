@@ -63,6 +63,10 @@ async function ordinary(c,read){
   assert.equal(syncStats,0,'do not repeat per-file synchronous lstat on commit');
   assert(peak>1&&peak<=32,'bounded asynchronous stat queue');
   const imported=Date.now(),initialWrites=writes;
+  const stamp=read('catalog.updatedAt');
+  c.loadCatalogAfterUnlock();
+  c.jfRestorePhotoScanStatus();
+  assert.equal(read('catalog.scanStatus'),'ready','warm gallery is ready before first request');
   asyncStats=0;
   let yielded=false;
   setImmediate(()=>{yielded=true;});
@@ -71,6 +75,7 @@ async function ordinary(c,read){
   assert.equal(syncStats,0);
   assert.equal(asyncStats,n+1);
   assert.equal(writes,initialWrites,'idle pass must not rewrite the catalog');
+  assert.equal(read('catalog.updatedAt'),stamp,'a restart must preserve the existing ETag');
   console.log({n,importMs:imported-start,idleMs:Date.now()-imported,initialWrites,peak,syncStats});
   // No calls to watcher hooks. The periodic sweep alone catches all changes.
   fs.writeFileSync(path.join(source,'0.png'),'longer replacement');
@@ -81,6 +86,52 @@ async function ordinary(c,read){
   assert.equal(read('catalog.items.find(x=>x.originalName==="0.png").size'),18);
   assert(!read('catalog.items.some(x=>x.originalName==="1.png")'));
   assert(read('catalog.items.some(x=>x.originalName==="new.png")'));
+}
+async function rotating(c,read){
+  // Exercise the large-library threshold without creating 10k disk files.
+  const names=Array.from({length:10000},(_,i)=>i+'.png');
+  const items=read('catalog.items');
+  const seen=new Set();
+  let calls=0,replaced='';
+  for(const [i,name] of names.entries())items.push({
+    key:i.toString(16).padStart(16,'0'),state:'ready',kind:'image',managedName:name,
+    modifiedTimeMs:123,modifiedAt:new Date(123).toISOString(),fingerprint:'10000-123'
+  });
+  Object.defineProperty(c.fs,'promises',{value:{
+    readdir:async()=>names.map(name=>({name,isFile:()=>true,isDirectory:()=>false,isSymbolicLink:()=>false})),
+    lstat:async file=>{
+      calls++;seen.add(file);
+      return {isFile:()=>true,isSymbolicLink:()=>false,size:10000,mtimeMs:path.basename(file)===replaced?987:123};
+    }
+  }});
+  read('catalog.folders.push({relativeDir:"data/gone",state:"ready"})');
+  for(let i=0;i<8;i++){
+    const scan=await c.jfMediaScanInputs(true);
+    assert.equal(scan.dirty,false);
+    assert.equal(scan.stats.size,1250,'only verified metadata is available in each periodic snapshot');
+  }
+  assert.equal(calls,10000);
+  assert.equal(seen.size,10000);
+  replaced='0.png';
+  const changed=await c.jfMediaScanInputs(true);
+  assert(changed.dirty);
+  assert.equal(changed.stats.size,10000,'recheck everything before committing any partial sweep');
+  replaced='';
+  names.pop();
+  const deleted=await c.jfMediaScanInputs(true);
+  assert(deleted.dirty);
+  assert.equal(deleted.stats.size,9999);
+  names.push('replacement.png');
+  const added=await c.jfMediaScanInputs(true);
+  assert(added.dirty);
+  assert(added.prepared.has('/replacement.png'),'same-count replacements are noticed immediately');
+  names.pop();names.push('9999.png');
+  assert.equal((await c.jfMediaScanInputs()).stats.size,10000,'watchers and startup always check every file');
+  items[0].state='pending';
+  assert.equal((await c.jfMediaScanInputs(true)).stats.size,10000,'pending journals disable rotation');
+  items[0].state='ready';
+  c.HASH_ENABLED=true;
+  assert.equal((await c.jfMediaScanInputs(true)).stats.size,10000,'Hash disables rotation');
 }
 async function vanished(c,read){
   const file=path.join(c.targetDir,'vanished.png');
@@ -157,6 +208,7 @@ async function interruptedSource(c,read){
 }
 (async()=>{
   await trial(false,ordinary);
+  await trial(false,rotating);
   await trial(false,vanished);
   await trial(true,hashed);
   await trial(true,interruptedSource);

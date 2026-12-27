@@ -36,7 +36,7 @@ def launch(script,lib,home,flags=(),password=None):
     assert 'jf-architecture-test-' in str(lib), str(lib)
     home.mkdir(parents=True,exist_ok=True)
     port=free_port(); log=open(home/'server.log','ab',buffering=0)
-    env=dict(os.environ,HOME=str(home),USERPROFILE=str(home))
+    env=dict(os.environ,HOME=str(home),USERPROFILE=str(home),JUSTFUN_NO_OPEN='1')
     cmd=['node',str(script),'--port='+str(port),'--no-screenshot',*flags]
     proc=subprocess.Popen(cmd,stdin=subprocess.PIPE,stdout=log,stderr=subprocess.STDOUT,env=env,cwd=str(home),start_new_session=True)
     data=str(lib)+'\n';

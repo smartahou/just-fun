@@ -1,6 +1,9 @@
 
 
 function openUrl(url) {
+  // Isolated tests drive their own browser. A detached launcher can hold the
+  // temporary working directory open after the server exits on Windows.
+  if(process.env.JUSTFUN_NO_OPEN==='1')return;
   try {
     if (
       process.platform ===
@@ -232,7 +235,7 @@ function startAutoWatch() {
         // catch missed fs.watch events; the next tick remains the fallback.
         if (scanRunning) return;
         scanAll(
-          '15 秒兜底扫描…'
+          '15 秒兜底扫描…',true
         ).catch(
           () => {}
         );
@@ -404,6 +407,7 @@ async function main() {
 
   // v1.1.1：把旧版本已经生成的 .jpg/.png 封面也改成无扩展名 hash。
   migrateLegacyCoverFiles();
+  jfRestorePhotoScanStatus();
 
   // 保留已完成的低清逐帧缓存，加速下次进入；未完成的任务会按需重新生成。
   // Cleanup of old preview JPEGs is async; it must never stall startup.

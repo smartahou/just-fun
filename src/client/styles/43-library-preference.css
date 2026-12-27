@@ -76,3 +76,7 @@ body.unifiedSelecting #grid .jfPrefActions,.photoSelecting .jfPrefActions{visibi
 
 /* Compact native drag preview, no duplicated large thumbnails. */
 .jfPrefDragCount{position:fixed;left:-1000px;top:0;width:max-content;padding:12px 18px;border:1px solid #97bbeb;border-radius:12px;background:#243d5b;color:#fff;box-shadow:0 5px 18px #0006;font:600 15px system-ui;pointer-events:none}
+
+.jfDuelPdf .jfBookCoverImage{position:static;object-position:center;z-index:auto}
+.jfDuelPdf:not(:has(.jfBookCoverImage))::before{content:"";height:min(54dvh,520px);background:#ffffff08;border-radius:10px}
+@media(max-width:600px){.jfDuelPdf:not(:has(.jfBookCoverImage))::before{height:24dvh}}

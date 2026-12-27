@@ -142,20 +142,27 @@ async function jfPdfJsGetModule(){
 function jfPdfJsLoadTask(mod,bookId){
   // PDF.js will otherwise keep streaming the initial GET to EOF even when
   // automatic prefetch is off. Share this policy with both preview paths.
-  const task=mod.getDocument({url:new URL('/api/reading/pdf?id='+encodeURIComponent(bookId),document.baseURI).href,
-    cMapUrl:'/api/jf-pdf/cmaps/',cMapPacked:true,standardFontDataUrl:'/api/jf-pdf/standard_fonts/',wasmUrl:'/api/jf-pdf/wasm/',
-    disableAutoFetch:true,disableStream:true,rangeChunkSize:65536,isEvalSupported:false});
+  const worker=new mod.PDFWorker();
+  let task;
+  try{
+    task=mod.getDocument({worker,url:new URL('/api/reading/pdf?id='+encodeURIComponent(bookId),document.baseURI).href,
+      cMapUrl:'/api/jf-pdf/cmaps/',cMapPacked:true,standardFontDataUrl:'/api/jf-pdf/standard_fonts/',wasmUrl:'/api/jf-pdf/wasm/',
+      disableAutoFetch:true,disableStream:true,rangeChunkSize:65536,isEvalSupported:false});
+  }catch(error){worker.destroy();throw error;}
   // When the worker is terminated during a Range read, PDF.js may leave its
   // loading promise pending. Settle our own waiters and destroy only once.
   let cancel,stopping;
   const aborted=new Promise((_,reject)=>{cancel=reject;});
-  return {promise:Promise.race([task.promise,aborted]),destroy(){
-    if(!stopping){
-      cancel(new DOMException('PDF 载入已取消','AbortError'));
-      stopping=task.destroy().catch(()=>{});
-    }
-    return stopping;
-  }};
+  async function stop(){
+    cancel(new DOMException('PDF 载入已取消','AbortError'));
+    // A late cancellation can also strand the worker's Terminate reply
+    // during image decoding. Only this document owns the worker.
+    let timer;
+    try{
+      await Promise.race([task.destroy(),new Promise(resolve=>{timer=setTimeout(resolve,1000);})]);
+    }catch{}finally{clearTimeout(timer);worker.destroy();}
+  }
+  return {promise:Promise.race([task.promise,aborted]),destroy(){return stopping??=stop();}};
 }
 async function jfPdfJsOpen(bookId){
   const gen=jfPdfJsState.generation,mod=await jfPdfJsGetModule();
@@ -1329,7 +1336,7 @@ document.getElementById('jfPdfGoPage').addEventListener('keydown',e=>{
 document.getElementById('jfPdfGoPage').addEventListener('change',e=>{const n=Number(e.currentTarget.value);if(Number.isSafeInteger(n))jfDeskShowPdfPage(n-1);});
 // Persist only small previews, only for an explicitly opted-in local library.
 // Password-protected libraries and handoff clients never open the database.
-const jfPdfJsCovers=new Map(),jfPdfJsCoverJobs=new Map();
+const jfPdfJsCovers=new Map(),jfPdfJsCoverJobs=new Map(),jfPdfJsObservedCovers=new Set();
 let jfPdfJsCacheId='',jfPdfJsCoverDb=null,jfPdfJsCoverWorking=0;
 function jfPdfJsCoverScope(id){
   const scope=!window.jfRelayClient&&['localhost','127.0.0.1','[::1]'].includes(location.hostname)&&typeof id==='string'?id:'';
@@ -1386,42 +1393,61 @@ function jfPdfJsCancelCover(cover){
   if(!job)return;
   jfPdfJsCoverJobs.delete(cover);
   job.cancelled=true;
-  job.task?.destroy();
+  job.render?.cancel();
+  job.cancel?.(job.task?.destroy());
 }
-function jfPdfJsResetCovers(){
-  jfPdfJsCoverObserver?.disconnect();
-  for(const cover of jfPdfJsCoverJobs.keys())jfPdfJsCancelCover(cover);
+function jfPdfJsUnobserveCover(cover){
+  jfPdfJsObservedCovers.delete(cover);
+  jfPdfJsCoverObserver?.unobserve(cover);
+}
+function jfPdfJsResetCovers(root){
+  if(root){
+    for(const cover of jfPdfJsObservedCovers)if(root.contains(cover))jfPdfJsUnobserveCover(cover);
+  }else{
+    jfPdfJsCoverObserver?.disconnect();
+    jfPdfJsObservedCovers.clear();
+  }
+  for(const cover of jfPdfJsCoverJobs.keys())if(!root||root.contains(cover))jfPdfJsCancelCover(cover);
 }
 function jfPdfJsQueueCover(cover){
   if(!cover.isConnected||!jfReader.hidden||jfPdfJsCoverJobs.has(cover))return;
   const key=jfPdfJsCoverKey(cover.__jfCoverBook);
-  jfPdfJsCoverJobs.set(cover,{cover,key});
+  jfPdfJsCoverJobs.set(cover,{cover,key,duel:!!cover.closest('.jfDuelItem')});
   jfPdfJsPumpCovers();
 }
 const jfPdfJsCoverObserver=typeof IntersectionObserver==='function'?new IntersectionObserver(entries=>{
   for(const {target,isIntersecting} of entries){
+    if(!jfPdfJsObservedCovers.has(target))continue;
     if(isIntersecting)jfPdfJsQueueCover(target);
-    else jfPdfJsCancelCover(target);
+    else{
+      jfPdfJsCancelCover(target);
+      if(!target.isConnected)jfPdfJsUnobserveCover(target);
+    }
   }
 },{rootMargin:'350px'}):null;
 function jfPdfJsObserveCover(book,cover){
   cover.__jfCoverBook=book;
+  jfPdfJsObservedCovers.add(cover);
   if(jfPdfJsCoverObserver)jfPdfJsCoverObserver.observe(cover);
-  else queueMicrotask(()=>jfPdfJsQueueCover(cover));
+  else queueMicrotask(()=>{if(jfPdfJsObservedCovers.has(cover))jfPdfJsQueueCover(cover);});
 }
 function jfPdfJsPumpCovers(){
-  for(const [cover,job] of jfPdfJsCoverJobs){
-    if(jfPdfJsCoverWorking>=jfPdfJsConcurrency)break;
-    if(job.started)continue;
+  // Complete the two visible duel choices ahead of the shelf's prefetch queue.
+  for(const duel of [true,false])for(const [cover,job] of jfPdfJsCoverJobs){
+    if(jfPdfJsCoverWorking>=jfPdfJsConcurrency)return;
+    if(job.started||job.duel!==duel)continue;
     if(!cover.isConnected||!jfReader.hidden){jfPdfJsCancelCover(cover);continue;}
     job.started=true;
     ++jfPdfJsCoverWorking;
-    jfPdfJsRenderCover(job).catch(err=>{
+    // Cancellation covers every stage, including getPage and page.render
+    // after the initial document loading promise has already fulfilled.
+    const cancelled=new Promise(resolve=>{job.cancel=resolve;});
+    Promise.race([jfPdfJsRenderCover(job),cancelled]).catch(err=>{
       if(!job.cancelled)console.warn('[PDF封面]',err.message);
     }).finally(()=>{
       if(jfPdfJsCoverJobs.get(cover)===job){
         jfPdfJsCoverJobs.delete(cover);
-        jfPdfJsCoverObserver?.unobserve(cover);
+        jfPdfJsUnobserveCover(cover);
       }
       --jfPdfJsCoverWorking;
       jfPdfJsPumpCovers();
@@ -1445,7 +1471,8 @@ async function jfPdfJsRenderCover(job){
       if(stale())return;
       const vp=page.getViewport({scale:Math.min(440/base.width,440/base.height)});
       canvas.width=Math.ceil(vp.width);canvas.height=Math.ceil(vp.height);
-      await page.render({canvasContext:canvas.getContext('2d',{alpha:false}),viewport:vp,background:'#fff'}).promise;
+      job.render=page.render({canvasContext:canvas.getContext('2d',{alpha:false}),viewport:vp,background:'#fff'});
+      await job.render.promise;
       if(stale())return;
       url=canvas.toDataURL('image/jpeg',.88);
       jfPdfJsStoredCover(key,url);

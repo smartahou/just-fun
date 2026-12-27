@@ -105,9 +105,21 @@ function jfRenderAssetsView() {
   document.querySelector('#folderContext').textContent =
     (activeFolder==='all'?'全部目录':currentLabel)+' · '+items.length+' 个'+(libraryMode==='image'?'图片':'音频');
   const parent = document.querySelector('#grid');
-  parent.className = libraryMode==='image' ? 'pictureWall' : 'audioFileGrid';
   if (libraryMode === 'image') {
+    // Mutations in the directory can move every following index. Never let
+    // actions in the open viewer target the next photo under an old index.
+    const open=document.getElementById('assetView').classList.contains('open');
+    const current=open?photoCurrentItem():null;
     imageViewerList = items;
+    if(open){
+      const index=items.findIndex(x=>x.key===current?.key);
+      if(index<0)hideImageViewer();
+      else{imageViewerIndex=index;jfSyncPhotoFilmstrip();}
+    }
+    if(photoSelectedKeys.size){
+      const present=new Set(allItems.filter(x=>x.kind==='image').map(x=>x.key));
+      for(const key of photoSelectedKeys)if(!present.has(key))photoSelectedKeys.delete(key);
+    }
     document.querySelector('#photoSummary').textContent =
       items.length + ' 张照片 · ' + folders.length + ' 个相簿';
     const editable=new Set(allFolders.filter(f=>!f.readOnly).map(f=>f.relativeDir));
@@ -124,6 +136,7 @@ function jfRenderAssetsView() {
     document.querySelector('#folderTiles').innerHTML = imageFolders.join('');
     renderPhotoGrid(parent,items,folders);
   } else {
+    parent.className='audioFileGrid';
     document.querySelector('#folderTiles').innerHTML=folders.map(f=>unifiedFolderTileHTML(f.relativeDir)).join('');
     parent.innerHTML = (items.length?items.map(item=>
       '<article class="audioFileTile mediaTile'+(activeAudioKey===item.key?' isActive':'')+(mediaSelectedKeys.has(item.key)?' unifiedSelected':'')+'" data-media-key="'+esc(item.key)+'" data-favorite="'+(item.favorite?'true':'false')+'" data-audio-file-key="'+esc(item.key)+'" tabindex="-1" title="双击播放：'+esc(audioDisplayName(item))+'">'+
@@ -149,13 +162,15 @@ function photoTileHTML(item,index) {
 }
 // Both the wall and the filmstrip scroll vertically. Keep complete CSS grid
 // rows (one button per row on the rail) so that gaps and tab order stay native.
-function jfPhotoWindow(root,items,rail=false){
+function jfPhotoWindow(root,items,rail=false,restore=null){
   const key=rail?'filmIndex':'pictureIndex';
   const html=rail?jfPhotoFilmHTML:photoTileHTML;
   const events=new AbortController(),signal=events.signal;
   let frame=0,columns=0,stride=0,gap=0,padding=0,rows=0,offsets=null,heights=null;
   let ratios=null,measureImages=false,endScroll=-1;
   let mounted=new Map(),previous='',dragged=null;
+  const query=rail?'':document.getElementById('search').value;
+  const folder=activeFolder;
   const offset=row=>offsets?offsets[row]:row*stride;
   function rowAt(y){
     if(!offsets)return Math.min(rows-1,Math.max(0,Math.floor(y/stride)));
@@ -213,7 +228,7 @@ function jfPhotoWindow(root,items,rail=false){
     previous='';
     return offset(anchor)-before;
   }
-  function paint(center=false,reveal=-1){
+  function paint(center=false,reveal=-1,relative=0){
     if(signal.aborted||!root.clientWidth)return;
     const resized=measure();
     if(!columns)return;
@@ -224,7 +239,7 @@ function jfPhotoWindow(root,items,rail=false){
     const pinEnd=offsets&&reveal<0&&top>0&&(scrollY===endScroll||
       scrollY+view>=document.documentElement.scrollHeight-1);
     let at=top;
-    if(reveal>=0)at=offset(Math.floor(reveal/columns));
+    if(reveal>=0)at=offset(Math.floor(reveal/columns))-relative;
     else if(center)at=offset(imageViewerIndex)+(stride-gap-view)/2;
     else if(resized!==undefined&&mounted.size&&top>0)at=offset(resized);
     else if(offsets&&measureImages)at+=measureRows(top);
@@ -234,6 +249,7 @@ function jfPhotoWindow(root,items,rail=false){
     const visible=new Set();
     for(let row=first;row<=last;row++)visible.add(row);
     if(rail)visible.add(imageViewerIndex);
+    if(restore?.focus>=0)visible.add(Math.floor(restore.focus/columns));
     for(const el of [document.activeElement,dragged]){
       if(el&&root.contains(el)){
         const tile=el.closest(rail?'[data-film-index]':'[data-picture-index]');
@@ -308,6 +324,25 @@ function jfPhotoWindow(root,items,rail=false){
   }
   return {
     paint,
+    anchor(){
+      if(!offsets||!mounted.size||position()<=0||folder!==activeFolder||query!==document.getElementById('search').value)return;
+      if(scrollY+innerHeight>=document.documentElement.scrollHeight-1)return {end:true};
+      const row=rowAt(position()),index=row*columns;
+      return {key:items[index].key,top:offset(row)-position()};
+    },
+    mount(){
+      const index=restore?.key?items.findIndex(item=>item.key===restore.key):-1;
+      paint(false,index,restore?.top);
+      if(restore?.focus>=0)mounted.get(restore.focus)?.querySelector(restore.selector)?.focus({preventScroll:true});
+      // jfWithLibraryScroll restores absolute pixels after render. Unknown
+      // rows have reverted to estimates, so restore the photo after that.
+      if(index>=0||restore?.end)requestAnimationFrame(()=>{
+        if(signal.aborted)return;
+        if(restore.end)scrollTo({top:document.documentElement.scrollHeight,behavior:'instant'});
+        else paint(false,index,restore.top);
+      });
+      if(restore)restore.focus=-1;
+    },
     reveal(index){
       if(index<0||index>=items.length)return;
       if(!mounted.has(index))paint(false,index);
@@ -317,15 +352,23 @@ function jfPhotoWindow(root,items,rail=false){
   };
 }
 function renderPhotoGrid(parent,items,folders) {
+  const restore=photoObserver?.anchor()||{};
+  const focused=document.activeElement?.closest('.pictureTile');
+  if(focused){
+    restore.focus=items.findIndex(item=>item.key===focused.dataset.mediaKey);
+    restore.selector=['.jfMediaOpen','.jfPhotoTagEdit','.unifiedMore','[data-jf-rank-action="top"]','[data-jf-rank-action="bottom"]']
+      .find(selector=>document.activeElement.matches(selector))||'.jfMediaOpen';
+  }
   photoObserver?.disconnect();photoObserver=null;
   parent.className = 'pictureWall'+(photoSelectMode?' photoSelecting':'')+(photoOriginalRatio?' photoOriginalRatio':'');
   parent.style.setProperty('--photo-cell',photoTileSize+'px');
   if(items.length>320){
-    photoObserver=jfPhotoWindow(parent,items);
-    photoObserver.paint();
+    photoObserver=jfPhotoWindow(parent,items,false,restore);
+    photoObserver.mount();
   }else{
     parent.innerHTML=items.length?items.map(photoTileHTML).join(''):
       (folders.length?'':'<div class="empty">暂无图片，拖入 data 目录后自动加入图库</div>');
+    if(restore.focus>=0)parent.children[restore.focus]?.querySelector(restore.selector)?.focus({preventScroll:true});
   }
   syncPhotoSelectionUI();
 }
@@ -445,11 +488,6 @@ function showImageViewer(index) {
   const viewer=document.querySelector('#assetView');
   const img=document.querySelector('#assetViewImg');
   const surface=document.querySelector('.photoImageSurface');
-  const title=unifiedMediaName(item);
-  img.alt=title;
-  document.querySelector('#assetViewName').textContent=title;
-  document.querySelector('#assetViewName').title=title;
-  document.querySelector('#photoDetailCount').textContent=(imageViewerIndex+1)+' / '+imageViewerList.length;
   jfPhotoGestureReset();
   photoViewerZoomed=false;photoViewerScale=1;photoViewerPanX=0;photoViewerPanY=0;applyPhotoTransform();
   document.querySelector('#photoMorePanel').hidden=true;document.querySelector('#photoMoreToggle').setAttribute('aria-expanded','false');
@@ -465,6 +503,15 @@ function showImageViewer(index) {
   }else img.src=item.mediaUrl;
   viewer.classList.add('open');viewer.setAttribute('aria-hidden','false');
   document.body.classList.add('photoDetailOpen');
+  jfSyncPhotoFilmstrip();
+  jfRememberDeskItem();
+}
+function jfSyncPhotoFilmstrip(){
+  const title=unifiedMediaName(photoCurrentItem());
+  document.getElementById('assetViewImg').alt=title;
+  document.querySelector('#assetViewName').textContent=title;
+  document.querySelector('#assetViewName').title=title;
+  document.querySelector('#photoDetailCount').textContent=(imageViewerIndex+1)+' / '+imageViewerList.length;
   const photoRail=document.getElementById('photoFilmstrip');
   const old=photoRail.querySelector('.isCurrent'),follow=old&&document.activeElement===old;
   if(photoRailRenderedList!==imageViewerList){
@@ -481,7 +528,6 @@ function showImageViewer(index) {
     if(follow&&old!==current)current.focus({preventScroll:true});
     if(!jfPhotoRailWindow)current.scrollIntoView({inline:'nearest',block:'center'});
   }
-  jfRememberDeskItem();
 }
 function hideImageViewer() {
   jfResetPhotoFilter();

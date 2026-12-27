@@ -45,3 +45,16 @@ assert.equal(vm.runInContext("(()=>{const xs=[...'abcdef'].map(key=>({key}));con
 assert.equal(vm.runInContext("(()=>{const xs=[...'abc'].map(key=>({key}));return [['a','a'],['a','b'],['a','z'],[]].every(m=>{try{jfPreferenceMoveGroup(xs,{},m,'b','after',100);return false}catch{return true}})})()",c),true,'group reorder 6');
 assert.equal(vm.runInContext("(()=>{const xs=[...'abc'].map(key=>({key}));return JSON.stringify(jfPreferenceMoveGroup(xs,{},['c'],'a','before',100))===JSON.stringify(jfPreferenceMove(xs,{},'c','a','before',100))})()",c),true,'group reorder 7');
 console.log('PASS 7 group reorder cases');
+
+// Exercise the large-list path without relying on probability or a time budget.
+for(const field of ['id','key']){
+  const items=Array.from({length:100000},(_,i)=>({
+    [field]:String(i),preference:{score:i,count:i===99999?0:2}
+  }));
+  const pick=recent=>Array.from(c.jfChoosePair(items,recent,100,()=>.4),x=>x[field]);
+  assert.deepEqual(pick([]),['99999','99996']);
+  assert.deepEqual(pick(['99998:99999','99999:99997']),['99999','99994']);
+  assert.ok(items.every((x,i)=>x[field]===String(i)),'candidate order changed');
+  assert.equal(c.jfChoosePair(Array(1024).fill(items[0])),null);
+}
+console.log('PASS 100k book and media pairing, closest scores and recent-pair exclusion');

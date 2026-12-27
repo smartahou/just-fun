@@ -134,7 +134,13 @@ function startServer() {
           }
           // P1: books share targetDir; listing is read-only and never mutates the media catalog.
           if(url.pathname==='/api/library-preference' && req.method==='POST'){
-            try{sendJson(res,await jfPrefMutate(await parseBody(req)));}
+            try{
+              const body=await parseBody(req);
+              const result=await jfPrefMutate(body);
+              // Paged clients reload the affected window. Older clients still
+              // receive the complete set of effective scores.
+              sendJson(res,body.kind==='books'&&body.compact===true&&result.entries?{ok:true}:result);
+            }
             catch(error){sendJson(res,{ok:false,error:error.message},400);}
             return;
           }
@@ -144,7 +150,7 @@ function startServer() {
             return;
           }
           if(url.pathname==='/api/books/delete' && req.method==='POST'){
-            try{jfReadingCheckOrigin(req);const body=await parseBody(req);sendJson(res,await jfBookDelete(String(body.id||'')));}
+            try{jfReadingCheckOrigin(req);const body=await parseBody(req);sendJson(res,await jfBookDelete(String(body.id||''),body));}
             catch(error){sendJson(res,{ok:false,error:error.message},error.status||500);}
             return;
           }
