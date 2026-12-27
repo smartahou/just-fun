@@ -12,7 +12,7 @@ https://github.com/user-attachments/assets/783f078f-68bd-406c-877d-fa8b89fae601
 
 **当前版本：v7.238.0 / Current version: v7.238.0** · 持续迭代 / Actively evolving
 
-**v7.238 · 大库浏览**　外部增删照片时尽量保持正在看的那一张。大书架按轮取回两本对决书籍，快速切页后优先加载眼前的 PDF 封面。[验证记录](GOVERNANCE-CHECKPOINT-v7.238.md)。
+**v7.238 · 大库浏览**　外部增删照片时尽量保持正在看的那一张。大书架按轮取回两本对决书籍，快速切页后优先加载眼前的 PDF 封面。平板接力加载中重扫旧码会保留当前阅读。[验证记录](GOVERNANCE-CHECKPOINT-v7.238.md)。
 
 **v7.237 · 大图库与书架**　照片墙和胶片栏只渲染视口附近的内容。超过 120 本的书架支持全库筛选、翻页和输入页码直达。普通本机库可复用 PDF 封面，密码库和 Hash 库不持久化封面。[验证记录](GOVERNANCE-CHECKPOINT-v7.237.md)。
 

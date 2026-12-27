@@ -67,7 +67,37 @@ def exercise(desktop, tablet, addresses):
     old_ticket, = parse_qs(parts.fragment)['relay']
     relay['denied'](desktop.request.post(origin + '/api/relay/claim', headers=headers,
                                          data={'ticket': old_ticket}))
-    current = receive(tablet, link=second)
+    # Hold the first workspace read of the new document. A QR scan while
+    # opening a book must not reload it, discard its grant or leave it stuck.
+    tablet.evaluate("sessionStorage.setItem('hold-next-workspace','1')")
+    tablet.add_init_script("""{
+        if(sessionStorage.getItem('hold-next-workspace')){
+            sessionStorage.removeItem('hold-next-workspace');
+            const original=window.fetch;
+            window.fetch=async (...args)=>{
+                if(args[0]==='/api/reading/workspace'){
+                    window.fetch=original;
+                    await new Promise(resolve=>{window.releaseWorkspace=resolve;});
+                }
+                return original(...args);
+            };
+        }
+    }""")
+    with tablet.expect_response('**/api/relay/claim', timeout=6000) as opening:
+        tablet.goto(second, wait_until='domcontentloaded')
+    assert opening.value.ok
+    tablet.wait_for_function("typeof window.releaseWorkspace==='function'")
+    current = tablet.evaluate('window.jfRelayGrant')
+    assert current
+    with tablet.expect_response('**/api/relay/claim', timeout=6000) as early:
+        tablet.goto(first, wait_until='domcontentloaded')
+        tablet.wait_for_function("!location.hash")
+        assert tablet.evaluate("typeof window.releaseWorkspace==='function'"), 'scan reloaded the opening reader'
+        tablet.evaluate('window.releaseWorkspace()')
+    relay['denied'](early.value)
+    expect(tablet.locator('#jfRelayDialog')).to_be_hidden()
+    expect(tablet.locator('#jfRelayReturn')).to_be_visible()
+    assert tablet.evaluate('window.jfRelayGrant') == current
     assert current != previous
     expect(tablet.locator('#jfReadText')).to_contain_text('合成的测试段落')
     # Reopening a stale scan while reading must leave the current book alone.

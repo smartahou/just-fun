@@ -23,7 +23,7 @@
 | 临时十万本测试 | 100000 个分别写入的 PDF 文件，内容相同，单个 6753 字节。第 834 页有 40 本，最后一本正确。五次配对请求耗时 61–85 ms，响应各 620 字节，均不含封面流量。重启后 Chromium 看到 100000 本，单页 120 项，连续翻到第 5 页，四轮对决封面均加载，三次投票后参与数从 0 到 6 |
 | `pdf-budget-v7237.py` 普通和 `--large` | 108 页样本共 310166592 字节。冷书架接收 9880640 字节，首屏 15516736 字节，跳转第 96 页接收 14024704 字节。单并发中断图片读取、对决优先、双并发、200% 缩放、回翻、画布回收、密码库缓存隔离及原文件校验通过 |
 
-另在 Chromium 查看 390 × 844、1280 × 800 的 PDF 对决截图。书架交互覆盖 1360 × 800 与窄屏。运行 `node scripts/build.js` 通过，工作区 `sourceSha256` 为 `2171486016aec33e1c2e5d0e365241adac0308ad8c3de08898b8ec3c50a289c2`。`tests/run-all.py --check-plan` 通过，仅检查计划。
+另在 Chromium 查看 390 × 844、1280 × 800 的 PDF 对决截图。书架交互覆盖 1360 × 800 与窄屏。运行 `node scripts/build.js` 通过，首笔提交的工作区 `sourceSha256` 为 `2171486016aec33e1c2e5d0e365241adac0308ad8c3de08898b8ec3c50a289c2`。`tests/run-all.py --check-plan` 通过，仅检查计划。
 
 本轮运行通过的 45 个相关回归脚本
 
@@ -36,6 +36,14 @@
 - `reading-migration-preflight-v712.js`、`reading-v2-dual-read-v713.js`、`reading-save-budget-v709.js`、`web-library-v7233.py`、`web-versions-v7233.py`
 - `surface-items-v7230.py`、`pdf-spread-latency-v678.py`、`pdf-scan-v7217.py`、`library-preference-top-v7186.py`、`library-preference-divider-v7209.py`
 - `live-photo-volume-v7208.py`、`surface-resume.py`、`bookshelf-p0p1.py`、`relay-anchor-v7229.py`、`relay-repeat-v7229.py`
+
+## 同版本接力回归修复
+
+- 首次 [GitHub 主 CI](https://github.com/smartahou/just-fun/actions/runs/52107629121) 已通过大库专项，但在平板重复扫码时授权保持断言失败。本地延迟打开正文 1.3 秒后重现。客户端在连接尚未结束时收到新的 URL 片段会直接刷新页面，过期二维码虽被正常拒绝，正在打开的书也随页面丢失。
+- 连接期间立即从地址栏取走票据，最多暂存最后一次扫码。等本次连接处理结束再校验，过期票据保持当前会话不变。再次接入有效的新会话仍会重建阅读器。服务端验证规则不变。
+- `tests/relay-repeat-v7229.py` 增加对工作区读取的可控暂停，加载中重扫旧码在旧构建触发 `scan reloaded the opening reader`，修复后连续两次通过，另保留完全打开后重扫、断网重连、第二标签页接管和原文件校验。临时延迟正文场景也已复测通过。
+- 修复后重新运行上表中五个 v7237 脚本的普通规模，以及 `relay-v7228.py`、`relay-anchor-v7229.py`、`remote-scope-v7230.py`、`remote-v7230.py`、`remote-reconnect.py`、`remote-panel.py`，均通过。
+- 重新执行 `node scripts/build.js`，最终工作区 `sourceSha256` 为 `da13857f9dca1427c4c96327650440fe02afd06d83071003d002d69ee3804b1d`。
 
 ## 影响面及未测范围
 

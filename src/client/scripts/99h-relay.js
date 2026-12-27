@@ -485,16 +485,34 @@
         }
       };
     }
+    let pendingTicket=null;
     async function connect(data){
-      if(connecting)return;
+      // A second scan can arrive after we obtained a valid grant but while
+      // the reader is still opening. Let the current connection settle, then
+      // validate only the most recent scan against the now-active session.
+      if(connecting){
+        if(data?.ticket)pendingTicket=data.ticket;
+        return;
+      }
       connecting=true;
+      try{
+        await openSession(data);
+      }finally{
+        connecting=false;
+        if(pendingTicket){
+          const ticket=pendingTicket;
+          pendingTicket=null;
+          void connect({ticket});
+        }
+      }
+    }
+    async function openSession(data){
       const previous=active;
       if(!previous)present('正在接力','正在连接电脑…');
       let result;
       try{
         result=data?await request('claim',data):await request('resume',{});
       }catch(error){
-        connecting=false;
         // Scanning an expired or already claimed code must not take a
         // working reader back to the pairing form.
         if(previous)return;
@@ -505,6 +523,7 @@
       if(grant){
         closed();
         present('正在接力','正在打开…');
+        pendingTicket=null;
         location.reload();return;
       }
       kind=result.kind;
@@ -534,7 +553,7 @@
         if(!remote)timer=setInterval(()=>save(),1250);
       }catch(error){
         present('无法打开',error.message,'error','重试',()=>location.reload());
-      }finally{connecting=false;}
+      }
     }
     join.onsubmit=event=>{
       event.preventDefault();
@@ -574,7 +593,6 @@
     // The QR intentionally keeps the ticket out of HTTP logs. Two scans
     // on the same LAN address can therefore be a same-document navigation.
     window.addEventListener('hashchange',()=>{
-      if(connecting&&location.hash.startsWith('#relay=')){location.reload();return;}
       const ticket=takeTicket();
       if(ticket)connect({ticket});
     });
