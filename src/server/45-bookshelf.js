@@ -2,7 +2,8 @@
 // Hash name map is vault-protected where password mode is enabled.
 const JF_BOOK_EXTENSIONS=new Set(['.pdf','.epub','.txt','.md','.markdown']);
 const JF_BOOK_SKIP_DIRS=new Set(['.douyin-nav-cache','.git','.svn','node_modules','__MACOSX','PaxHeader','PaxHeaders']);
-let jfBookScanCache={at:0,value:null,pending:null};
+const jfBookScanCache={at:0,value:null,pending:null,changed:new Set()};
+const jfBookRelative=Symbol('actual relative book path');
 const JF_BOOK_NAME_INDEX=path.join(CACHE_DIR,'reading','book-names.json');
 function jfBookNamesRead(){
   if(!fs.existsSync(JF_BOOK_NAME_INDEX))return {};
@@ -14,98 +15,314 @@ function jfBookNamesSave(names){
   fs.mkdirSync(path.dirname(JF_BOOK_NAME_INDEX),{recursive:true});
   vaultWriteJson(JF_BOOK_NAME_INDEX,{version:1,names});
 }
-async function jfBookRenameForHash(absolute,rel,entry,stat,names){
-  const ext=path.extname(entry.name).toLowerCase();
-  if(!HASH_ENABLED||!JF_BOOK_EXTENSIONS.has(ext))return {absolute,rel,name:entry.name};
-  let hash,target,targetRel;
-  do{
-    hash=crypto.randomBytes(16).toString('hex');
-    target=path.join(path.dirname(absolute),hash);
-    targetRel=rel.slice(0,-entry.name.length)+hash;
-  }while(fs.existsSync(target)||Object.prototype.hasOwnProperty.call(names,targetRel));
-  const oldName=entry.name;
-  const stableId=crypto.createHash('sha256').update(rel).digest('hex').slice(0,16);
-  names[targetRel]={name:oldName,id:stableId};
-  jfBookNamesSave(names); // write-ahead: original name can always be recovered after crash
-  try{await fs.promises.rename(absolute,target);}catch(error){
-    delete names[targetRel];jfBookNamesSave(names);throw error;
+// Only anonymous metadata is cached. Never use rows as a file list or as
+// authority to open/delete a file. A rebuild always starts with real Dirents.
+const jfBookCollator=new Intl.Collator('zh-CN',{numeric:true,sensitivity:'base'});
+const jfBookYield=()=>new Promise(resolve=>setImmediate(resolve));
+function jfBookWatchChange(name){
+  if(!name || HASH_ENABLED || !path.extname(name) || JF_BOOK_EXTENSIONS.has(path.extname(name).toLowerCase()) ||
+     jfBookScanCache.dirs?.has(name.replace(/\\/g,'/'))){
+    jfBookScanCache.dirty=true;
+    if(jfBookScanCache.large)jfBookScanCache.changed.add(name.replace(/\\/g,'/'));
   }
-  return {absolute:target,rel:targetRel,name:oldName};
+}
+function jfBookOpenCache(){
+  if(PWD_ENABLED||HASH_ENABLED||!catalog.libraryId)return null;
+  const file=path.join(CACHE_DIR,'book-stats-v1.sqlite');
+  let db;
+  try{
+    if(fs.lstatSync(CACHE_DIR).isSymbolicLink())return null;
+    for(const suffix of ['','-journal','-shm','-wal']){
+      const st=fs.lstatSync(file+suffix,{throwIfNoEntry:false});
+      if(st&&(!st.isFile()||st.nlink!==1))return null;
+    }
+    db=new (require('node:sqlite').DatabaseSync)(file);
+    db.exec('PRAGMA trusted_schema=OFF; CREATE TABLE IF NOT EXISTS stats(id TEXT PRIMARY KEY, bytes INTEGER NOT NULL, modified INTEGER NOT NULL) WITHOUT ROWID');
+    return db;
+  }catch{try{db?.close();}catch{}return null;}
+}
+async function jfBookCachedStats(){
+  const file=path.join(CACHE_DIR,'book-stats-v1.sqlite');
+  if(PWD_ENABLED||HASH_ENABLED||!fs.existsSync(file))return null;
+  const db=jfBookOpenCache();
+  if(!db)return null;
+  try{
+    const rows=new Map();
+    for(const {id,bytes,modified} of db.prepare('SELECT id,bytes,modified FROM stats LIMIT 250000').iterate()){
+      if(Number.isSafeInteger(bytes)&&bytes>=0&&Number.isSafeInteger(modified))rows.set(id,{size:bytes,modified});
+      if(rows.size%2048===0)await jfBookYield();
+    }
+    return rows;
+  }catch{return null;}finally{db.close();}
+}
+async function jfBookStoreStats(books,previous){
+  if(PWD_ENABLED||HASH_ENABLED||(books.length<1000&&!fs.existsSync(path.join(CACHE_DIR,'book-stats-v1.sqlite'))))return;
+  const db=jfBookOpenCache();
+  if(!db)return;
+  try{
+    const put=db.prepare('INSERT OR REPLACE INTO stats VALUES(?,?,?)'),remove=db.prepare('DELETE FROM stats WHERE id=?');
+    const remaining=previous?new Set(previous.keys()):null;
+    const updates=books.filter(b=>{
+      remaining?.delete(b.id);
+      const old=previous?.get(b.id);
+      return old?.size!==b.size||old.modified!==b.modified;
+    });
+    // Sequential primary keys avoid journaling almost every database page
+    // once per batch on large first imports. Unchanged rows do no writes.
+    updates.sort((a,b)=>a.id<b.id?-1:a.id>b.id?1:0);
+    if(!previous)db.exec('DELETE FROM stats');
+    for(let i=0;i<updates.length;i+=2048){
+      db.exec('BEGIN');
+      for(const b of updates.slice(i,i+2048))put.run(b.id,b.size,b.modified);
+      db.exec('COMMIT');
+      await jfBookYield();
+    }
+    if(remaining?.size){
+      const removed=[...remaining];
+      for(let i=0;i<removed.length;i+=2048){
+        db.exec('BEGIN');
+        for(const id of removed.slice(i,i+2048))remove.run(id);
+        db.exec('COMMIT');
+        await jfBookYield();
+      }
+    }
+  }catch{/* Read-only, unavailable or damaged cache: keep using the directory. */}
+  finally{db.close();}
+}
+async function jfBookHashBatch(batch,names){
+  const jobs=batch.filter(b=>b&&!b.known);
+  if(!jobs.length)return;
+  for(const b of jobs){
+    let hash;
+    do{
+      hash=crypto.randomBytes(16).toString('hex');
+      b.target=path.join(path.dirname(b.absolute),hash);
+      b.targetRel=b.rel.slice(0,-b.original.length)+hash;
+    }while(fs.existsSync(b.target)||Object.hasOwn(names,b.targetRel));
+    names[b.targetRel]={name:b.original,id:b.id};
+  }
+  // One durable name map BEFORE any rename. An interruption can only leave
+  // redundant entries for files that still have their original names.
+  jfBookNamesSave(names);
+  let failed=false;
+  for(const b of jobs){
+    try{
+      const st=await fs.promises.lstat(b.absolute);
+      if(!st.isFile()||st.ino!==b.stat.ino||st.dev!==b.stat.dev||st.size!==b.stat.size||st.mtimeMs!==b.stat.mtimeMs||fs.existsSync(b.target))
+        throw Error('书籍已在目录外发生变化');
+      await fs.promises.rename(b.absolute,b.target);b.absolute=b.target;
+    }
+    catch{delete names[b.targetRel];b.failed=failed=true;}
+  }
+  if(failed)jfBookNamesSave(names);
 }
 async function jfBookDelete(id){
-  const {info,file}=await jfBookFindById(id);
+  if(jfBookScanCache.pending)await jfBookScanCache.pending;
+  const {info,file,stat}=await jfBookFindById(id);
   const st=await fs.promises.lstat(file);
+  if(st.ino!==stat.ino||st.dev!==stat.dev||st.size!==stat.size||st.mtimeMs!==stat.mtimeMs)
+    throw jfReaderError(409,'书籍已变化，请刷新书架');
   if(!st.isFile()||st.isSymbolicLink())throw jfReaderError(403,'不是合法书籍文件');
   // jfBookFindById checks root containment, identity, mtime and size.
   await fs.promises.unlink(file);
   if(HASH_ENABLED){
     const names=jfBookNamesRead();
-    const rel=(info.relativeDir==='root'?'':info.relativeDir+'/')+path.basename(file);
+    const rel=info[jfBookRelative];
     if(names[rel]){delete names[rel];jfBookNamesSave(names);}
   }
   jfBookScanCache.value=null;jfBookScanCache.at=0;
   return {ok:true,deleted:info.id};
 }
 async function jfListBooks(force=false){
-  if(!force && jfBookScanCache.value && Date.now()-jfBookScanCache.at<15000)return jfBookScanCache.value;
-  if(jfBookScanCache.pending)return jfBookScanCache.pending;
-  jfBookScanCache.pending=(async()=>{
-    const books=[],stack=[{absolute:targetDir,relative:'',depth:0}];
+  const cache=jfBookScanCache;
+  if(cache.pending){
+    if(force&&!cache.forced){await cache.pending;return jfListBooks(true);}
+    return cache.pending;
+  }
+  const recent=cache.large?Date.now()-cache.verifiedAt<120000:Date.now()-cache.at<15000;
+  if(!force&&cache.value&&!cache.dirty&&recent)return cache.value;
+  const incremental=cache.large&&!force&&cache.dirty&&cache.byId&&recent;
+  const changed=cache.changed;
+  cache.changed=new Set();cache.dirty=false;cache.forced=force;
+  cache.pending=(async()=>{
+    const books=[],dirs=new Set(),stack=[{absolute:targetDir,relative:'',depth:0}];
     const bookNames=HASH_ENABLED?jfBookNamesRead():{};
-    let visited=0,skipped=0,truncated=false;
-    // Fixed budgets avoid blocking the player on pathological / externally mounted trees.
+    const reserved=HASH_ENABLED?new Set(Object.values(bookNames).map(b=>b.id)):null;
+    // On a warm start, avoid a blocking stat per title. Check visible results
+    // below and revalidate the entire snapshot on the next scheduled pass.
+    const previous=cache.byId||await jfBookCachedStats();
+    const warm=!force&&!cache.byId&&previous?.size>=1000;
+    let visited=0,skipped=0;
     while(stack.length){
       const dir=stack.pop();
       let entries;
       try{entries=await fs.promises.readdir(dir.absolute,{withFileTypes:true});}
       catch(error){if(dir.depth===0)throw error;skipped++;continue;}
-      entries.sort((a,b)=>a.name.localeCompare(b.name,'zh-CN',{numeric:true}));
-      const sidecarNames=new Map(entries.filter(e=>e.isFile()).map(e=>[e.name.toLowerCase(),e.name]));
-      for(const entry of entries){
-        if(++visited>50000 || books.length>=10000){truncated=true;stack.length=0;break;}
-        if(isArchiveSidecar(entry.name) || entry.name.startsWith('.'))continue;
-        const rel=dir.relative?dir.relative+'/'+entry.name:entry.name;
-        const absolute=path.join(dir.absolute,entry.name);
-        // Dirent.isDirectory / isFile both false for symlinks; no symlink traversal.
-        if(entry.isDirectory()){
-          if(dir.depth<16 && !JF_BOOK_SKIP_DIRS.has(entry.name) &&
-              !(dir.relative==='data' && /^(?:1001|1002)$/.test(entry.name)))
-            stack.push({absolute,relative:rel,depth:dir.depth+1});
-          else skipped++;
-          continue;
+      const sidecars=new Map();
+      for(const e of entries)if(e.isFile()&&/\.(?:jpe?g|png|webp)$/i.test(e.name))sidecars.set(e.name.toLowerCase(),e.name);
+      const chunk=HASH_ENABLED?1024:256;
+      for(let i=0;i<entries.length;i+=chunk){
+        const batch=[];
+        for(const entry of entries.slice(i,i+chunk)){
+          visited++;
+          if(entry.name.startsWith('.')||isArchiveSidecar(entry.name))continue;
+          if(!HASH_ENABLED&&!entry.isDirectory()&&!JF_BOOK_EXTENSIONS.has(path.extname(entry.name).toLowerCase()))continue;
+          const rel=dir.relative?dir.relative+'/'+entry.name:entry.name;
+          if(entry.isDirectory()){
+            if(dir.depth<16&&!JF_BOOK_SKIP_DIRS.has(entry.name)&&
+               !(dir.relative==='data'&&/^(?:1001|1002)$/.test(entry.name))){
+              dirs.add(rel);stack.push({absolute:path.join(dir.absolute,entry.name),relative:rel,depth:dir.depth+1});
+            }else skipped++;
+            continue;
+          }
+          if(!entry.isFile())continue;
+          const known=HASH_ENABLED?bookNames[rel]:null;
+          const original=known?.name||entry.name,ext=path.extname(original).toLowerCase();
+          if(!JF_BOOK_EXTENSIONS.has(ext))continue;
+          let id=known?.id||crypto.createHash('sha256').update(rel).digest('hex').slice(0,16);
+          // Hash imports free the original path. Reusing that path must never
+          // alias the previous book or inherit its progress and delete target.
+          if(reserved&&!known){
+            while(reserved.has(id))id=crypto.randomBytes(8).toString('hex');
+            reserved.add(id);
+          }
+          batch.push({known,original,ext,id,rel,absolute:path.join(dir.absolute,entry.name)});
         }
-        if(!entry.isFile())continue;
-        const known=HASH_ENABLED?bookNames[rel]:null;
-        const original=known?.name||entry.name;
-        const ext=path.extname(original).toLowerCase();
-        if(!JF_BOOK_EXTENSIONS.has(ext))continue;
-        let stat;
-        try{stat=await fs.promises.lstat(absolute);}catch{skipped++;continue;}
-        if(!stat.isFile())continue;
-        let actual={absolute,rel,name:original};
-        if(HASH_ENABLED&&!known){
-          try{actual=await jfBookRenameForHash(absolute,rel,entry,stat,bookNames);}
-          catch(e){skipped++;continue;}
+        for(let j=0;j<batch.length;j+=32)await Promise.all(batch.slice(j,j+32).map(async b=>{
+          const row=(warm||(incremental&&!changed.has(b.rel)))&&dir.relative!==JF_WEB_FOLDER&&previous.get(b.id);
+          if(row){b.stat={size:row.size,mtimeMs:row.modified};return;}
+          try{
+            const stat=await fs.promises.lstat(b.absolute);
+            if(stat.isFile())b.stat=stat;
+          }catch{}
+        }));
+        if(HASH_ENABLED)await jfBookHashBatch(batch.filter(b=>b.stat),bookNames);
+        for(const {failed,id,original,ext,absolute,stat,rel,targetRel} of batch){
+          if(failed||!stat){skipped++;continue;}
+          const stem=original.slice(0,-ext.length);
+          const coverName=sidecars.size&&['.jpg','.jpeg','.png','.webp'].map(e=>sidecars.get((stem+e).toLowerCase())).find(Boolean)||null;
+          books.push({id,[jfBookRelative]:targetRel||rel,name:original,title:stem,
+            ...(dir.relative===JF_WEB_FOLDER&&ext==='.epub'?jfWebBookInfo(absolute,stat,stem):null),
+            managedName:path.basename(absolute),ext:ext.slice(1).toUpperCase(),relativeDir:dir.relative||'root',
+            size:stat.size,modified:Math.floor(stat.mtimeMs),coverName});
         }
-        const stem=original.slice(0,-ext.length);
-        const coverName=['.jpg','.jpeg','.png','.webp'].map(e=>sidecarNames.get((stem+e).toLowerCase())).find(Boolean)||null;
-        books.push({
-          id:known?.id||crypto.createHash('sha256').update(rel).digest('hex').slice(0,16),
-          name:actual.name,title:stem,
-          ...(dir.relative===JF_WEB_FOLDER&&ext==='.epub'?jfWebBookInfo(actual.absolute,stat,stem):null),
-          managedName:path.basename(actual.absolute),
-          ext:ext.slice(1).toUpperCase(),relativeDir:dir.relative||'root',
-          size:stat.size,modified:Math.floor(stat.mtimeMs),coverName
-        });
+        await jfBookYield();
       }
     }
-    books.sort((a,b)=>a.title.localeCompare(b.title,'zh-CN',{numeric:true,sensitivity:'base'}));
-    const result={ok:true,books,total:books.length,truncated,skipped};
-    jfBookScanCache.at=Date.now();jfBookScanCache.value=result;
-    return result;
+    books.sort((a,b)=>jfBookCollator.compare(a.title,b.title)||a.id.localeCompare(b.id));
+    await jfBookStoreStats(books,cache.beforeVerify||previous);
+    cache.beforeVerify=warm?previous:null;
+    if(!incremental)cache.verifiedAt=Date.now();
+    // Older Hash libraries can already contain two identical IDs. Fail
+    // closed on lookup instead of opening or deleting whichever was last.
+    const byId=new Map();
+    for(const b of books)byId.set(b.id,byId.has(b.id)?null:b);
+    cache.byId=byId;
+    cache.dirs=dirs;cache.large=visited>2000&&!warm;cache.warm=!!warm;cache.shelf=null;
+    cache.at=Date.now();cache.value={ok:true,books,total:books.length,truncated:false,skipped};
+    return cache.value;
   })();
-  try{return await jfBookScanCache.pending;}
-  finally{jfBookScanCache.pending=null;}
+  try{return await cache.pending;}
+  catch(e){cache.dirty=true;cache.large=false;throw e;}
+  finally{cache.pending=null;}
+}
+// The unparameterized endpoint remains compatible with existing local clients.
+// Interactive views never need to transfer the entire catalog to the browser.
+function jfBookShelfIndex(books){
+  const prefs=catalog.libraryPreference;
+  const cached=jfBookScanCache.shelf;
+  if(cached?.books===books&&cached.prefs===prefs)return cached;
+  const folders=new Set(),hosts=new Set(),counts=new Map(),editions=new Map(),numbers=new Map();
+  const tags=prefs?.bookTags||{},entries=prefs?.books?.entries||{};
+  let hasPdf=false;
+  for(const b of books){
+    folders.add(b.relativeDir);
+    if(b.ext==='PDF')hasPdf=true;
+    if(b.webUrl){
+      hosts.add(new URL(b.webUrl).hostname);
+      if(!editions.has(b.webUrl))editions.set(b.webUrl,[]);
+      editions.get(b.webUrl).push(b);
+    }
+    for(const tag of tags[b.id]||[]){
+      const key=tag.toLowerCase(),item=counts.get(key)||{tag,count:0};
+      item.count++;counts.set(key,item);
+    }
+  }
+  for(const versions of editions.values())if(versions.length>1)
+    versions.sort((a,b)=>a.webSavedAt-b.webSavedAt).forEach((b,i)=>numbers.set(b.id,i+1));
+  const index={books,prefs,tags,entries,numbers,hasPdf,hosts:[...hosts].sort(),
+    folders:[...folders].sort((a,b)=>a==='root'?-1:b==='root'?1:jfBookCollator.compare(a,b)),
+    tagCounts:[...counts.values()].sort((a,b)=>b.count-a.count||a.tag.localeCompare(b.tag,'zh-CN'))};
+  jfBookScanCache.shelf=index;
+  return index;
+}
+function jfBookMatches(index,params){
+  const q=(params.get('q')||'').trim().toLocaleLowerCase(),folder=params.get('folder')||'all';
+  const selected=params.getAll('tag'),any=params.get('any')==='1',rank=params.get('sort')==='pref';
+  const web=folder===JF_WEB_FOLDER,host=web&&params.get('host'),state=web&&params.get('state');
+  const progress=state==='unread'?jfReadingLoad().progress:null;
+  const key=JSON.stringify([q,folder,selected,any,rank,host,state]);
+  if(!progress&&index.key===key)return index.matches;
+  const {books,entries,tags}=index;
+  if(q&&!index.text)index.text=books.map(b=>[b.title,b.name,b.ext,b.relativeDir,b.webUrl,b.webAuthor,b.webDate].join(' ').toLocaleLowerCase());
+  let rows=books;
+  if(rank){
+    // Reuse this order across searches. The page order must match drag/drop.
+    if(!index.ranked)index.ranked=books.map((b,i)=>({id:b.id,title:b.title,preference:entries[b.id],i})).sort(jfPreferenceOrder);
+    rows=index.ranked;
+  }
+  const matches=[];
+  for(let i=0;i<rows.length;i++){
+    const pos=rank?rows[i].i:i,b=books[pos];
+    if(q&&!index.text[pos].includes(q))continue;
+    if(folder!=='all'&&folder!==b.relativeDir&&(folder==='root'||!b.relativeDir.startsWith(folder+'/')))continue;
+    if(selected.length&&!jfTagMatches(tags[b.id],selected,any))continue;
+    if(host&&(!b.webUrl||new URL(b.webUrl).hostname!==host))continue;
+    if(state==='later'&&!tags[b.id]?.includes('稍后阅读'))continue;
+    if(state==='missing'&&!(b.webMissing>0))continue;
+    if(progress&&Number.isSafeInteger(progress[b.id]?.chapter)&&progress[b.id].chapter>=0)continue;
+    matches.push(b);
+  }
+  if(!progress){index.key=key;index.matches=matches;}
+  return matches;
+}
+async function jfBookShelfResponse(params,local){
+  const result=await jfListBooks(params.get('refresh')==='1');
+  const view=params.get('view'),{books,total}=result;
+  const common={...result,pdfCoverCacheId:local&&!PWD_ENABLED&&!HASH_ENABLED?catalog.libraryId:undefined};
+  const detail=b=>({...b,tags:jfPrefBookTags(b.id),preference:jfPrefEntry('books',b.id)});
+  if(view==='lookup'||view==='desk'){
+    const items=params.getAll('id').slice(0,128).map(id=>jfBookScanCache.byId.get(id)).filter(Boolean);
+    if(view==='desk')items.push(...books.slice(0,32));
+    return {...common,books:[...new Set(items)].map(detail)};
+  }
+  const pageSize=120;
+  if(!['tags','shelf','duel'].includes(view)||(view==='shelf'&&total<=pageSize))
+    return {...common,books:books.map(detail)};
+  const index=jfBookShelfIndex(books);
+  if(view==='tags')return {ok:true,tagCounts:index.tagCounts};
+  const rows=jfBookMatches(index,params);
+  if(view==='duel')return {ok:true,books:rows.map(b=>({id:b.id,title:b.title,preference:index.entries[b.id]}))};
+  const pages=Math.max(1,Math.ceil(rows.length/pageSize));
+  const page=Math.max(1,Math.min(pages,Math.floor(Number(params.get('page'))||1)));
+  const slice=rows.slice((page-1)*pageSize,page*pageSize);
+  if(jfBookScanCache.warm){
+    // Same-name replacements while Just Fun was closed must not paint a stale
+    // thumbnail. File/Range endpoints still perform their own identity checks.
+    await Promise.all(slice.map(async b=>{
+      try{
+        const st=await fs.promises.lstat(path.join(targetDir,b[jfBookRelative]));
+        if(st.isFile()){b.size=st.size;b.modified=Math.floor(st.mtimeMs);}
+      }catch{jfBookScanCache.dirty=true;}
+    }));
+  }
+  const folderPage=Math.max(1,Math.min(Math.ceil(index.folders.length/80),Math.floor(Number(params.get('dirs'))||1)));
+  const folders=index.folders.slice((folderPage-1)*80,folderPage*80);
+  const active=params.get('folder');
+  if(active&&active!=='all'&&index.folders.includes(active)&&!folders.includes(active))folders.unshift(active);
+  return {...common,paged:true,page,pages,pageSize,matches:rows.length,folders,folderPage,folderCount:index.folders.length,
+    hosts:index.hosts,tagCounts:index.tagCounts,hasPdf:index.hasPdf,
+    books:slice.map(b=>({...detail(b),edition:index.numbers.get(b.id)}))};
 }
 
 // Optional, read-only cover resolution. No source book or sidecar is ever changed.
@@ -215,7 +432,7 @@ async function jfBookCover(req,res,id){
         jfBookCoverCache.set(key,embedded);if(jfBookCoverCache.size>20)jfBookCoverCache.delete(jfBookCoverCache.keys().next().value);
         res.writeHead(200,{'Content-Type':'image/jpeg','Content-Length':embedded.length,'Cache-Control':'private,no-store','X-Content-Type-Options':'nosniff','X-Just-Fun-Cover':'embedded-image'});res.end(embedded);return;
       }
-      res.writeHead(204,{'Cache-Control':'private,no-store'});res.end();return;
+      // Native backend unavailable and no embedded JPEG. Try local Poppler.
     }
     const result=await new Promise((resolve,reject)=>{
       const child=spawn('pdftoppm',['-f','1','-l','1','-singlefile','-scale-to','440','-png',file],{windowsHide:true,stdio:['ignore','pipe','ignore']});
@@ -229,12 +446,7 @@ async function jfBookCover(req,res,id){
     jfBookCoverCache.set(key,result);if(jfBookCoverCache.size>30)jfBookCoverCache.delete(jfBookCoverCache.keys().next().value);
     res.writeHead(200,{'Content-Type':'image/png','Content-Length':result.length,'Cache-Control':'private, no-store','X-Content-Type-Options':'nosniff'});res.end(result);
   }catch(e){
-    // On Windows render actual page one with the built-in Windows.Data.Pdf system renderer.
-    const native=(process.platform==='win32'?await jfPdfRaster(file,1,440).catch(()=>null):null);
-    if(native){
-      jfBookCoverCache.set(key,native);if(jfBookCoverCache.size>30)jfBookCoverCache.delete(jfBookCoverCache.keys().next().value);
-      res.writeHead(200,{'Content-Type':'image/png','Content-Length':native.length,'Cache-Control':'private,no-store','X-Content-Type-Options':'nosniff','X-Just-Fun-Cover':'native-page'});res.end(native);return;
-    }
+    if(process.platform==='win32'){res.writeHead(204,{'Cache-Control':'private,no-store'});res.end();return;}
     const embedded=await jfPdfEmbeddedCover(file).catch(()=>null);
     if(embedded){
       jfBookCoverCache.set(key,embedded);

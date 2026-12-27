@@ -4,6 +4,63 @@ let jfBooks=[],jfBookDetailSelected=null,jfBooksFolder='all',jfBooksLimit=120,jf
 // Keep at most one books scan request alive; a slow removable drive must not
 // cause 20-second polls to overlap and invalidate every response.
 let jfBooksLoading=false,jfBooksRefreshQueued=false,jfBooksWorkspaceReady=null;
+let jfShelfPage=null,jfShelfNumber=1,jfShelfDirs=1,jfShelfKey='',jfShelfActive='',jfShelfQueued=false,jfShelfTimer;
+let jfShelfTagCounts=null;
+const jfShelfReferences=new Map();
+function jfShelfLookup(id){return jfBooks.find(b=>b.id===id)||jfShelfReferences.get(id);}
+async function jfShelfLoadReferences(){
+  if(!jfShelfPage||!jfDeskWorkspace)return;
+  const ids=new Set();
+  const current=new Map(jfBooks.map(b=>[b.id,b]));
+  for(const note of jfDeskWorkspace.notes||[])for(const {bookId} of jfDeskQuotesFor(note)){
+    if(!bookId)continue;
+    if(current.has(bookId))jfShelfReferences.set(bookId,current.get(bookId));
+    else if(!jfShelfReferences.has(bookId))ids.add(bookId);
+  }
+  const list=[...ids];
+  for(let i=0;i<list.length;i+=128){
+    const params=new URLSearchParams({view:'lookup'});
+    for(const id of list.slice(i,i+128))params.append('id',id);
+    const r=await fetch('/api/books?'+params,{cache:'no-store'}).then(r=>r.json());
+    if(!r.ok)return;
+    for(const b of r.books)jfShelfReferences.set(b.id,b);
+  }
+  if(list.length&&document.body.classList.contains('jfBooksMode'))jfDeskRenderNotes();
+}
+function jfShelfQuery(){
+  const q=document.body.classList.contains('jfNotesMode')?'':document.getElementById('jfBooksSearch').value.trim();
+  const params=new URLSearchParams({view:'shelf',folder:jfBooksFolder,q,dirs:jfShelfDirs});
+  if(jfBooksFolder==='网页收藏'){params.set('host',jfWebHost.value);params.set('state',jfWebState.value);}
+  if(jfPrefSort.books)params.set('sort','pref');
+  for(const tag of jfPrefFilters.books)params.append('tag',tag);
+  if(jfPrefAny.books)params.set('any','1');
+  return params;
+}
+const jfShelfPager=document.getElementById('jfBooksPager');
+const jfShelfInput=jfShelfPager.querySelector('input');
+function jfShelfTurn(n){
+  if(!jfShelfPage)return;
+  jfShelfNumber=Math.max(1,Math.min(jfShelfPage.pages,Math.round(n)||1));
+  jfShelfInput.value=jfShelfNumber;
+  void jfBooksLoad();
+}
+jfShelfPager.firstElementChild.onclick=()=>jfShelfTurn(jfShelfNumber-1);
+jfShelfPager.lastElementChild.onclick=()=>jfShelfTurn(jfShelfNumber+1);
+jfShelfInput.onchange=()=>jfShelfTurn(Number(jfShelfInput.value));
+jfShelfInput.onkeydown=e=>{
+  if(e.key==='Enter'){e.preventDefault();jfShelfInput.blur();}
+  if(e.key==='Escape'){jfShelfInput.value=jfShelfNumber;jfShelfInput.blur();}
+};
+function jfShelfUpdatePager(){
+  jfShelfPager.hidden=!jfShelfPage||jfShelfPage.pages<=1;
+  if(jfShelfPager.hidden)return;
+  const {page,pages}=jfShelfPage;
+  if(document.activeElement!==jfShelfInput)jfShelfInput.value=page;
+  jfShelfInput.max=pages;
+  jfShelfPager.querySelector('span').textContent='/ '+pages;
+  jfShelfPager.firstElementChild.disabled=page===1;
+  jfShelfPager.lastElementChild.disabled=page===pages;
+}
 function jfBooksFormat(bytes){
   if(bytes<1024)return bytes+' B';
   if(bytes<1048576)return (bytes/1024).toFixed(1)+' KB';
@@ -27,7 +84,7 @@ function jfWebShelfSources(){
   jfWebFilters.hidden=jfBooksFolder!=='网页收藏';
   if(jfWebFilters.hidden)return;
   const selected=jfWebHost.value;
-  const hosts=new Set(jfBooks.filter(b=>b.webUrl).map(b=>new URL(b.webUrl).hostname));
+  const hosts=new Set(jfShelfPage?.hosts||jfBooks.filter(b=>b.webUrl).map(b=>new URL(b.webUrl).hostname));
   const names=[...hosts].sort();
   if(jfWebHost.length!==names.length+1||names.some((host,i)=>host!==jfWebHost.options[i+1].value)){
     jfWebHost.replaceChildren(new Option('全部来源',''),...names.map(name=>new Option(name,name)));
@@ -35,6 +92,7 @@ function jfWebShelfSources(){
   }
 }
 function jfBooksFiltered(){
+  if(jfShelfPage)return jfBooks;
   const q=document.getElementById('jfBooksSearch').value.trim().toLocaleLowerCase();
   const items=jfBooks.filter(b=>jfWebShelfMatch(b)&&jfPrefMatches(b,'books')&&(jfBooksFolder==='all'||b.relativeDir===jfBooksFolder||
     (jfBooksFolder!=='root'&&b.relativeDir.startsWith(jfBooksFolder+'/'))) &&
@@ -50,6 +108,7 @@ function jfBooksReadingState(book){
 }
 function jfBooksRender(){
   if(jfPrefDeferWhileDragging('books'))return;
+  if(jfShelfPage&&jfShelfQuery().toString()!==jfShelfKey)return jfBooksLoad();
   return jfWithLibraryScroll(jfBooksRenderView);
 }
 function jfBooksRenderView(){
@@ -57,10 +116,10 @@ function jfBooksRenderView(){
   const folders=document.getElementById('jfBooksFolders');
   const refocusFolder=folders.contains(document.activeElement);
   folders.replaceChildren();
-  const folderNames=['all',...new Set(jfBooks.map(b=>b.relativeDir))];
+  const folderNames=['all',...(jfShelfPage?.folders||new Set(jfBooks.map(b=>b.relativeDir)))];
   folderNames.sort((a,b)=>a==='all'?-1:b==='all'?1:a==='root'?-1:b==='root'?1:a.localeCompare(b,'zh-CN',{numeric:true}));
-  if(!folderNames.includes(jfBooksFolder))jfBooksFolder='all';
-  folders.hidden=folderNames.length<=2&&!folderNames.includes('网页收藏');
+  if(!folderNames.includes(jfBooksFolder)){jfBooksFolder='all';if(jfShelfPage)return jfBooksLoad();}
+  folders.hidden=(jfShelfPage?.folderCount??(folderNames.length-1))<=1&&!folderNames.includes('网页收藏');
   jfWebShelfSources();
   const visible=jfBooksFiltered();
   const editions=new Map();
@@ -82,9 +141,23 @@ function jfBooksRenderView(){
     b.addEventListener('click',()=>{jfBooksFolder=dir;jfBooksLimit=120;jfBooksRender();});
     folders.append(b);
   }
+  if(jfShelfPage?.folderCount>80){
+    const count=Math.ceil(jfShelfPage.folderCount/80);
+    const step=(offset,label)=>{
+      const b=jfPrefButton('',()=>{jfShelfDirs+=offset;jfBooksRender();});
+      b.append((offset<0?jfShelfPager.firstElementChild:jfShelfPager.lastElementChild).querySelector('svg').cloneNode(true));
+      b.className='jfBooksFolder jfFolderStep';b.title=label;b.setAttribute('aria-label',label);
+      b.disabled=jfShelfDirs+offset<1||jfShelfDirs+offset>count;
+      return b;
+    };
+    folders.prepend(step(-1,'上一组目录'),step(1,'下一组目录'));
+    folders.scrollLeft=0;
+  }
   if(refocusFolder)folders.querySelector('.selected')?.focus({preventScroll:true});
   const grid=document.getElementById('jfBooksGrid');
   const focusedBook=document.activeElement?.closest('.jfBookTileWrap')?.dataset.jfBookRank;
+  jfShelfUpdatePager();
+  jfPdfJsResetCovers();
   grid.replaceChildren();
   const frag=document.createDocumentFragment();
   for(const book of visible.slice(0,jfBooksLimit)){
@@ -117,7 +190,7 @@ function jfBooksRenderView(){
     btn.append(cover,title);
     if(book.webUrl){
       const source=document.createElement('span');source.className='jfWebSource';
-      const edition=numbers.has(book.id)?'第 '+numbers.get(book.id)+' 版':'';
+      const version=book.edition||numbers.get(book.id),edition=version?'第 '+version+' 版':'';
       source.textContent=[edition,book.webAuthor,new URL(book.webUrl).hostname.replace(/^www\./,'')].filter(Boolean).join(' · ');
       source.title=[source.textContent,book.webDate].filter(Boolean).join(' · ');
       btn.append(source);
@@ -146,8 +219,8 @@ function jfBooksRenderView(){
   document.getElementById('jfBooksMore').hidden=visible.length<=jfBooksLimit;
   document.getElementById('jfBooksCount').textContent=visible.length>jfBooksLimit?'已展示 '+jfBooksLimit+' / '+visible.length+' 本':'';
   const empty=document.getElementById('jfBooksEmpty');empty.hidden=visible.length>0;
-  empty.querySelector('strong').textContent=jfBooks.length?'没有匹配的书籍':'这里还没有书';
-  empty.querySelector('span').textContent=jfBooks.length?'尝试更换搜索词或目录':(document.getElementById('jfWebImport').hidden?
+  empty.querySelector('strong').textContent=(jfShelfPage?.total??jfBooks.length)?'没有匹配的书籍':'这里还没有书';
+  empty.querySelector('span').textContent=(jfShelfPage?.total??jfBooks.length)?'尝试更换搜索词或目录':(document.getElementById('jfWebImport').hidden?
     '把 PDF、EPUB、TXT 或 Markdown 放进当前媒体目录即可。':'点击顶栏的链接图标导入网页，或把 PDF、EPUB、TXT、Markdown 放进当前媒体目录。');
 }
 function jfBooksShowDetail(book){
@@ -162,33 +235,51 @@ function jfBooksShowDetail(book){
   panel.hidden=false;document.getElementById('jfBookDetailClose').focus();
 }
 function jfBooksHideDetail(){document.getElementById('jfBookDetail').hidden=true;}
-async function jfBooksLoad(force=false){
+async function jfBooksLoad(force=false,afterWrite=false){
+  const params=jfShelfQuery(),key=params.toString();
+  if(key!==jfShelfKey)jfShelfNumber=1;
+  params.set('page',jfShelfNumber);
   if(jfBooksLoading){
     if(force)jfBooksRefreshQueued=true;
+    if(afterWrite||params.toString()!==jfShelfActive)jfShelfQueued=true;
     return;
   }
-  jfBooksLoading=true;
+  jfBooksLoading=true;jfShelfActive=params.toString();
   const epoch=++jfBooksEpoch;
   const status=document.getElementById('jfBooksSummary');
-  if(force||!jfBooks.length)status.textContent='扫描当前工作目录…';
+  if(force||!jfBooksSignature)status.textContent='扫描当前工作目录…';
   try{
-    const response=await fetch('/api/books'+(force?'?refresh=1':''),{cache:'no-store'});
+    if(force)params.set('refresh','1');
+    const response=await fetch('/api/books?'+params,{cache:'no-store'});
     if(!response.ok)throw Error('扫描接口返回 '+response.status);
     const result=await response.json();if(!result.ok)throw Error(result.error||'未知错误');
     if(epoch!==jfBooksEpoch||!document.body.classList.contains('jfBooksMode'))return;
-    // Polling must not tear down all covers every 20s when nothing changed.
-    const signature=JSON.stringify(result.books.map(b=>[b.id,b.modified,b.size,b.coverName,b.ext,b.webUrl,b.tags,b.preference]));
-    const changed=signature!==jfBooksSignature;
+    if(result.paged&&(key!==jfShelfQuery().toString()||Number(params.get('page'))!==jfShelfNumber)){
+      jfShelfQueued=true;return;
+    }
+    const first=!jfBooksSignature;
+    const turn=result.paged&&(jfShelfPage?.page!==result.page||key!==jfShelfKey);
+    const signature=JSON.stringify(result);
+    const changed=signature!==jfBooksSignature||turn;
+    jfPdfJsCoverScope(result.pdfCoverCacheId);
     jfBooks=result.books;jfBooksSignature=signature;
-    status.textContent=result.total+' 本书'+(result.truncated?' · 扫描达到安全上限':'')+(result.skipped?' · 部分目录不可读取':'');
-    if(changed)jfBooksRender();
-    if(force&&jfBookExports.local&&jfBooks.some(book=>book.ext==='PDF'))void jfBookExports.resume();
+    jfShelfPage=result.paged?result:null;
+    jfShelfKey=key;jfShelfNumber=result.page||1;jfShelfDirs=result.folderPage||1;
+    jfShelfTagCounts=result.tagCounts||null;
+    status.textContent=(result.paged&&result.matches!==result.total?result.matches+' / ':'')+result.total+' 本书'+(result.truncated?' · 扫描达到安全上限':'')+(result.skipped?' · 部分目录不可读取':'');
+    if(changed){
+      jfBooksRender();
+      if(turn&&!first&&jfReader.hidden&&!document.body.classList.contains('jfNotesMode'))window.scrollTo({top:0,behavior:'instant'});
+    }
+    if(force)jfShelfReferences.clear();
+    if(first||force||turn)void jfShelfLoadReferences().catch(()=>{});
+    if((first||force)&&jfBookExports.local&&(result.hasPdf||jfBooks.some(book=>book.ext==='PDF')))void jfBookExports.resume();
   }catch(error){if(epoch===jfBooksEpoch && document.body.classList.contains('jfBooksMode'))status.textContent='扫描失败：'+error.message;}
   finally{
     jfBooksLoading=false;
-    const refresh=jfBooksRefreshQueued;
-    jfBooksRefreshQueued=false;
-    if(refresh && document.body.classList.contains('jfBooksMode'))void jfBooksLoad(true);
+    const refresh=jfBooksRefreshQueued,again=jfShelfQueued||epoch!==jfBooksEpoch;
+    jfBooksRefreshQueued=jfShelfQueued=false;
+    if((refresh||again)&&document.body.classList.contains('jfBooksMode'))void jfBooksLoad(refresh);
   }
 }
 function jfOpenBooks(mode='books'){
@@ -203,7 +294,8 @@ function jfOpenBooks(mode='books'){
   document.querySelector('#studioModeTitle').textContent=mode==='notes'?'笔记':'书房';
   document.querySelectorAll('[data-media-kind]').forEach(el=>{const on=el.dataset.mediaKind===mode;el.classList.toggle('on',on);el.setAttribute('aria-selected',String(on));});
   jfBooksFolder='all';jfBooksLimit=120;jfWebState.value=jfWebHost.value='';document.getElementById('jfBooksSearch').value='';
-  jfBooksLoad(true);
+  jfShelfNumber=jfShelfDirs=1;jfBooksSignature='';
+  jfBooksLoad();
   jfBooksWorkspaceReady=jfDeskLoadWorkspace();
   jfBooksPoll=setInterval(()=>{if(!document.hidden && document.body.classList.contains('jfBooksMode'))jfBooksLoad();},20000);
   return jfBooksWorkspaceReady;
@@ -215,6 +307,7 @@ async function jfCloseBooks(){
   // Standalone notes stay open while jfNotesMode is set. Their panel is
   // outside the bookshelf and would otherwise cover the next media tab.
   jfNotesPanel.hidden=true;
+  clearTimeout(jfShelfTimer);jfPdfJsResetCovers();
   jfBooksHideDetail();clearInterval(jfBooksPoll);jfBooksPoll=null;++jfBooksEpoch;
   jfBooksRefreshQueued=false;
   document.body.classList.remove('jfBooksMode','jfNotesMode');jfBooksRoot.hidden=true;
@@ -230,13 +323,16 @@ function jfBooksSetMode(mode){
   if(notes){jfDeskOpenNotes();jfDeskRenderNotes();}
   else if(!jfReader.hidden){jfDeskOpenNotes();}
   else if(!jfNotesPanel.hidden){jfDeskCloseNotes();}
-  if(!notes && jfBooks.length)jfBooksRender();
+  if(!notes && (jfBooks.length||jfShelfPage))jfBooksRender();
 }
 document.getElementById('jfBooksSearch').addEventListener('input',()=>{
   if(document.body.classList.contains('jfNotesMode')){
     document.getElementById('jfDeskSearchNotes').value=document.getElementById('jfBooksSearch').value;
     jfDeskRenderNotes();
-  }else{jfBooksLimit=120;jfBooksRender();}
+  }else{
+    jfBooksLimit=120;clearTimeout(jfShelfTimer);
+    if(jfShelfPage)jfShelfTimer=setTimeout(jfBooksRender,120);else jfBooksRender();
+  }
 });
 document.getElementById('jfBooksRefresh').addEventListener('click',()=>jfBooksLoad(true));
 document.getElementById('jfBooksMore').addEventListener('click',()=>{jfBooksLimit+=120;jfBooksRender();});
@@ -254,7 +350,7 @@ async function jfBooksConfirmDelete(book,button){
   try{
     const response=await fetch('/api/books/delete',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({id:book.id})});
     const result=await response.json();if(!response.ok||!result.ok)throw Error(result.error||'删除失败');
-    jfBooksHideDetail();await jfBooksLoad(true);
+    jfBooksHideDetail();jfShelfReferences.delete(book.id);await jfBooksLoad(false,true);
   }catch(error){alert('删除书籍失败：'+error.message);}finally{button.disabled=false;}
 }
 document.getElementById('jfBookDetailDelete').addEventListener('click',async e=>{

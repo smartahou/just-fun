@@ -305,7 +305,7 @@ async function jfDeskLoadWorkspace(){
     const pref=jfDeskWorkspace.preferences||{};
     jfDeskPrefs={font:Math.max(13,Math.min(28,Number(pref.font)||18)),theme:pref.theme==='paper'?'paper':'dark',side:Number.isSafeInteger(pref.side)?Math.min(100,Math.max(6,pref.side)):22,family:jfReadFamilyMap[pref.family]?pref.family:'serif'};
     jfApplyTextReadingPrefs();
-    jfDeskMessage('已载入');jfDeskRenderNotes();if(document.body.classList.contains('jfBooksMode'))jfBooksRender();}
+    jfDeskMessage('已载入');jfDeskRenderNotes();void jfShelfLoadReferences().catch(()=>{});if(document.body.classList.contains('jfBooksMode'))jfBooksRender();}
   catch(e){jfDeskSaveFailed=true;jfDeskMessage(e.message,true);console.warn('笔记读取失败，已禁止覆盖原数据：',e.message);}
 }
 function jfDeskNoteBodySignature(note){
@@ -528,6 +528,9 @@ async function jfDeskOpenReader(bookId,chapter,relay=null){
   jfDeskRestoring=true;
   jfReadCenter.classList.add('jf-reading-opening');
   jfReader.hidden=false;
+  // The shelf is still mounted behind the reader. Its close path re-renders
+  // the tiles and observes only the covers that are visible again.
+  jfPdfJsResetCovers();
   jfReadText.textContent='正在打开这本书…';
   jfReadText.hidden=false;document.getElementById('jfReadPdf').hidden=true;document.getElementById('jfPdfPages').hidden=true;document.getElementById('jfReadError').hidden=true;
   document.getElementById('jfReadTitle').textContent='正在载入';
@@ -1239,7 +1242,9 @@ async function jfDeskCloseReader(){
   document.getElementById('jfPdfPages').hidden=true;
   document.getElementById('jfReadPdf').removeAttribute('src');
   if(document.body.classList.contains('jfNotesMode'))jfDeskOpenNotes();
+  if(jfShelfPage&&book)void jfShelfLoadReferences().catch(()=>{});
   jfBooksRender();
+  if(jfShelfPage&&jfBooksFolder==='网页收藏'&&jfWebState.value==='unread')void jfBooksLoad(false,true);
   // Rendering the shelf replaces the original trigger. Resolve its new copy
   // after the modal focus guard has released the shelf.
   if(book&&jfNotesPanel.hidden&&!window.jfSurface?.isOpen?.())requestAnimationFrame(()=>{
@@ -1587,7 +1592,7 @@ function jfDeskRenderQuotes(note){
       if(q.text){const caption=document.createElement('span');caption.className='jfDeskQuoteCaption';caption.textContent=q.text;card.append(caption);}
     }else{const content=document.createElement('span');content.className='jfDeskQuoteBody';content.textContent=q.text;card.append(content);}
     const source=document.createElement('div');source.className='jfDeskQuoteSource';
-    const book=jfBooks.find(b=>b.id===q.bookId);
+    const book=jfShelfLookup(q.bookId);
     const sourceText=document.createElement('span');sourceText.className='jfDeskQuoteMeta';sourceText.textContent=(book?.name||'已归档书籍')+' · '+(book?.kind==='txt'||book?.kind==='epub'?'章节 ':'第 ')+(q.chapter+1)+(book?.kind==='txt'||book?.kind==='epub'?'':' 页');
     const jump=document.createElement('button');jump.type='button';jump.className='jfDeskQuoteJump';jump.textContent='打开原书';jump.title='回到摘录位置';
     source.append(sourceText,jump);
@@ -1816,7 +1821,7 @@ async function jfDeskExcerpt(){
 async function jfDeskJumpToQuote(quote){
   if(!quote?.bookId)return;
   if(!await jfDeskCloseNotes())return;
-  const web=!!(quote.webSource||jfBooks.find(b=>b.id===quote.bookId)?.webUrl);
+  const web=!!(quote.webSource||jfShelfLookup(quote.bookId)?.webUrl);
   if(web&&!jfReader.hidden&&jfDeskBook?.id!==quote.bookId&&!await jfDeskCloseReader())return;
   if(web&&quote.type!=='image'&&Number.isSafeInteger(quote.anchorStart)){
     // Place the correct printed leaf. In flow mode, late image loads also

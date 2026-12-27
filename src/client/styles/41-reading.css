@@ -904,8 +904,8 @@ body:has(.jfReader.paper) .jfReader.paper .jfReadText *::selection{background:#c
 @media (min-width:1120px){
   .jfReader:not(.jfPdfMode) .jfReadText.jfReadHtml,
   .jfReader:not(.jfPdfMode) .jfReadText.jfTxtProse{
-    padding-left:clamp(30px,4.8vw,92px)!important;
-    padding-right:clamp(30px,4.8vw,92px)!important;
+    padding-left:var(--jf-read-side,clamp(30px,4.8vw,92px))!important;
+    padding-right:var(--jf-read-side,clamp(30px,4.8vw,92px))!important;
   }
   .jfReader:not(.jfPdfMode) .jfReadCenter::after{
     top:60px;bottom:58px;width:176px;

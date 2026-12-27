@@ -94,6 +94,35 @@ function itemPublic(item) {
   };
 }
 
+// The desktop client opts in. Keep the public serializer authoritative and
+// never retain a second full list of ready or public items while packing it.
+function jfPublicCatalogItems(req){
+  const compact=req.headers.accept==='application/vnd.justfun.compact+json'&&catalog.items.length>1000;
+  const items=[];
+  let photoRows;
+  for(const source of catalog.items){
+    if(source.state!=='ready'||jfHlsChildKeys.has(source.key))continue;
+    const item=itemPublic(source);
+    if(!compact||!item.key||item.kind!=='image'||item.livePhoto||jfHlsIsPlaylist(source)){
+      items.push(item);
+      continue;
+    }
+    if(!photoRows){
+      // Only invariants of ordinary photos are shared. Tags, preference
+      // records and all editable fields belong to the individual row.
+      const shared=new Set(['kind','livePhoto','hlsError','hlsDetectedFormat','hlsDirectMime','videoUrl']);
+      const keys=Object.keys(item).filter(k=>item[k]!==undefined);
+      const fields=keys.filter(k=>!shared.has(k)&&k!=='mediaUrl'&&k!=='cover');
+      // Preserve the full object shape (including URL slots). Adding dozens
+      // of keys one by one on the client forces dictionary storage in V8.
+      const defaults=Object.fromEntries(keys.map(k=>[k,shared.has(k)?item[k]:null]));
+      photoRows={fields,defaults};
+    }
+    items.push(photoRows.fields.map(field=>item[field]));
+  }
+  return photoRows?{items,photoRows}:{items};
+}
+
 function sendJson(
   res,
   data,

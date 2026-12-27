@@ -24,7 +24,7 @@ function fixture(hash){
     originalExt:'.ts',state:'ready',relativeDir:'source/nested',kind:'video'};
   const catalog={items:[main,segment],folders:[]};
   let writes=0;
-  const ctx={fs,path,crypto,targetDir:root,HASH_ENABLED:hash,catalog,MIME_BY_EXT:mime,
+  const ctx={fs,path,crypto,Buffer,targetDir:root,HASH_ENABLED:hash,catalog,MIME_BY_EXT:mime,
     safeMediaRelativeDir:d=>d.startsWith('source/')?d.slice(7):d==='source'?'':d,
     safeManagedName:n=>/^[a-f0-9]{32}$/.test(n),
     managedPath:item=>path.join(root,item.relativeDir.startsWith('source/')?
@@ -88,9 +88,11 @@ for(const hash of [false,true]){
     assert.equal(f.main.hlsAssets.length,4);
     assert.equal(f.writes,writes,'unchanged tree does not rewrite catalog');
     // A crash after physical rename but before final index save must recover.
-    ts.state='pending';
+    // Reloading from the journal also replaces the in-memory asset array.
+    // Do not reuse the previous scan's cached all-ready result.
+    f.main.hlsAssets=f.main.hlsAssets.map(a=>a.id===ts.id?{...a,state:'pending'}:a);
     await f.ctx.jfHlsScan();
-    assert.equal(ts.state,'ready');
+    assert.equal(f.main.hlsAssets.find(a=>a.id===ts.id).state,'ready');
     assert.throws(()=>f.ctx.jfHlsRelative('../escape.ts'),/越界|超出/);
     assert.throws(()=>f.ctx.jfHlsRelative('https://example.org/live.ts'),/本地/);
     assert.equal(f.ctx.jfHlsRelative('nested/clip.ts?cache=1#pos'), 'nested/clip.ts');

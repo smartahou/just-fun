@@ -11,8 +11,8 @@ function jfPrefMedia(kind){
 async function jfPrefTargets(kind,ids){
   jfPrefKind(kind);
   if(!Array.isArray(ids)||!ids.length||ids.length>500||ids.some(id=>typeof id!=='string'||!/^[a-f0-9]{16}$/.test(id))||new Set(ids).size!==ids.length)throw Error('资源编号无效');
-  const source=kind==='books'?(await jfListBooks()).books:jfPrefMedia(kind);
-  const map=new Map(source.map(x=>[kind==='books'?x.id:x.key,x]));
+  if(kind==='books')await jfListBooks();
+  const map=kind==='books'?jfBookScanCache.byId:new Map(jfPrefMedia(kind).map(x=>[x.key,x]));
   const found=ids.map(id=>map.get(id));if(found.some(x=>!x))throw Error('部分资源已经不存在，请刷新');
   return found;
 }

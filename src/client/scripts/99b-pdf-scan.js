@@ -30,7 +30,7 @@ const jfPdfScan=(()=>{
   const button=document.getElementById('jfPdfSharpen');
   // Keep the original PDF.js canvas for captures. Reuse enhanced views by
   // moving them, never by copying their pixels or reloading a PDF page.
-  const views=new Map(),standbyPixels=14000000;
+  const views=new Map(),standbyPixels=jfPdfJsPagePixels;
   let worker=null,job=null,timer=0,queued=null,lastIndex=null,direction=1;
   function describe(){
     const state=jfPdfJsState,current=state.pages.get(jfDeskChapter);
@@ -52,6 +52,10 @@ const jfPdfScan=(()=>{
     restore(record);
     views.get(record).view.width=0;
     views.delete(record);
+  }
+  function evict(record){
+    if(job?.record===record)stop();
+    if(views.has(record))release(record);
   }
   function syncViews(targets){
     const indices=targets.length?targets.map(r=>r.index):[jfDeskChapter];
@@ -189,7 +193,7 @@ const jfPdfScan=(()=>{
   }
   async function pump(record){
     const state=jfPdfJsState;
-    if(!state.sharp||!state.doc||job||state.pages.get(record.index)!==record)return;
+    if(!state.sharp||!state.doc||job||state.pages.get(record.index)!==record||!record.canvas||!record.scanPixels)return;
     if(document.hidden&&!visible().includes(record))return;
     const task=job={record,canvas:record.canvas};
     describe();
@@ -209,5 +213,5 @@ const jfPdfScan=(()=>{
       worker.postMessage({bitmap,pixels:record.scanPixels},[bitmap]);
     }catch(error){fallback(task,error);}
   }
-  return {reset,schedule};
+  return {reset,schedule,evict};
 })();

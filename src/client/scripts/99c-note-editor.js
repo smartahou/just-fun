@@ -139,7 +139,7 @@ function jfNoteExportContent(){
   for(const block of blocks){
     if(block.kind==='text'){parts.push(block.text);htmlParts.push(jfNoteMarkdownHtml(block.text));continue;}
     const q=quotes[block.index];if(!q)continue;
-    const book=jfBooks.find(x=>x.id===q.bookId);
+    const book=jfShelfLookup(q.bookId);
     const source=(book?.name||'书籍')+' · '+(q.chapter+1)+(book?.kind==='pdf'?' 页':' 节');
     if(q.type==='image'&&q.image){
       const pages=Array.isArray(q.pages)&&q.pages.length>1?q.pages:[{chapter:q.chapter,image:q.image}];

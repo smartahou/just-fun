@@ -2,8 +2,7 @@
 let jfBatchAudioRunning=false;
 async function jfBatchExtractAudio(keys){
   if(jfBatchAudioRunning||libraryMode!=='video')return;
-  const items=[...new Set(keys)].map(key=>allItems.find(x=>x.key===key))
-    .filter(item=>item&&item.kind==='video');
+  const items=jfMediaItemsForKeys(keys).filter(item=>item.kind==='video');
   if(!items.length)return;
   if(items.length>150){unifiedToast('一次最多提取 150 个视频，请分批选择');return;}
   if(!confirm('从选中的 '+items.length+' 个视频中提取完整音轨？\n\n优先原样复制音频流；不支持直接封装的编码改存 FLAC（无额外有损压缩）。\n输出在「音频 → 提取的音轨」，原视频不会改变。'))return;
@@ -69,7 +68,7 @@ function setUnifiedSelectMode(active) {
 }
 function toggleUnifiedSelection(key,shift=false) {
   if(!mediaSelectMode)setUnifiedSelectMode(true);
-  const list=unifiedVisibleItems().map(x=>x.key);
+  const list=shift&&unifiedLastSelectedKey?unifiedVisibleItems().map(x=>x.key):[];
   if(shift&&unifiedLastSelectedKey&&list.includes(key)&&list.includes(unifiedLastSelectedKey)) {
     const from=list.indexOf(unifiedLastSelectedKey),to=list.indexOf(key);
     for(const k of list.slice(Math.min(from,to),Math.max(from,to)+1))mediaSelectedKeys.add(k);
@@ -181,24 +180,35 @@ function unifiedFolderPath(dir) {
   const parts=String(dir).split('/');
   return parts.map((part,index)=>index===0?(part==='source'?'子目录':'data'):folderDisplayName(parts.slice(0,index+1).join('/'))).join(' / ');
 }
+// Preserve selection order, skip stale keys and never scan the catalog once
+// per selected file. The common one-item action does not need an index.
+function jfMediaItemsForKeys(keys){
+  const wanted=new Set(keys);
+  if(!wanted.size)return [];
+  if(wanted.size===1)return [allItems.find(x=>wanted.has(x.key))].filter(Boolean);
+  const found=new Map();
+  for(const item of allItems){
+    if(wanted.has(item.key))found.set(item.key,item);
+    if(found.size===wanted.size)break;
+  }
+  return [...wanted].map(key=>found.get(key)).filter(Boolean);
+}
 function openUnifiedMove(keys) {
-  const valid=[...new Set(keys)].filter(k=>allItems.some(x=>x.key===k));
+  const items=jfMediaItemsForKeys(keys);
+  const valid=items.map(x=>x.key);
   if(!valid.length)return;
   if(valid.length>300){unifiedToast('一次最多移动 300 个文件，请分批选择');return;}
   hideUnifiedContext();unifiedMoveKeys=valid;
   // A source/ path is a backward-compatible folder address, not a special
   // workspace mode; explicit moves into existing ordinary subfolders are allowed.
-  const hasLegacyReadonly=valid.some(k=>allItems.find(x=>x.key===k)?.readOnly===true);
+  const hasLegacyReadonly=items.some(x=>x.readOnly===true);
   const targets=unifiedFolderOptions().map(x=>x.relativeDir==='root'&&hasLegacyReadonly
     ? {...x,disabled:true,name:x.name+' · 旧版只读条目请先刷新'}:x);
   const select=document.querySelector('#unifiedMoveTarget');
   select.innerHTML=targets.map(x=>'<option value="'+esc(x.relativeDir)+'"'+(x.disabled?' disabled':'')+'>'+esc(x.name)+'</option>').join('');
   if(targets.some(x=>x.relativeDir===activeFolder&&!x.disabled))select.value=activeFolder;
   else select.value='data';
-  const containsHls=valid.some(k=>{
-    const item=allItems.find(x=>x.key===k);
-    return item?.originalExt==='.m3u8'&&item.hlsDetectedFormat==='playlist';
-  });
+  const containsHls=items.some(item=>item.originalExt==='.m3u8'&&item.hlsDetectedFormat==='playlist');
   document.querySelector('#unifiedMoveSummary').textContent=
     '移动 '+valid.length+' 个文件'+
     (containsHls?' · 含 HLS 分片':'');
@@ -299,7 +309,7 @@ for(const selector of ['#folderTiles','#assetFolders']){
     unifiedDragKeys=[];document.body.classList.remove('unifiedDragging');
     document.querySelectorAll('.unifiedDropTarget').forEach(el=>el.classList.remove('unifiedDropTarget'));
     if(!unifiedFolderOptions().some(x=>x.relativeDir===dest))return;
-    if(keys.every(k=>(allItems.find(x=>x.key===k)?.relativeDir||'root')===dest)){unifiedToast('文件已经在当前目录');return;}
+    if(jfMediaItemsForKeys(keys).every(item=>(item.relativeDir||'root')===dest)){unifiedToast('文件已经在当前目录');return;}
     if(!confirm('将 '+keys.length+' 个文件移动到「'+unifiedFolderPath(dest)+'」？'))return;
     try{await unifiedCommitMove(keys,dest);}catch(error){alert('移动失败：'+(error.message||error));}
   });
@@ -333,10 +343,11 @@ function exportUnifiedMedia(key) {
   unifiedToast('已请求导出：'+unifiedMediaName(item));
 }
 async function deleteUnifiedMedia(keys) {
-  const list=[...new Set(keys)].filter(key=>allItems.some(x=>x.key===key));
+  const items=jfMediaItemsForKeys(keys);
+  const list=items.map(x=>x.key);
   if(!list.length)return;
   if(!confirm('永久删除选中的 '+list.length+' 个文件？\n包括工作目录中的原始媒体文件，直接删除且不进入回收站。'))return;
-  const labels=new Map(list.map(key=>[key,unifiedMediaName(allItems.find(x=>x.key===key))]));
+  const labels=new Map(items.map(item=>[item.key,unifiedMediaName(item)]));
   const failed=[];
   let deleted=0;
   try{
@@ -353,7 +364,7 @@ async function deleteUnifiedMedia(keys) {
     lastStamp='';await load();
     if(failed.length){
       setUnifiedSelectMode(true);
-      for(const problem of failed)if(allItems.some(x=>x.key===problem.key))mediaSelectedKeys.add(problem.key);
+      for(const item of jfMediaItemsForKeys(failed.map(x=>x.key)))mediaSelectedKeys.add(item.key);
       syncUnifiedTiles();
     }else setUnifiedSelectMode(false);
     const summary='已删除 '+deleted+' 项'+(failed.length?'，失败 '+failed.length+' 项':'');
@@ -540,7 +551,7 @@ document.querySelector('#unifiedSelectAll').onclick=()=>{
   unifiedVisibleItems().forEach(item=>mediaSelectedKeys.add(item.key));syncUnifiedTiles();
 };
 document.querySelector('#unifiedFavorite').onclick=()=>{
-  const items=[...mediaSelectedKeys].map(k=>allItems.find(x=>x.key===k)).filter(Boolean);
+  const items=jfMediaItemsForKeys(mediaSelectedKeys);
   updateUnifiedFavorite(items.map(x=>x.key),!items.every(x=>x.favorite));
 };
 document.querySelector('#unifiedExport').onclick=()=>{
@@ -592,8 +603,11 @@ document.addEventListener('keydown',event=>{
   if(event.target.matches?.('#grid .jfMediaOpen')&&!event.defaultPrevented&&!event.ctrlKey&&!event.shiftKey&&
      (event.key==='ArrowLeft'||event.key==='ArrowRight')){
     event.preventDefault();event.stopImmediatePropagation();
-    const entries=[...document.querySelectorAll('#grid .jfMediaOpen')];
-    const next=entries[entries.indexOf(event.target)+(event.key==='ArrowLeft'?-1:1)];
+    const step=event.key==='ArrowLeft'?-1:1;
+    const photo=event.target.closest('[data-picture-index]');
+    const entries=photo&&photoObserver?null:[...document.querySelectorAll('#grid .jfMediaOpen')];
+    const next=entries?entries[entries.indexOf(event.target)+step]:
+      photoObserver.reveal(Number(photo.dataset.pictureIndex)+step)?.querySelector('.jfMediaOpen');
     if(next){
       next.focus({preventScroll:true});
       next.scrollIntoView({block:'nearest',inline:'nearest',behavior:'instant'});

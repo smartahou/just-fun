@@ -16,10 +16,11 @@ function jfReadingCheckOrigin(req){
 }
 async function jfBookFindById(id){
   if(!/^[a-f0-9]{16}$/.test(id))throw jfReaderError(400,'书籍编号无效');
-  const listed=await jfListBooks(false);
-  const info=listed.books.find(b=>b.id===id);
+  if(!jfBookScanCache.value)await jfListBooks(false);
+  const info=jfBookScanCache.byId.get(id);
+  if(info===null)throw jfReaderError(409,'书籍编号冲突，已阻止访问，请检查书籍原名索引');
   if(!info)throw jfReaderError(404,'书籍已移动或不在当前目录');
-  const relative=(info.relativeDir==='root'?'':info.relativeDir+'/')+(info.managedName||info.name);
+  const relative=info[jfBookRelative];
   const file=path.resolve(targetDir,...relative.split('/'));
   const root=await fs.promises.realpath(targetDir);
   let canonical;
@@ -1037,5 +1038,8 @@ async function jfReadingPdf(req,res,id){
   if(status===206)headers['Content-Range']=`bytes ${start}-${end}/${stat.size}`;
   res.writeHead(status,headers);
   if(req.method==='HEAD'){res.end();return;}
-  fs.createReadStream(file,{start,end}).on('error',()=>res.destroy()).pipe(res);
+  if(res.destroyed)return;
+  const stream=fs.createReadStream(file,{start,end}).on('error',()=>res.destroy());
+  res.once('close',()=>stream.destroy());
+  stream.pipe(res);
 }

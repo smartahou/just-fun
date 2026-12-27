@@ -290,6 +290,7 @@ function jfRenderLibraryView() {
     btn.setAttribute('aria-selected', String(btn.dataset.mediaKind === libraryMode));
   });
   const isVideo = libraryMode === 'video';
+  if(libraryMode!=='image'&&photoObserver){photoObserver.disconnect();photoObserver=null;}
   document.querySelector('#photoToolbar').hidden = libraryMode !== 'image';
   document.querySelector('#creatorToggle').hidden = !isVideo;
   document.querySelector('#creatorPanel').style.display = isVideo ? '' : 'none';
@@ -392,20 +393,37 @@ function jfRenderLibraryView() {
 
 let catalogRequestInFlight = false;
 let jfBootIndexReady=false;
+async function jfFetchMediaCatalog(stamp){
+  const headers={Accept:'application/vnd.justfun.compact+json'};
+  if(stamp)headers['If-None-Match']='"'+stamp+'"';
+  const response=await fetch('/api/data',{cache:'no-store',headers});
+  if(response.status===304)return null;
+  if(!response.ok)throw new Error('媒体索引请求失败');
+  window.jfSurface?.useLibrary(response.headers.get('X-JF-Library'));
+  const data=await response.json();
+  if(data.photoRows){
+    const {fields,defaults}=data.photoRows;
+    // Replace rows in place. Older servers and mixed media already supply
+    // complete objects, including Live Photos with their distinct URLs.
+    for(let i=0;i<data.items.length;i++){
+      const row=data.items[i];
+      if(!Array.isArray(row))continue;
+      const item={...defaults};
+      for(let j=0;j<fields.length;j++)item[fields[j]]=row[j];
+      item.cover=item.mediaUrl='/media/'+item.key;
+      data.items[i]=item;
+    }
+    delete data.photoRows;
+  }
+  return data;
+}
 async function load() {
   if(window.jfRelayClient)return;
   if (catalogRequestInFlight) return;
   catalogRequestInFlight = true;
   try {
-    const r = await fetch('/api/data', {
-      cache: 'no-store',
-      headers: lastStamp ? {'If-None-Match': '"' + lastStamp + '"'} : {}
-    });
-    // 服务器媒体库未变：不下载和解析整份 JSON，也不重绘列表。
-    if (r.status === 304) return;
-    if (!r.ok) throw new Error('媒体索引请求失败');
-    window.jfSurface?.useLibrary(r.headers.get('X-JF-Library'));
-    const data = await r.json();
+    const data=await jfFetchMediaCatalog(lastStamp);
+    if(!data)return;
     if (data.scanStatus === 'ready' || (data.items || []).length > 0) jfBootIndexReady = true;
 
     allItems = data.items || [];

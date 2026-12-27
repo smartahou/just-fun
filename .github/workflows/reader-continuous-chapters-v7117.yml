@@ -28,6 +28,8 @@ jobs:
           npm run test:library-preference
           npm run test:runtime-cleanup
           npm run test:request-body
+          node tests/media-scan-v7237.js
+          node tests/photo-catalog-v7237.js
           node tests/reading-save-budget-v709.js
           node tests/reading-durable-save-v714.js
           node --check src/client/scripts/99-reading.js
@@ -120,6 +122,11 @@ jobs:
           python tests/live-photo-gestures-v645.py
       - name: Real Chromium - library scroll preservation
         run: python tests/library-scroll-v7172.py
+      - name: Large library catalog, viewport and PDF budgets
+        run: |
+          python tests/photo-window-v7237.py
+          python tests/book-scale-v7237.py
+          python tests/pdf-budget-v7237.py
       - name: Real Chromium - one-click preference top
         run: python tests/library-preference-top-v7186.py
       - name: Real Chromium - preference bottom and new video placement

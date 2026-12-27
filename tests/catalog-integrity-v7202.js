@@ -12,8 +12,10 @@ function trial(hash,encrypted,run){
       logStep(){},safeManagedName:s=>/^[a-f0-9]{32}$/.test(s),removeCover(){},itemMediaKind:x=>x.kind,
       isArchiveSidecar:()=>false,isPaxHeaderPayload:()=>false,mediaKindFromExt:()=>'image',
       MEDIA_EXTENSIONS:new Set(['.png']),MIME_BY_EXT:{'.png':'image/png'}});
-    // Lower the single production limit for boundary checks, including encrypted expansion.
-    const vault=source('15-metadata-vault').replace('const VAULT_MAX_READ=64*1024*1024;', 'const VAULT_MAX_READ=8192;');
+    // Lower both production limits for boundary checks, including encrypted expansion.
+    const vault=source('15-metadata-vault')
+      .replace('const VAULT_MAX_READ=64*1024*1024;', 'const VAULT_MAX_READ=8192;')
+      .replace('const VAULT_CATALOG_MAX=192*1024*1024;', 'const VAULT_CATALOG_MAX=8192;');
     vm.runInContext([vault,source('20-catalog-and-backup'),source('30-media-library')].join('\n'),c);
     if(encrypted)c.vaultUnlock('fixture-only');
     const evalJS=s=>vm.runInContext(s,c);

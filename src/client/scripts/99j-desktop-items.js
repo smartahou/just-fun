@@ -60,7 +60,7 @@ const jfDeskItems=(()=>{
     const at=position||saved,chapter=at?.chapter,number=Number.isSafeInteger(chapter)?chapter+1:0;
     const pdf=book.ext==='PDF';
     const label=number?'第 '+number+(pdf?' 页':' 章'):book.ext;
-    const preview=pdf?(chapter?null:jfPdfJsCovers.get(book.id)):
+    const preview=pdf?(chapter?null:jfPdfJsCovers.get(jfPdfJsCoverKey(book))):
       book.ext==='EPUB'||book.coverName?'/api/books/cover?id='+book.id:'';
     const progress=saved?.total&&number?clamp((chapter+clamp(at.ratio))/saved.total):null;
     return row('book',book.id,book.title||book.name,label,preview||'','',progress,position||null);
@@ -169,12 +169,14 @@ const jfDeskItems=(()=>{
   // Render only the requested page or marked rectangle. Separate loading
   // tasks keep the reader's virtual pages, zoom and selection intact.
   async function pdfPreview(book,index,mark){
-    const id=[book.id,book.modified,index,mark?.area,mark?.segments].join(':');
+    const id=[jfPdfJsCoverKey(book),index,mark?.area,mark?.segments].join(':');
     if(pdfThumbs.has(id))return pdfThumbs.get(id);
+    if(!index&&!mark){
+      const cover=await jfPdfJsStoredCover(jfPdfJsCoverKey(book));
+      if(cover)return cache(pdfThumbs,id,cover);
+    }
     const mod=await jfPdfJsGetModule();
-    const task=mod.getDocument({url:'/api/reading/pdf?id='+book.id,cMapUrl:'/api/jf-pdf/cmaps/',
-      cMapPacked:true,standardFontDataUrl:'/api/jf-pdf/standard_fonts/',wasmUrl:'/api/jf-pdf/wasm/',
-      disableAutoFetch:true,isEvalSupported:false});
+    const task=jfPdfJsLoadTask(mod,book.id);
     try{
       const doc=await task.promise;
       const page=await doc.getPage(Math.min(doc.numPages,index+1));
@@ -203,17 +205,20 @@ const jfDeskItems=(()=>{
     const refs=references.filter(r=>typeof r?.id==='string').slice(0,32);
     // Do not install this snapshot into the live editor. A debounced save
     // might be in flight with a different revision and unsaved input.
-    const [catalog,workspace]=await Promise.all([
-      fetch('/api/books',{cache:'no-store'}).then(r=>r.json()),
-      jfDeskApi('workspace')
-    ]);
-    if(!catalog.ok)throw Error('书架暂时不可用');
-    const books=new Map(catalog.books.map(book=>[book.id,book]));
+    const workspace=await jfDeskApi('workspace');
     const media=new Map(allItems.map(m=>[m.key,m]));
     const notes=new Map(workspace.notes.filter(n=>n.content||n.title||n.quotes?.length)
       .sort((a,b)=>b.updatedAt-a.updatedAt).map(n=>[n.id,n]));
     const saved=workspace.progress||{};
     const selected=await clips(notes.values(),workspace.marks||[],refs.filter(r=>r.kind==='clip').map(r=>r.id));
+    const params=new URLSearchParams({view:'desk'});
+    const recent=Object.keys(saved).sort((a,b)=>(saved[b]?.updatedAt||0)-(saved[a]?.updatedAt||0)).slice(0,32);
+    const ids=new Set([...refs.filter(r=>r.kind==='book').map(r=>r.id),...recent,...[...selected.values()].map(c=>c.source.bookId)]);
+    for(const id of ids)if(id)params.append('id',id);
+    const catalog=await fetch('/api/books?'+params,{cache:'no-store'}).then(r=>r.json());
+    if(!catalog.ok)throw Error('书架暂时不可用');
+    jfPdfJsCoverScope(catalog.pdfCoverCacheId);
+    const books=new Map(catalog.books.map(book=>[book.id,book]));
     const rows=new Map();
     function add({kind,id,position}){
       if(rows.size>=32||rows.has(kind+':'+id))return;

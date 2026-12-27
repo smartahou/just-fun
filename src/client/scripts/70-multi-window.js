@@ -1150,7 +1150,7 @@ function syncUnifiedControls() {
   const extract=document.querySelector('#unifiedExtractAudio');
   if(extract){extract.hidden=libraryMode!=='video';extract.disabled=libraryMode!=='video'||!count||jfBatchAudioRunning;
     extract.textContent=jfBatchAudioRunning?'正在提取音轨…':'提取音轨';}
-  const items=[...mediaSelectedKeys].map(k=>allItems.find(x=>x.key===k)).filter(Boolean);
+  const items=count?allItems.filter(x=>mediaSelectedKeys.has(x.key)):[];
   document.querySelector('#unifiedFavorite').textContent=items.length&&items.every(x=>x.favorite)?'★ 取消收藏':'☆ 收藏';
   document.querySelector('#unifiedSelectAll').textContent='全选当前列表';
 }

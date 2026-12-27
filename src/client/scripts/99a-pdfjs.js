@@ -112,15 +112,15 @@ function jfPdfJsDispose(){
   if(state.observer){state.observer.disconnect();state.observer=null;}
   if(state.raf)cancelAnimationFrame(state.raf);state.raf=0;
   jfPdfGestureReset();
-  state.queue.length=0;
-  for(const record of state.pages.values()){try{record.render?.cancel();}catch{}record.el.remove();}
+  state.queue.length=0;state.active=0;
+  for(const record of state.pages.values())jfPdfJsRemovePage(record);
   state.pages.clear();state.rendering.clear();state.windowStart=-1;state.lastSaved=-1;
   state.pendingProgress=null;
   state.capture=false;state.selection=null;
   document.getElementById('jfPdfCapturePanel').hidden=true;
   document.getElementById('jfPdfCapture').setAttribute('aria-pressed','false');
   if(globalThis.CSS?.highlights){CSS.highlights.delete('jf-pdf-citation');for(const color of jfPdfMarkColors)CSS.highlights.delete('jf-pdf-marks-'+color);CSS.highlights.delete('jf-pdf-marks');}
-  try{state.task?.destroy();}catch{}
+  state.task?.destroy();
   state.doc=null;state.task=null;
   const sheet=document.getElementById('jfPdfJsSheet');sheet.replaceChildren();sheet.hidden=true;sheet.classList.remove('jfPdfScrollStack');
   document.getElementById('jfPdfGoControl').hidden=true;
@@ -139,13 +139,31 @@ async function jfPdfJsGetModule(){
   }).catch(err=>{jfPdfJsState.module=null;throw err;});
   return jfPdfJsState.module;
 }
+function jfPdfJsLoadTask(mod,bookId){
+  // PDF.js will otherwise keep streaming the initial GET to EOF even when
+  // automatic prefetch is off. Share this policy with both preview paths.
+  const task=mod.getDocument({url:new URL('/api/reading/pdf?id='+encodeURIComponent(bookId),document.baseURI).href,
+    cMapUrl:'/api/jf-pdf/cmaps/',cMapPacked:true,standardFontDataUrl:'/api/jf-pdf/standard_fonts/',wasmUrl:'/api/jf-pdf/wasm/',
+    disableAutoFetch:true,disableStream:true,rangeChunkSize:65536,isEvalSupported:false});
+  // When the worker is terminated during a Range read, PDF.js may leave its
+  // loading promise pending. Settle our own waiters and destroy only once.
+  let cancel,stopping;
+  const aborted=new Promise((_,reject)=>{cancel=reject;});
+  return {promise:Promise.race([task.promise,aborted]),destroy(){
+    if(!stopping){
+      cancel(new DOMException('PDF 载入已取消','AbortError'));
+      stopping=task.destroy().catch(()=>{});
+    }
+    return stopping;
+  }};
+}
 async function jfPdfJsOpen(bookId){
   const gen=jfPdfJsState.generation,mod=await jfPdfJsGetModule();
   if(gen!==jfPdfJsState.generation)throw Error('PDF 打开操作已经取消');
-  const task=mod.getDocument({url:new URL('/api/reading/pdf?id='+encodeURIComponent(bookId),document.baseURI).href,cMapUrl:'/api/jf-pdf/cmaps/',cMapPacked:true,standardFontDataUrl:'/api/jf-pdf/standard_fonts/',wasmUrl:'/api/jf-pdf/wasm/',disableAutoFetch:true,rangeChunkSize:65536,isEvalSupported:false});
+  const task=jfPdfJsLoadTask(mod,bookId);
   jfPdfJsState.task=task;
   try{const doc=await task.promise;if(gen!==jfPdfJsState.generation){await task.destroy();throw Error('PDF 打开操作已经取消');}jfPdfJsState.doc=doc;return {pages:doc.numPages,engine:'Mozilla PDF.js'};}
-  catch(err){try{await task.destroy();}catch{};jfPdfJsState.task=null;throw err;}
+  catch(err){try{await task.destroy();}catch{};if(jfPdfJsState.task===task)jfPdfJsState.task=null;throw err;}
 }
 function jfPdfJsError(bookId,error){
   jfPdfJsDispose();jfDeskPdfInfo=null;
@@ -207,6 +225,47 @@ function jfPdfJsDisplayPage(index){
   }
 }
 function jfPdfJsPagePosition(record){const box=record.el.getBoundingClientRect(),parent=jfReadCenter.getBoundingClientRect();return box.top-parent.top;}
+// Keep ten measured page boxes for scroll/zoom anchoring. Their bitmaps are
+// independent: retain up to three full-resolution pages or more small ones.
+const jfPdfJsConstrained=navigator.deviceMemory<=4||matchMedia('(pointer:coarse)').matches;
+const jfPdfJsConcurrency=jfPdfJsConstrained?1:2;
+const jfPdfJsPagePixels=jfPdfJsConstrained?8000000:14000000;
+const jfPdfJsRetainedPixels=jfPdfJsPagePixels*3;
+function jfPdfJsReleaseCanvas(record){
+  if(!record.canvas)return;
+  jfPdfScan.evict(record);
+  record.canvas.width=0;
+  record.canvas=null;record.scanPixels=0;
+}
+function jfPdfJsRemovePage(record){
+  try{record.render?.cancel();}catch{}
+  jfPdfJsReleaseCanvas(record);
+  record.el.remove();
+}
+function jfPdfJsTrimCanvases(){
+  const pages=[...jfPdfJsState.pages.values()].filter(r=>r.canvas);
+  let pixels=pages.reduce((n,r)=>n+r.canvas.width*r.canvas.height,0);
+  if(pixels<=jfPdfJsRetainedPixels)return;
+  const bounds=jfReadCenter.getBoundingClientRect(),selection=getSelection();
+  const distant=[];
+  for(const r of pages){
+    const box=r.el.getBoundingClientRect();
+    const distance=Math.max(box.top-bounds.bottom,bounds.top-box.bottom);
+    if(distance<=0||r.el.contains(selection?.anchorNode)||r.el.contains(document.activeElement)||
+      jfPdfJsState.selection?.index===r.index)continue;
+    distant.push({r,distance});
+  }
+  for(const {r} of distant.sort((a,b)=>b.distance-a.distance)){
+    // A rapid direction change can put a half-rendered page at the far edge.
+    // Its completion will trim again. Do not discard the new neighbour for it.
+    if(r.status==='rendering')break;
+    pixels-=r.canvas.width*r.canvas.height;
+    jfPdfJsReleaseCanvas(r);
+    if(r.status==='ready')r.status='new';
+    r.el.replaceChildren();
+    if(pixels<=jfPdfJsRetainedPixels)break;
+  }
+}
 function jfPdfJsObserve(record){
   const state=jfPdfJsState;
   if(!state.observer)state.observer=new IntersectionObserver(entries=>{
@@ -250,7 +309,7 @@ function jfPdfJsBuildWindow(start,anchorIndex=null,anchorOffset=null){
     next.set(i,record);
   }
   for(const [i,record] of state.pages){if(next.has(i))continue;
-    state.observer?.unobserve(record.el);try{record.render?.cancel();}catch{}record.el.remove();
+    state.observer?.unobserve(record.el);jfPdfJsRemovePage(record);
   }
   state.queue=state.queue.filter(r=>next.get(r.index)===r);
   // Keep the shared DOM nodes in place. Re-appending *every* old node would
@@ -275,12 +334,15 @@ function jfPdfJsBuildWindow(start,anchorIndex=null,anchorOffset=null){
   jfPdfScan.schedule();
   jfPdfJsEnqueueAround(anchorIndex??start,2);
 }
-// A distant jump and a zoom both get two render slots. Spend the first on
-// the requested page and the second on its facing page or next neighbour.
+// Spend the first render slot on the requested page and any remaining
+// capacity on its facing page or next neighbour.
 function jfPdfJsEnqueueAround(selected,radius){
   const spread=jfPdfJsIsSpread();
   const first=spread?Math.floor(selected/2)*2:selected;
   const records=jfPdfJsState.pages;
+  const density=Math.min(2.65,Math.max(devicePixelRatio||1,jfPdfJsState.sharp?2.5:1));
+  const estimate=Math.min(jfPdfJsPagePixels,(jfPdfJsPageWidth()*density)**2*1.42);
+  while(radius>1&&(2*radius+1)*estimate>jfPdfJsRetainedPixels)radius--;
   const enqueue=index=>{const r=records.get(index);if(r)jfPdfJsEnqueue(r);};
   enqueue(first);
   for(let distance=1;distance<=radius;distance++){
@@ -301,27 +363,31 @@ function jfPdfJsEnqueue(record){
 }
 function jfPdfJsPump(){
   const state=jfPdfJsState;
-  while(state.active<2&&state.queue.length){const record=state.queue.shift();if(!record||record.generation!==state.generation)continue;
+  while(state.active<jfPdfJsConcurrency&&state.queue.length){const record=state.queue.shift();if(!record||record.generation!==state.generation)continue;
+    const revision=record.revision;
     state.active++;
     jfPdfJsRender(record).catch(err=>{
-      if(state.pages.get(record.index)!==record||record.generation!==state.generation||err?.name==='RenderingCancelledException')return;
+      if(state.pages.get(record.index)!==record||record.generation!==state.generation||record.revision!==revision||err?.name==='RenderingCancelledException')return;
+      jfPdfJsReleaseCanvas(record);
       record.status='error';record.el.replaceChildren();const button=document.createElement('button');button.type='button';button.className='jfPdfRetry';button.textContent='第 '+(record.index+1)+' 页读取失败 · 点击重试';button.addEventListener('click',()=>{record.status='new';jfPdfJsEnqueue(record);});record.el.append(button);console.warn('[PDF 页面]',err);
-    }).finally(()=>{state.active--;jfPdfJsPump();});
+    }).finally(()=>{if(record.generation===state.generation){state.active--;jfPdfJsPump();}});
   }
 }
 async function jfPdfJsRender(record){
   const state=jfPdfJsState,doc=state.doc,gen=record.generation;
   if(!doc||gen!==state.generation)return;
   record.status='rendering';const revision=record.revision||0;const page=await doc.getPage(record.index+1);
+  let canvas;
   try{
     if(gen!==state.generation||state.pages.get(record.index)!==record||revision!==(record.revision||0))return;
     const natural=page.getViewport({scale:1}),width=jfPdfJsPageWidth();
     const viewport=page.getViewport({scale:width/natural.width});
     // One deliberately strong display-only profile; cap the bitmap budget to
     // avoid wasting work on huge scanned pages. Nothing alters the source PDF.
-    const limit=Math.min(Math.max(window.devicePixelRatio||1,state.sharp?2.5:1),2.65,Math.sqrt(14000000/(viewport.width*viewport.height)));
-    const scale=Math.max(.5,limit);
-    const canvas=document.createElement('canvas');canvas.width=Math.round(viewport.width*scale);canvas.height=Math.round(viewport.height*scale);
+    const scale=Math.min(Math.max(window.devicePixelRatio||1,state.sharp?2.5:1),2.65,
+      Math.sqrt(jfPdfJsPagePixels/(viewport.width*viewport.height)),16384/Math.max(viewport.width,viewport.height));
+    canvas=document.createElement('canvas');
+    canvas.width=Math.max(1,Math.floor(viewport.width*scale));canvas.height=Math.max(1,Math.floor(viewport.height*scale));
     canvas.style.width=Math.round(viewport.width)+'px';canvas.style.height=Math.round(viewport.height)+'px';
     const ctx=canvas.getContext('2d',{alpha:false});if(!ctx)throw Error('Canvas 不可用');
     const render=page.render({canvasContext:ctx,viewport,transform:[scale,0,0,scale,0,0],background:'#fff'});record.render=render;
@@ -331,6 +397,7 @@ async function jfPdfJsRender(record){
     // The old path kept the user staring at a placeholder or stretched bitmap
     // until PDF.js's often-expensive TextLayer.render() completed.
     const before=jfPdfJsPagePosition(record),oldHeight=record.el.offsetHeight;
+    jfPdfJsReleaseCanvas(record);
     record.el.style.width=Math.round(viewport.width)+'px';record.el.style.height=Math.round(viewport.height)+'px';record.el.replaceChildren(canvas);record.canvas=canvas;
     if(before<0&&record.el.offsetHeight!==oldHeight)jfPdfJsAdjustAnchor(record.el.offsetHeight-oldHeight);
     const layer=document.createElement('div');layer.className='jfPdfTextLayer textLayer';layer.style.setProperty('--scale-factor',String(viewport.scale));layer.style.setProperty('--total-scale-factor',String(viewport.scale));
@@ -348,6 +415,8 @@ async function jfPdfJsRender(record){
     record.el.append(layer);record.status='ready';
     if(state.capture)jfPdfJsCaptureLayer(record);
     jfPdfJsRenderMarks();
+    jfPdfJsTrimCanvases();
+    if(record.canvas!==canvas)return;
     if(state.sharp){
       try{
         const pixels=record.sourcePixels??await jfPdfScanPixels(page,mod.OPS);
@@ -361,7 +430,11 @@ async function jfPdfJsRender(record){
         console.warn('[PDF 扫描识别] 保留普通锐化',error);
       }
     }
-  }finally{record.render=null;try{page.cleanup();}catch{}}
+  }finally{
+    if(canvas&&record.canvas!==canvas)canvas.width=0;
+    if(revision===(record.revision||0))record.render=null;
+    try{page.cleanup();}catch{}
+  }
 }
 function jfPdfJsOnScroll(){
   const state=jfPdfJsState;if(!state.doc||state.windowStart<0||state.raf)return;
@@ -370,9 +443,13 @@ function jfPdfJsOnScroll(){
     const parent=jfReadCenter.getBoundingClientRect(),scanY=parent.top+Math.min(parent.height*.35,240);
     let current=state.windowStart,min=Infinity;
     for(const [index,record] of state.pages){const bounds=record.el.getBoundingClientRect();const distance=bounds.bottom<scanY?scanY-bounds.bottom:bounds.top>scanY?bounds.top-scanY:0;
+      // An evicted page can still be inside the observer's prefetch margin.
+      if(bounds.top<parent.bottom&&bounds.bottom>parent.top)jfPdfJsEnqueue(record);
       if(distance<min){min=distance;current=index;}}
     if(window.jfRelayClient===true)jfRelayPdfAnchor();
+    if(state.sharp&&current!==jfDeskChapter)jfPdfJsEnqueueAround(current,1);
     jfPdfJsDisplayPage(current);
+    jfPdfJsTrimCanvases();
     jfPdfScan.schedule();
     if(current<=state.windowStart+1&&state.windowStart>0||current>=state.windowStart+8&&state.windowStart+10<state.doc.numPages){
       const offset=jfPdfJsPagePosition(state.pages.get(current));jfPdfJsBuildWindow(jfPdfJsWindowStart(current),current,offset);
@@ -1250,45 +1327,137 @@ document.getElementById('jfPdfGoPage').addEventListener('keydown',e=>{
   document.getElementById('jfPdfPages').focus({preventScroll:true});
 });
 document.getElementById('jfPdfGoPage').addEventListener('change',e=>{const n=Number(e.currentTarget.value);if(Number.isSafeInteger(n))jfDeskShowPdfPage(n-1);});
-const jfPdfJsCovers=new Map();let jfPdfJsCoverWorking=0;
-const jfPdfJsCoverObserver=(typeof IntersectionObserver==='function')?new IntersectionObserver(entries=>{
-  for(const entry of entries){if(!entry.isIntersecting)continue;
-    jfPdfJsCoverObserver.unobserve(entry.target);
-    const book=entry.target.__jfCoverBook;if(book)jfPdfJsCoverFallback(book,entry.target);
+// Persist only small previews, only for an explicitly opted-in local library.
+// Password-protected libraries and handoff clients never open the database.
+const jfPdfJsCovers=new Map(),jfPdfJsCoverJobs=new Map();
+let jfPdfJsCacheId='',jfPdfJsCoverDb=null,jfPdfJsCoverWorking=0;
+function jfPdfJsCoverScope(id){
+  const scope=!window.jfRelayClient&&['localhost','127.0.0.1','[::1]'].includes(location.hostname)&&typeof id==='string'?id:'';
+  if(scope===jfPdfJsCacheId)return;
+  jfPdfJsResetCovers();jfPdfJsCovers.clear();jfPdfJsCacheId=scope;
+}
+function jfPdfJsCoverKey(book){
+  return [jfPdfJsCacheId,book.id,book.size,book.modified].join(':');
+}
+async function jfPdfJsStoredCover(key,url){
+  const scope=jfPdfJsCacheId;
+  if(!scope||url?.length>131072)return;
+  try{
+    jfPdfJsCoverDb??=new Promise(resolve=>{
+      const req=indexedDB.open('jf-pdf-covers',1);
+      req.onupgradeneeded=()=>req.result.createObjectStore('covers',{keyPath:'key'}).createIndex('created','created');
+      req.onerror=req.onblocked=()=>resolve(null);
+      req.onsuccess=()=>{
+        const db=req.result;
+        db.onversionchange=()=>{db.close();jfPdfJsCoverDb=null;};
+        resolve(db);
+      };
+    });
+    const db=await jfPdfJsCoverDb;
+    if(!db||scope!==jfPdfJsCacheId)return;
+    const tx=db.transaction('covers',url?'readwrite':'readonly'),store=tx.objectStore('covers');
+    if(!url){
+      const req=store.get(key);
+      return await new Promise(resolve=>{
+        req.onerror=()=>resolve(null);
+        req.onsuccess=()=>{
+          const data=req.result?.url;
+          resolve(scope===jfPdfJsCacheId&&typeof data==='string'&&data.startsWith('data:image/jpeg;base64,')?data:null);
+        };
+      });
+    }
+    // At most 1,024 JPEGs per origin. Evict in the same write transaction.
+    store.put({key,url,created:Date.now()});
+    const count=store.count();
+    count.onsuccess=()=>{
+      let extra=count.result-1024;
+      if(extra<=0)return;
+      const cursor=store.index('created').openCursor();
+      cursor.onsuccess=()=>{
+        if(!cursor.result)return;
+        cursor.result.delete();
+        if(--extra>0)cursor.result.continue();
+      };
+    };
+  }catch{} // Private browsing / storage denied: the shelf still works in memory.
+}
+function jfPdfJsCancelCover(cover){
+  const job=jfPdfJsCoverJobs.get(cover);
+  if(!job)return;
+  jfPdfJsCoverJobs.delete(cover);
+  job.cancelled=true;
+  job.task?.destroy();
+}
+function jfPdfJsResetCovers(){
+  jfPdfJsCoverObserver?.disconnect();
+  for(const cover of jfPdfJsCoverJobs.keys())jfPdfJsCancelCover(cover);
+}
+function jfPdfJsQueueCover(cover){
+  if(!cover.isConnected||!jfReader.hidden||jfPdfJsCoverJobs.has(cover))return;
+  const key=jfPdfJsCoverKey(cover.__jfCoverBook);
+  jfPdfJsCoverJobs.set(cover,{cover,key});
+  jfPdfJsPumpCovers();
+}
+const jfPdfJsCoverObserver=typeof IntersectionObserver==='function'?new IntersectionObserver(entries=>{
+  for(const {target,isIntersecting} of entries){
+    if(isIntersecting)jfPdfJsQueueCover(target);
+    else jfPdfJsCancelCover(target);
   }
 },{rootMargin:'350px'}):null;
 function jfPdfJsObserveCover(book,cover){
-  if(!jfPdfJsCoverObserver){jfPdfJsCoverFallback(book,cover);return;}
-  cover.__jfCoverBook=book;jfPdfJsCoverObserver.observe(cover);
+  cover.__jfCoverBook=book;
+  if(jfPdfJsCoverObserver)jfPdfJsCoverObserver.observe(cover);
+  else queueMicrotask(()=>jfPdfJsQueueCover(cover));
 }
-
-async function jfPdfJsCoverFallback(book,cover){
-  if(!cover?.isConnected||jfPdfJsCovers.get(book.id)==='failed')return;
-  try{
-    while(jfPdfJsCoverWorking>=2)await new Promise(r=>setTimeout(r,120));
-    if(!cover.isConnected)return;
+function jfPdfJsPumpCovers(){
+  for(const [cover,job] of jfPdfJsCoverJobs){
+    if(jfPdfJsCoverWorking>=jfPdfJsConcurrency)break;
+    if(job.started)continue;
+    if(!cover.isConnected||!jfReader.hidden){jfPdfJsCancelCover(cover);continue;}
+    job.started=true;
     ++jfPdfJsCoverWorking;
-    let url=jfPdfJsCovers.get(book.id);
-    if(!url){
-      const pdfjs=await jfPdfJsGetModule();
-      const task=pdfjs.getDocument({url:new URL('/api/reading/pdf?id='+encodeURIComponent(book.id),document.baseURI).href,
-        cMapUrl:'/api/jf-pdf/cmaps/',cMapPacked:true,standardFontDataUrl:'/api/jf-pdf/standard_fonts/',wasmUrl:'/api/jf-pdf/wasm/',isEvalSupported:false});
-      try{
-        const doc=await task.promise;
-        const page=await doc.getPage(1),base=page.getViewport({scale:1});
-        const vp=page.getViewport({scale:Math.min(440/base.width,440/base.height)});
-        const canvas=document.createElement('canvas');canvas.width=Math.ceil(vp.width);canvas.height=Math.ceil(vp.height);
-        await page.render({canvasContext:canvas.getContext('2d'),viewport:vp,background:'#fff'}).promise;
-        url=canvas.toDataURL('image/png');jfPdfJsCovers.set(book.id,url);
-        if(jfPdfJsCovers.size>25)jfPdfJsCovers.delete(jfPdfJsCovers.keys().next().value);
-      }finally{await task.destroy();}
-    }
-    if(cover.isConnected&&!cover.querySelector('.jfBookCoverImage')){
-      const img=document.createElement('img');img.className='jfBookCoverImage';img.alt='';img.src=url;
-      cover.prepend(img);
-    }
-  }catch(err){jfPdfJsCovers.set(book.id,'failed');console.warn('[PDF封面] ',err.message);}
-  finally{jfPdfJsCoverWorking=Math.max(0,jfPdfJsCoverWorking-1);}
+    jfPdfJsRenderCover(job).catch(err=>{
+      if(!job.cancelled)console.warn('[PDF封面]',err.message);
+    }).finally(()=>{
+      if(jfPdfJsCoverJobs.get(cover)===job){
+        jfPdfJsCoverJobs.delete(cover);
+        jfPdfJsCoverObserver?.unobserve(cover);
+      }
+      --jfPdfJsCoverWorking;
+      jfPdfJsPumpCovers();
+    });
+  }
+}
+async function jfPdfJsRenderCover(job){
+  const {cover,key}=job;
+  const stale=()=>job.cancelled||!cover.isConnected||!jfReader.hidden;
+  let url=jfPdfJsCovers.get(key)||await jfPdfJsStoredCover(key);
+  if(stale())return;
+  if(!url){
+    const pdfjs=await jfPdfJsGetModule();
+    if(stale())return;
+    job.task=jfPdfJsLoadTask(pdfjs,cover.__jfCoverBook.id);
+    const canvas=document.createElement('canvas');
+    try{
+      const doc=await job.task.promise;
+      if(stale())return;
+      const page=await doc.getPage(1),base=page.getViewport({scale:1});
+      if(stale())return;
+      const vp=page.getViewport({scale:Math.min(440/base.width,440/base.height)});
+      canvas.width=Math.ceil(vp.width);canvas.height=Math.ceil(vp.height);
+      await page.render({canvasContext:canvas.getContext('2d',{alpha:false}),viewport:vp,background:'#fff'}).promise;
+      if(stale())return;
+      url=canvas.toDataURL('image/jpeg',.88);
+      jfPdfJsStoredCover(key,url);
+    }finally{canvas.width=0;await job.task.destroy();}
+  }
+  if(stale())return;
+  jfPdfJsCovers.delete(key);jfPdfJsCovers.set(key,url);
+  if(jfPdfJsCovers.size>25)jfPdfJsCovers.delete(jfPdfJsCovers.keys().next().value);
+  if(!cover.querySelector('.jfBookCoverImage')){
+    const img=document.createElement('img');img.className='jfBookCoverImage';img.alt='';img.src=url;
+    cover.prepend(img);
+  }
 }
 
 // PDF pinch: CSS-composited preview during the gesture, one PDF.js high-res

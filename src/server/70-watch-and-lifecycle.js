@@ -141,6 +141,7 @@ function scheduleRescan(
 function startAutoWatch() {
   try {
     dataWatcher = fs.watch(DATA_DIR, {persistent:true, recursive:process.platform === 'win32'}, (eventType, name) => {
+      if(typeof jfBookWatchChange==='function')jfBookWatchChange('data/'+String(name||''));
       // 文件夹批量粘贴后尽快索引，macOS/Linux 的深层目录仍由定时扫描兜底。
       scheduleRescan('新增素材目录…');
     });
@@ -178,6 +179,7 @@ function startAutoWatch() {
             return;
           }
 
+          if(typeof jfBookWatchChange==='function')jfBookWatchChange(name);
           // 新视频通常带扩展名；已有 hash 文件删除/变化也允许触发 reconcile。
           if (
             name &&
@@ -397,8 +399,8 @@ async function main() {
   migrateLegacyItemKinds();
   jfPrefMigrateScores();
 
-  // 旧缓存没有文件修改时间字段时，直接从真实媒体文件补齐。
-  syncFileModificationTimes();
+  // 大库先提供已有索引，文件时间由启动扫描分批核对，避免监听端口前逐个 stat。
+  if(catalog.items.length<512)syncFileModificationTimes();
 
   // v1.1.1：把旧版本已经生成的 .jpg/.png 封面也改成无扩展名 hash。
   migrateLegacyCoverFiles();

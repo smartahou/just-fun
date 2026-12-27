@@ -25,7 +25,7 @@ function jfPrefMatches(item,kind){return jfTagMatches(item.tags,jfPrefFilters[ki
 function jfPrefCompare(a,b){
   return jfPreferenceOrder(a,b);
 }
-function jfPrefRefresh(kind){if(kind==='books'){if(document.body.classList.contains('jfBooksMode'))jfBooksRender();}else if(!document.body.classList.contains('jfBooksMode'))jfRenderKeepScroll();}
+function jfPrefRefresh(kind){if(kind==='books'){if(document.body.classList.contains('jfBooksMode')){if(jfShelfPage)void jfBooksLoad(false,true);else jfBooksRender();}}else if(!document.body.classList.contains('jfBooksMode'))jfRenderKeepScroll();}
 function jfPrefButton(label,fn){const b=document.createElement('button');b.type='button';b.textContent=label;b.onclick=fn;return b;}
 function jfPrefToggleTag(kind,tag){
   const list=jfPrefFilters[kind];if(!list)return;
@@ -33,6 +33,7 @@ function jfPrefToggleTag(kind,tag){
   jfPrefRefresh(kind);
 }
 function jfPrefTags(kind){
+  if(kind==='books'&&jfShelfTagCounts)return jfShelfTagCounts;
   const counts=new Map();
   for(const item of jfPrefItems(kind))for(const tag of item.tags||[]){
     const key=tag.toLowerCase(),value=counts.get(key)||{tag,count:0};value.count++;counts.set(key,value);
@@ -64,14 +65,18 @@ function jfPrefRenderBar(kind){
   }
 }
 async function jfPrefPost(body){return mediaPost('/api/library-preference',body);}
-async function jfPrefReload(kind){
-  if(kind==='books'){await jfBooksLoad(true);}else{lastStamp='';await load();}
-  // A poll may already be active. Fetch an authoritative snapshot for both
-  // workspaces after writes instead of depending on a skipped polling call.
-  const [media,books]=await Promise.all([fetch('/api/data',{cache:'no-store'}).then(r=>r.json()),fetch('/api/books',{cache:'no-store'}).then(r=>r.json())]);
-  if(Array.isArray(media.items))allItems=media.items;
-  if(Array.isArray(books.books))jfBooks=books.books;
-  jfPrefRefresh(kind);
+async function jfPrefBookTagCounts(){
+  const r=await fetch('/api/books?view=tags',{cache:'no-store'}).then(r=>r.json());
+  if(Array.isArray(r.tagCounts))jfShelfTagCounts=r.tagCounts;
+}
+async function jfPrefReload(kind,global=false){
+  if(kind==='books')await jfBooksLoad(false,true);
+  else await jfPrefBookTagCounts();
+  if(kind!=='books'||global){
+    const media=await jfFetchMediaCatalog();
+    if(Array.isArray(media.items))allItems=media.items;
+    if(kind!=='books')jfPrefRefresh(kind);
+  }
 }
 function jfPrefDialog(title){
   const d=document.createElement('dialog');d.className='jfPrefDialog';
@@ -111,7 +116,7 @@ function jfPrefManage(kind){
   let busy=false;
   const paint=()=>{
     body.replaceChildren();const tags=new Map();for(const k of ['video','image','books'])for(const {tag,count} of jfPrefTags(k)){const norm=tag.toLowerCase(),v=tags.get(norm)||{tag,count:0};v.count+=count;tags.set(norm,v);}
-    const run=async(action,from,to)=>{if(busy)return;busy=true;try{await jfPrefPost({action,from,to});for(const list of Object.values(jfPrefFilters)){const next=[...new Map(list.flatMap(t=>t.toLowerCase()===from.toLowerCase()?(to?[to]:[]):[t]).map(t=>[t.toLowerCase(),t])).values()];list.splice(0,list.length,...next);}await jfPrefReload(kind);if(d.open)paint();}catch(e){alert(e.message);}finally{busy=false;}};
+    const run=async(action,from,to)=>{if(busy)return;busy=true;try{await jfPrefPost({action,from,to});for(const list of Object.values(jfPrefFilters)){const next=[...new Map(list.flatMap(t=>t.toLowerCase()===from.toLowerCase()?(to?[to]:[]):[t]).map(t=>[t.toLowerCase(),t])).values()];list.splice(0,list.length,...next);}await jfPrefReload(kind,true);if(d.open)paint();}catch(e){alert(e.message);}finally{busy=false;}};
     if(!tags.size)body.textContent='暂无标签';
     for(const {tag,count} of tags.values()){
       const row=document.createElement('div');row.className='jfPrefControls';
@@ -121,10 +126,19 @@ function jfPrefManage(kind){
     }
   };
   paint();
-  fetch('/api/books',{cache:'no-store'}).then(r=>r.json()).then(r=>{if(Array.isArray(r.books)){jfBooks=r.books;if(d.open&&!busy)paint();}}).catch(()=>{});
+  jfPrefBookTagCounts().then(()=>{if(d.open&&!busy)paint();}).catch(()=>{});
 }
-function jfPrefDuel(kind){
-  const scope=kind==='books'?jfBooksFiltered():unifiedVisibleItems();
+async function jfPrefDuel(kind){
+  const paged=kind==='books'&&!!jfShelfPage;
+  let scope=kind==='books'?jfBooksFiltered():unifiedVisibleItems();
+  if(paged){
+    const params=jfShelfQuery();params.set('view','duel');
+    try{
+      const r=await fetch('/api/books?'+params,{cache:'no-store'}).then(r=>r.json());
+      if(!r.ok)throw Error(r.error);
+      scope=r.books;
+    }catch{unifiedToast('读取对决列表失败');return;}
+  }
   const ids=new Set(scope.map(jfPrefId));if(ids.size<2){unifiedToast('当前列表至少需要两个资源');return;}
   const {d,body}=jfPrefDialog('偏好对决');d.classList.add('jfDuelDialog');
   let pair=null,busy=false,last=null,completed=0;
@@ -145,7 +159,7 @@ function jfPrefDuel(kind){
     meter.title='累计已有对决记录的资源数；100% 仅表示全部参与过，不代表排名完成';
   };
   const token=()=>Array.from(crypto.getRandomValues(new Uint8Array(16)),x=>x.toString(16).padStart(2,'0')).join('');
-  const candidates=()=>jfPrefItems(kind).filter(x=>ids.has(jfPrefId(x)));
+  const candidates=()=>paged?scope:jfPrefItems(kind).filter(x=>ids.has(jfPrefId(x)));
   const next=()=>{pair=jfChoosePair(candidates(),jfPrefRecent[kind]);paint();};
   const apply=async(result)=>{
     if(busy||!pair)return;busy=true;
@@ -153,12 +167,12 @@ function jfPrefDuel(kind){
     for(const b of body.querySelectorAll('button'))b.disabled=true;
     try{
       const response=await jfPrefPost({action:'vote',kind,a:jfPrefId(selected[0]),b:jfPrefId(selected[1]),result,token:id});
-      for(const x of jfPrefItems(kind))x.preference=response.entries[jfPrefId(x)]||null;
+      for(const x of paged?scope:jfPrefItems(kind))x.preference=response.entries[jfPrefId(x)]||null;
       last={id,pair:selected};completed++;remember();if(d.open)next();jfPrefRefresh(kind);
     }catch(e){alert(e.message);if(d.open)paint();}finally{busy=false;}
   };
   const remember=()=>{if(pair){const recent=jfPrefRecent[kind];recent.push(pair.map(jfPrefId).sort().join(':'));if(recent.length>20)recent.shift();}};
-  const undo=async()=>{if(busy||!last)return;busy=true;try{const response=await jfPrefPost({action:'undo',kind,token:last.id});for(const x of jfPrefItems(kind))x.preference=response.entries[jfPrefId(x)]||null;pair=last.pair;last=null;completed=Math.max(0,completed-1);if(d.open)paint();jfPrefRefresh(kind);}catch(e){alert(e.message);}finally{busy=false;}};
+  const undo=async()=>{if(busy||!last)return;busy=true;try{const response=await jfPrefPost({action:'undo',kind,token:last.id});for(const x of paged?scope:jfPrefItems(kind))x.preference=response.entries[jfPrefId(x)]||null;pair=last.pair;last=null;completed=Math.max(0,completed-1);if(d.open)paint();jfPrefRefresh(kind);}catch(e){alert(e.message);}finally{busy=false;}};
   function paint(){
     updateProgress();
     for(const v of body.querySelectorAll('video'))jfDisposeVideoSource(v);

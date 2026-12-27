@@ -188,6 +188,17 @@ function migrateLegacyCoverFiles() {
   }
 }
 
+// A batch may spend time in the journal before its final rename. Match the
+// original file identity again, including on restart, before touching it.
+function jfMatchPendingImport(item,file){
+  if(!item.pendingIdentity)return; // Pre-batch journals have no identity record.
+  const stat=fs.lstatSync(file);
+  jfCheckOrdinaryMediaFile(file,stat,item.originalExt);
+  const identity=item.pendingIdentity;
+  if(stat.dev!==identity.dev||stat.ino!==identity.ino||stat.size!==identity.size||
+     stat.mtimeMs!==identity.mtimeMs)throw Error('媒体文件正在外部变化，稍后重新扫描');
+}
+
 function recoverPendingImports() {
   let changed = false;
 
@@ -216,8 +227,11 @@ function recoverPendingImports() {
         managed
       )
     ) {
+      try{jfMatchPendingImport(item,managed);}
+      catch(error){logStep('保留未完成导入：'+item.originalName+' · '+error.message);continue;}
       item.state =
         'ready';
+      delete item.pendingIdentity;
       if(item.pendingOriginalName){delete item.pendingOriginalName;item.readOnly=false;}
 
       changed =
@@ -233,6 +247,7 @@ function recoverPendingImports() {
       )
     ) {
       try {
+        jfMatchPendingImport(item,original);
         fs.renameSync(
           original,
           managed
@@ -240,6 +255,7 @@ function recoverPendingImports() {
 
         item.state =
           'ready';
+        delete item.pendingIdentity;
         if(item.pendingOriginalName){delete item.pendingOriginalName;item.readOnly=false;}
 
         changed =
@@ -288,10 +304,6 @@ function recoverPendingImports() {
 }
 
 // 管理 data/ 内分组目录：原名只存在 data.json，磁盘上是 32 位 hash。
-function folderInCatalog(relativeDir) {
-  return catalog.folders.find(f => f.relativeDir === relativeDir);
-}
-
 function randomFolderHash(parentDir) {
   let h;
   do {
@@ -317,50 +329,27 @@ function recoverPendingFolders() {
   if (changed) saveCatalog();
 }
 
-// 和根目录导入一样，先提交 pending 元数据再改名，防止异常中断丢失原名。
-function importDataFile(fullPath, relativeDir, entry) {
-  const ext = path.extname(entry.name).toLowerCase();
-  if (isArchiveSidecar(entry.name) || !MEDIA_EXTENSIONS.has(ext)) return;
-  const stat = fs.statSync(fullPath);
-  if (!stat.isFile() || isPaxHeaderPayload(fullPath,stat)) return;
-  const parsed = parseOriginalName(entry.name);
-  if (!HASH_ENABLED) {
-    if (!catalog.items.some(x => x.relativeDir===relativeDir && x.managedName===entry.name)) {
-      catalog.items.push({key:jfNewMediaKey(),managedName:entry.name,originalName:entry.name,
-        originalExt:ext,relativeDir,kind:mediaKindFromExt(ext),mime:MIME_BY_EXT[ext]||'application/octet-stream',
-        creator:parsed.creator,title:parsed.title,rating:0,rotation:0,cover:'',coverTime:0,
-        duration:0,durationText:'',width:0,height:0,resolution:'',codec:'',size:stat.size,
-        sizeText:formatBytes(stat.size),importedAt:new Date().toISOString(),modifiedTimeMs:Number(stat.mtimeMs)||0,
-        modifiedAt:new Date(stat.mtimeMs).toISOString(),fingerprint:`${stat.size}-${Math.floor(stat.mtimeMs)}`,state:'ready'});
-      saveCatalog();
-    }
-    return;
-  }
-  let managedName;
-  do {
-    managedName = makeManagedName(entry.name, stat);
-  } while (fs.existsSync(path.join(path.dirname(fullPath), managedName)));
-  const item = {
-    key:jfNewMediaKey(), managedName, originalName:entry.name,
-    originalExt:ext, relativeDir,
-    kind:mediaKindFromExt(ext), mime:MIME_BY_EXT[ext] || 'application/octet-stream',
-    creator:parsed.creator, title:parsed.title, rating:0, rotation:0,
-    cover:'', coverTime:0, duration:0, durationText:'', width:0, height:0,
-    resolution:'', codec:'', size:stat.size, sizeText:formatBytes(stat.size),
-    importedAt:new Date().toISOString(),
-    modifiedTimeMs:Number(stat.mtimeMs)||0, modifiedAt:new Date(stat.mtimeMs).toISOString(),
-    fingerprint:`${stat.size}-${Math.floor(stat.mtimeMs)}`, state:'pending'
-  };
-  catalog.items.push(item);
-  saveCatalog();
-  fs.renameSync(fullPath, managedPath(item));
-  item.state = 'ready';
-  saveCatalog();
+// Collect a single write set, including data/ descendants. No disk changes
+// to media are permitted until the complete rename journal is durable.
+function jfScannedMedia(name,relativeDir,stat){
+  const parsed=parseOriginalName(name),ext=path.extname(name).toLowerCase();
+  return {key:jfNewMediaKey(),managedName:name,originalName:name,originalExt:ext,
+    ...(relativeDir?{relativeDir}:{}),readOnly:false,kind:mediaKindFromExt(ext),
+    mime:MIME_BY_EXT[ext]||'application/octet-stream',creator:parsed.creator,title:parsed.title,
+    rating:0,rotation:0,cover:'',coverTime:0,duration:0,durationText:'',width:0,height:0,
+    resolution:'',codec:'',size:stat.size,sizeText:formatBytes(stat.size),
+    importedAt:new Date().toISOString(),modifiedTimeMs:Number(stat.mtimeMs)||0,
+    modifiedAt:new Date(stat.mtimeMs).toISOString(),fingerprint:stat.size+'-'+Math.floor(stat.mtimeMs),state:'ready'};
 }
 
-function ingestDataTree() {
+function ingestDataTree(scan) {
   fs.mkdirSync(DATA_DIR, {recursive:true});
   recoverPendingFolders();
+  const known=new Map();
+  for(const item of catalog.items)if(item.relativeDir?.startsWith('data'))
+    known.set(item.relativeDir+'/'+(item.pendingOriginalName||item.managedName),item);
+  const folderIds=new Set(catalog.folders.map(folder=>folder.relativeDir));
+  const imports=[],newFolders=[];
   const walk = (relativeDir, depth) => {
     if (depth > 12) return;
     const dir = path.join(targetDir, safeMediaRelativeDir(relativeDir));
@@ -375,9 +364,8 @@ function ingestDataTree() {
         }
         let childName = entry.name;
         if (!HASH_ENABLED) {
-          if(!folderInCatalog(relativeDir+'/'+childName)) {
-            catalog.folders.push({relativeDir:relativeDir+'/'+childName,parentDir:relativeDir,originalName:childName,state:'ready'});
-            saveCatalog();
+          if(!folderIds.has(relativeDir+'/'+childName)) {
+            newFolders.push({relativeDir:relativeDir+'/'+childName,parentDir:relativeDir,originalName:childName,state:'ready'});
           }
           walk(relativeDir+'/'+childName,depth+1);
           continue;
@@ -393,20 +381,24 @@ function ingestDataTree() {
           record.state = 'ready';
           saveCatalog();
           childName = hash;
-        } else if (!folderInCatalog(relativeDir + '/' + childName)) {
+        } else if (!folderIds.has(relativeDir + '/' + childName)) {
           // 如果磁盘有未知 hash 目录但索引丢失，绝不猜测或覆盖原名。
           continue;
         }
         walk(relativeDir + '/' + childName, depth + 1);
       } else if (entry.isFile()) {
-        if (safeManagedName(entry.name)) continue;
-        if (MEDIA_EXTENSIONS.has(path.extname(entry.name).toLowerCase())) {
-          importDataFile(full, relativeDir, entry);
-        }
+        const id=relativeDir+'/'+entry.name;
+        const existing=known.get(id);
+        if((existing&&(!HASH_ENABLED||existing.state!=='ready'))||safeManagedName(entry.name)||
+           !MEDIA_EXTENSIONS.has(path.extname(entry.name).toLowerCase()))continue;
+        const stat=scan?.stats.get(id)||fs.lstatSync(full);
+        if(!stat.isFile()||stat.isSymbolicLink()||(scan?.stats.has(id)?scan.pax.has(id):isPaxHeaderPayload(full,stat)))continue;
+        imports.push({item:existing||scan?.prepared.get(id)||jfScannedMedia(entry.name,relativeDir,stat),file:full,stat,fresh:!existing});
       }
     }
   };
   walk('data', 0);
+  jfCommitMediaImports(imports,newFolders);
 }
 
 // The library has ONE global Hash setting. `source/` is a legacy virtual path
@@ -425,45 +417,68 @@ function jfCheckOrdinaryMediaFile(file,stat,ext){
     if(!info.isDirectory()||info.isSymbolicLink())throw new Error('目录包含符号链接，拒绝导入');
   }
 }
-// Rename an already-indexed original-name media file without changing its key,
-// caption, notes, clips, playback metadata, or the containing folder.
-// Persist the target + pending source name before touching any media bytes.
-function jfHashAdoptIndexedMedia(item,oldFull,stat){
-  if(!HASH_ENABLED || item.state!=='ready' || safeManagedName(item.managedName))return false;
-  const ext=path.extname(item.managedName).toLowerCase();
-  jfCheckOrdinaryMediaFile(oldFull,stat,ext);
-  if(ext!==String(item.originalExt||'').toLowerCase())throw new Error('原媒体扩展名已改变，拒绝匿名改名');
-  const current=fs.lstatSync(oldFull);
-  if(!current.isFile()||current.isSymbolicLink()||current.size!==stat.size||
-     Math.floor(current.mtimeMs)!==Math.floor(stat.mtimeMs)||
-     current.dev!==stat.dev||current.ino!==stat.ino)
-    throw new Error('媒体文件正在外部变化，稍后重新扫描');
-  const oldName=item.managedName,oldReadOnly=item.readOnly;
-  let newName,newFull;
-  do{
-    newName=makeManagedName(oldName,stat);
-    newFull=path.join(path.dirname(oldFull),newName);
-  }while(jfLstatExists(newFull));
-  item.managedName=newName;
-  item.pendingOriginalName=oldName;
-  item.state='pending';
-  try{saveCatalog();}
-  catch(error){item.managedName=oldName;delete item.pendingOriginalName;item.state='ready';throw error;}
-  try{fs.renameSync(oldFull,newFull);}
-  catch(error){
-    item.managedName=oldName;delete item.pendingOriginalName;
-    item.state='ready';item.readOnly=oldReadOnly;
-    saveCatalog();throw error;
+// Preserve keys/annotations for legacy originals. A failed first save rolls
+// back in memory and leaves every source untouched. A failed final save leaves
+// the complete pending journal on disk for recoverPendingImports().
+function jfCommitMediaImports(imports,folders=[]){
+  if(!imports.length&&!folders.length)return;
+  const before=catalog.items.length,beforeFolders=catalog.folders.length;
+  const journal=[],destinations=new Set();
+  function restore(row){
+    row.item.state='ready';row.item.managedName=row.original;
+    delete row.item.pendingOriginalName;
+    delete row.item.pendingIdentity;
   }
-  item.state='ready';item.readOnly=false;
-  delete item.pendingOriginalName;
+  try{
+    for(const folder of folders)catalog.folders.push(folder);
+    for(const row of imports){
+      const {item,file,stat}=row;
+      if(HASH_ENABLED){
+        jfCheckOrdinaryMediaFile(file,stat,item.originalExt);
+        const original=item.managedName;
+        if(path.extname(original).toLowerCase()!==item.originalExt.toLowerCase())
+          throw new Error('原媒体扩展名已改变，拒绝匿名改名');
+        let name,destination;
+        do{
+          name=makeManagedName(original,stat);
+          destination=path.join(path.dirname(file),name);
+        }while(destinations.has(destination)||jfLstatExists(destination));
+        destinations.add(destination);
+        journal.push({...row,original,destination});
+        item.managedName=name;item.pendingOriginalName=original;item.state='pending';
+        item.pendingIdentity={dev:stat.dev,ino:stat.ino,size:stat.size,mtimeMs:stat.mtimeMs};
+      }
+      if(row.fresh)catalog.items.push(item);
+    }
+    saveCatalog();
+  }catch(error){
+    for(const row of journal)restore(row);
+    catalog.items.length=before;catalog.folders.length=beforeFolders;
+    throw error;
+  }
+  if(!journal.length)return;
+  for(const row of journal){
+    const {item,file,destination}=row;
+    try{
+      jfMatchPendingImport(item,file);
+      if(jfLstatExists(destination))throw new Error('匿名文件名冲突，取消改名');
+      fs.renameSync(file,destination);
+      delete item.pendingOriginalName;
+      delete item.pendingIdentity;
+      item.state='ready';item.readOnly=false;
+    }catch(error){
+      restore(row);
+      logStep('媒体匿名命名失败：'+row.original+' · '+error.message);
+    }
+  }
   saveCatalog();
-  return true;
 }
 
-function ingestSourceTree(){
+function ingestSourceTree(scan){
+  const imports=[];
   const isSource=x=>x.relativeDir==='source'||String(x.relativeDir||'').startsWith('source/');
-  const indexed=new Map(catalog.items.filter(isSource).map(x=>[x.relativeDir+'/'+x.managedName,x]));
+  const indexed=new Map(catalog.items.filter(isSource)
+    .map(x=>[x.relativeDir+'/'+(x.pendingOriginalName||x.managedName),x]));
   const folders=new Map(catalog.folders.filter(x=>x.relativeDir==='source'||x.relativeDir.startsWith('source/'))
     .map(x=>[x.relativeDir,x]));
   let changed=false;
@@ -512,9 +527,9 @@ function ingestSourceTree(){
       // persisted catalog rather than guessed from their contents.
       if(!item&&!MEDIA_EXTENSIONS.has(ext))continue;
       let stat;
-      try{stat=fs.lstatSync(physical);if(!stat.isFile()||stat.isSymbolicLink())continue;}
+      try{stat=scan?.stats.get(id)||fs.lstatSync(physical);if(!stat.isFile()||stat.isSymbolicLink())continue;}
       catch{unreadable.add(id);continue;}
-      if(!item&&isPaxHeaderPayload(physical,stat))continue;
+      if(!item&&(scan?.stats.has(id)?scan.pax.has(id):isPaxHeaderPayload(physical,stat)))continue;
       let parent=virtual;
       while(parent&&parent!=='source'){
         seenDirs.add(parent);parent=parent.slice(0,parent.lastIndexOf('/'));
@@ -534,22 +549,13 @@ function ingestSourceTree(){
           item.probeFailedFingerprint='';item.probeFailedAt=0;changed=true;
         }
       }else{
-        const parsed=parseOriginalName(entry.name);
-        item={key:jfNewMediaKey(),managedName:entry.name,originalName:entry.name,
-          relativeDir:virtual,readOnly:false,originalExt:ext,kind:mediaKindFromExt(ext),
-          mime:MIME_BY_EXT[ext]||'application/octet-stream',creator:parsed.creator,title:parsed.title,
-          rating:0,rotation:0,cover:'',coverTime:0,duration:0,durationText:'',width:0,height:0,
-          resolution:'',codec:'',size:stat.size,sizeText:formatBytes(stat.size),
-          importedAt:new Date().toISOString(),modifiedTimeMs:Number(stat.mtimeMs)||0,
-          modifiedAt:new Date(stat.mtimeMs).toISOString(),fingerprint:fp,state:'ready'};
-        catalog.items.push(item);indexed.set(id,item);changed=true;
-        // For Hash mode, persist the original identity first, then the pending
-        // rename journal; a crash between these writes is still recoverable.
-        if(HASH_ENABLED)saveCatalog();
+        item=scan?.prepared.get(id)||jfScannedMedia(entry.name,virtual,stat);
+        indexed.set(id,item);
+        imports.push({item,file:physical,stat,fresh:true});
+        discovered.add(id);continue;
       }
       if(HASH_ENABLED&&!safeManagedName(item.managedName)){
-        try{jfHashAdoptIndexedMedia(item,physical,stat);changed=true;}
-        catch(error){logStep('子目录媒体匿名命名失败：'+entry.name+' · '+error.message);}
+        imports.push({item,file:physical,stat});
       }
       if(!HASH_ENABLED&&item.readOnly){item.readOnly=false;changed=true;}
       discovered.add(item.relativeDir+'/'+item.managedName);
@@ -584,227 +590,38 @@ function ingestSourceTree(){
   if(sourceRoot&&sourceRoot.originalName==='工作学习目录'){
     sourceRoot.originalName='子目录';changed=true;
   }
-  if(changed)saveCatalog();
+  if(imports.length)jfCommitMediaImports(imports);
+  else if(changed)saveCatalog();
 }
 
-// No inferred "mixed workspace" mode: hashEnabled is the library-wide switch.
-
-function ingestNewFiles() {
-  const started =
-    Date.now();
-  const entries =
-    fs.readdirSync(
-      targetDir,
-      {
-        withFileTypes: true
-      }
-    );
-
-  const candidates =
-    entries.filter(
-      entry =>
-        entry.isFile() &&
-        !isArchiveSidecar(entry.name) &&
-        MEDIA_EXTENSIONS.has(
-          path
-            .extname(entry.name)
-            .toLowerCase()
-        )
-    );
-
-  if (!candidates.length) {
-    return {
-      added: 0,
-      failed: 0
-    };
-  }
-
-  logStep(
-    `发现 ${candidates.length} 个新增媒体文件`
-  );
-
-  let added = 0;
-  let failed = 0;
-  // Original-name imports do not mutate source files. Index each filename at
-  // most once, then atomically persist the catalog once after the scan.
-  // Hash imports must retain their per-file journal-before-rename semantics.
-  // Legacy mixed-workspace imports may already be indexed under original names.
-  // Never silently re-import, rename or duplicate those existing source files.
-  const existingRootNames=new Map(catalog.items
-    .filter(x=>(x.relativeDir||'')==='').map(x=>[x.managedName,x]));
-
-  for (
-    const entry of candidates
-  ) {
-    const originalPath =
-      path.join(
-        targetDir,
-        entry.name
-      );
-
-    try {
-      const stat =
-        fs.statSync(
-          originalPath
-        );
-      if(isPaxHeaderPayload(originalPath,stat))continue;
-      if(existingRootNames.has(entry.name)){
-        const old=existingRootNames.get(entry.name);
-        if(HASH_ENABLED&&old.state==='ready'&&!safeManagedName(old.managedName)){
-          try{jfHashAdoptIndexedMedia(old,originalPath,stat);added++;}
-          catch(error){failed++;logStep('旧原名媒体匿名命名失败：'+entry.name+' · '+error.message);}
-        }
-        continue;
-      }
-
-      if (!HASH_ENABLED) {
-        // In non-Hash mode, retain the original filename in any folder.
-        if (!existingRootNames.has(entry.name)) {
-          const ext=path.extname(entry.name).toLowerCase();
-          const parsed=parseOriginalName(entry.name);
-          catalog.items.push({key:jfNewMediaKey(),managedName:entry.name,originalName:entry.name,
-            originalExt:ext,kind:mediaKindFromExt(ext),mime:MIME_BY_EXT[ext]||'application/octet-stream',
-            readOnly:false,creator:parsed.creator,title:parsed.title,rating:0,rotation:0,cover:'',coverTime:0,
-            duration:0,durationText:'',width:0,height:0,resolution:'',codec:'',size:stat.size,
-            sizeText:formatBytes(stat.size),importedAt:new Date().toISOString(),
-            modifiedTimeMs:Number(stat.mtimeMs)||0,modifiedAt:new Date(stat.mtimeMs).toISOString(),
-            fingerprint:`${stat.size}-${Math.floor(stat.mtimeMs)}`,state:'ready'});
-          existingRootNames.set(entry.name,catalog.items[catalog.items.length-1]);added++;
-        }
-        continue;
-      }
-
-      const parsed =
-        parseOriginalName(
-          entry.name
-        );
-
-      let managedName;
-
-      do {
-        managedName =
-          makeManagedName(
-            entry.name,
-            stat
-          );
-      } while (
-        fs.existsSync(
-          path.join(
-            targetDir,
-            managedName
-          )
-        )
-      );
-
-      const originalExt =
-        path
-          .extname(
-            entry.name
-          )
-          .toLowerCase();
-
-      const kind =
-        mediaKindFromExt(
-          originalExt
-        );
-
-      const item = {
-        key:
-          jfNewMediaKey(),
-        managedName,
-        originalName:
-          entry.name,
-        originalExt,
-        kind,
-        mime:
-          MIME_BY_EXT[
-            originalExt
-          ] ||
-          'application/octet-stream',
-        creator:
-          parsed.creator,
-        title:
-          parsed.title,
-        rating: 0,
-        rotation: 0,
-        cover: '',
-        coverTime: 0,
-        duration: 0,
-        durationText: '',
-        width: 0,
-        height: 0,
-        resolution: '',
-        codec: '',
-        size:
-          stat.size,
-        sizeText:
-          formatBytes(
-            stat.size
-          ),
-        importedAt:
-          new Date()
-            .toISOString(),
-        modifiedTimeMs:
-          Number(stat.mtimeMs) || 0,
-        modifiedAt:
-          Number(stat.mtimeMs)
-            ? new Date(stat.mtimeMs)
-                .toISOString()
-            : '',
-        fingerprint:
-          `${stat.size}-${Math.floor(stat.mtimeMs)}`,
-        state:
-          'pending'
-      };
-
-      // 先记录原名与 hash 映射，避免程序恰好在 rename 后崩溃导致映射丢失。
-      catalog.items.push(
-        item
-      );
-
-      saveCatalog();
-
-      fs.renameSync(
-        originalPath,
-        managedPath(
-          item
-        )
-      );
-
-      item.state =
-        'ready';
-
-      saveCatalog();
-
-      added++;
-
-      logStep(
-        `导入：${entry.name} → ${managedName}`
-      );
-    } catch (error) {
+function ingestNewFiles(scan) {
+  const started=Date.now();
+  const known=new Map();
+  for(const item of catalog.items)if(!item.relativeDir)
+    known.set(item.pendingOriginalName||item.managedName,item);
+  const imports=[];
+  let failed=0;
+  for(const entry of fs.readdirSync(targetDir,{withFileTypes:true})){
+    if(!entry.isFile()||isArchiveSidecar(entry.name)||!MEDIA_EXTENSIONS.has(path.extname(entry.name).toLowerCase()))continue;
+    const existing=known.get(entry.name);
+    if(existing&&(!HASH_ENABLED||existing.state!=='ready'||safeManagedName(existing.managedName)))continue;
+    try{
+      const file=path.join(targetDir,entry.name);
+      const id='/'+entry.name;
+      const stat=scan?.stats.get(id)||fs.lstatSync(file);
+      if(!stat.isFile()||stat.isSymbolicLink()||(scan?.stats.has(id)?scan.pax.has(id):isPaxHeaderPayload(file,stat)))continue;
+      imports.push({item:existing||scan?.prepared.get(id)||jfScannedMedia(entry.name,'',stat),file,stat,fresh:!existing});
+    }catch(error){
       failed++;
-
-      logStep(
-        `导入失败：${entry.name} · ${error.message}`
-      );
+      logStep('导入失败：'+entry.name+' · '+error.message);
     }
   }
-
-  // A failed commit is a hard failure: never report in-memory only entries
-  // as imported, and do not change the original files. Retrying is safe.
-  if(!HASH_ENABLED && added)saveCatalog();
-
-  logStep(
-    `新增视频处理完成：成功 ${added}，失败 ${failed}，耗时 ${elapsedText(started)}`
-  );
-
-  return {
-    added,
-    failed
-  };
+  jfCommitMediaImports(imports);
+  if(imports.length||failed)logStep('新增媒体处理完成：成功 '+imports.length+'，失败 '+failed+'，耗时 '+elapsedText(started));
+  return {added:imports.length,failed};
 }
 
-function reconcileCatalog() {
+function reconcileCatalog(scan) {
   const before =
     catalog.items.length;
 
@@ -821,6 +638,7 @@ function reconcileCatalog() {
         // Nested entries were already reconciled by the directory walk.
         // existsSync would misinterpret EACCES/EIO as confirmed removal.
         if(item.relativeDir==='source'||item.relativeDir?.startsWith('source/'))return true;
+        if(scan?.stats.has((item.relativeDir||'')+'/'+item.managedName))return true;
         let exists;
         try{exists=jfLstatExists(managedPath(item));}
         catch{return true;}
@@ -848,7 +666,7 @@ function reconcileCatalog() {
   }
 }
 
-function syncFileModificationTimes() {
+function syncFileModificationTimes(scan) {
   let changed = false;
 
   for (const item of catalog.items) {
@@ -857,8 +675,7 @@ function syncFileModificationTimes() {
     }
 
     try {
-      const file=managedPath(item);
-      const stat=fs.lstatSync(file);
+      const stat=scan?.stats.get((item.relativeDir||'')+'/'+item.managedName)||fs.lstatSync(managedPath(item));
       if(!stat.isFile()||stat.isSymbolicLink())continue;
       const modifiedTimeMs =
         Number(stat.mtimeMs) || 0;
@@ -1215,7 +1032,7 @@ function probeDue(item) {
   return true;
 }
 
-async function enrichCatalog() {
+async function enrichCatalog(published=false) {
   const started =
     Date.now();
 
@@ -1253,12 +1070,19 @@ async function enrichCatalog() {
     if (catalog.scanStatus !== 'ready' || catalog.scanMessage !== message) {
       catalog.scanStatus = 'ready';
       catalog.scanMessage = message;
-      saveCatalog();
+      // A just-published media batch already invalidated /api/data. The
+      // no-job status is transient; avoid writing the whole catalog twice.
+      if(!published)saveCatalog();
     }
     return;
   }
 
   catalog.scanStatus = 'scanning';
+  const stills=new Set();
+  const stillId=item=>(item.relativeDir||'')+'/'+path.parse(item.originalName||item.managedName||'').name.toLowerCase();
+  for(const item of catalog.items)if(item.state==='ready'&&IMAGE_EXTENSIONS.has(String(item.originalExt||'').toLowerCase()))
+    stills.add(stillId(item));
+  let lastCheckpoint=Date.now();
 
   for (
     let i = 0;
@@ -1271,7 +1095,7 @@ async function enrichCatalog() {
     catalog.scanMessage =
       `正在处理 ${i + 1}/${jobs.length}：${item.creator || '未设置创作者'} · ${item.title}`;
 
-    saveCatalog();
+    if(i===0)saveCatalog();
 
     const itemStarted =
       Date.now();
@@ -1282,11 +1106,7 @@ async function enrichCatalog() {
         jfHlsLocalUrl(item):managedPath(item));
       // Apple metadata and an accompanying same-stem still image are strong indicators.
       // Exported MP4 may have lost both: those remain video until the owner classifies them.
-      const stillBase=path.parse(item.originalName||item.managedName||'').name.toLowerCase();
-      const paired=!jfHlsIsPlaylist(item)&&Number(meta.duration)>0&&Number(meta.duration)<=10&&catalog.items.some(other=>
-        other!==item&&other.state==='ready'&&other.relativeDir===item.relativeDir&&
-        IMAGE_EXTENSIONS.has(String(other.originalExt||'').toLowerCase())&&
-        path.parse(other.originalName||other.managedName||'').name.toLowerCase()===stillBase);
+      const paired=!jfHlsIsPlaylist(item)&&Number(meta.duration)>0&&Number(meta.duration)<=10&&stills.has(stillId(item));
       Object.assign(item,meta);
       if(item.livePhotoManual!==false && (meta.appleLive||paired))item.livePhoto=true;
       if(meta.duration||meta.resolution){
@@ -1329,7 +1149,12 @@ async function enrichCatalog() {
       }
     }
 
-    saveCatalog();
+    // Probe and cover results are rebuildable. Checkpoint progress in batches
+    // without delaying any user mutation or import journal write.
+    if(i+1<jobs.length&&((i+1)%32===0||Date.now()-lastCheckpoint>=5000)){
+      saveCatalog();
+      lastCheckpoint=Date.now();
+    }
     // Do not monopolize the HTTP event loop while indexing a large work tree.
     await new Promise(resolve=>setImmediate(resolve));
 
@@ -1349,6 +1174,77 @@ async function enrichCatalog() {
   logStep(
     `扫描完成：${elapsedText(started)}`
   );
+}
+
+// A read-only pass can yield to HTTP requests without exposing half-imported
+// files. Only positive hits are reused. Missing paths, moves and deletes still
+// run the normal live checks in the commit phase. Keep the I/O queue bounded.
+async function jfMediaScanInputs(){
+  const stamp=catalog.updatedAt;
+  const known=new Map(),folders=new Set(),stats=new Map(),pax=new Set(),prepared=new Map();
+  let dirty=false;
+  for(const item of catalog.items){
+    known.set((item.relativeDir||'')+'/'+item.managedName,item);
+    if(item.state!=='ready'||(HASH_ENABLED&&!safeManagedName(item.managedName)))dirty=true;
+  }
+  for(const folder of catalog.folders){
+    if(folder.state==='pending')dirty=true;
+    if(folder.relativeDir!=='source')folders.add(folder.relativeDir);
+  }
+  async function inspect(file,id,item,name,virtual){
+    let stat;
+    try{stat=await fs.promises.lstat(file);}
+    catch{dirty=true;return;}
+    if(!stat.isFile()||stat.isSymbolicLink()){dirty=true;return;}
+    stats.set(id,stat);
+    if(!item){
+      if(isPaxHeaderPayload(file,stat))pax.add(id);
+      else{
+        dirty=true;
+        // Perform CPU-heavy parsing and key generation in the existing
+        // bounded async batches. A fresh directory walk and current index
+        // still decide which candidates can be inserted at commit time.
+        if(!HASH_ENABLED)prepared.set(id,jfScannedMedia(name,virtual,stat));
+      }
+    }else if(item.modifiedTimeMs!==stat.mtimeMs||!item.modifiedAt||
+       (item.fingerprint&&item.fingerprint!==stat.size+'-'+Math.floor(stat.mtimeMs)))dirty=true;
+  }
+  async function walk(dir,virtual,depth,data){
+    let entries;
+    try{entries=await fs.promises.readdir(dir,{withFileTypes:true});}
+    catch{dirty=true;return;}
+    const children=[],pending=[];
+    for(const entry of entries){
+      const name=entry.name;
+      if(entry.isSymbolicLink()||isArchiveSidecar(name))continue;
+      if(entry.isDirectory()){
+        if(depth>=(data?12:32))continue;
+        if(!data&&(name.startsWith('.')||name==='node_modules'))continue;
+        const dataRoot=!virtual&&name==='data';
+        const id=dataRoot?'data':(virtual||'source')+'/'+name;
+        const generated=virtual==='data'&&[FRAME_SUBDIR,AUDIO_SUBDIR].includes(name);
+        if(!dataRoot&&!generated&&!folders.delete(id)){
+          if(data&&HASH_ENABLED&&safeManagedName(name))continue;
+          dirty=true;
+        }
+        children.push([path.join(dir,name),id,dataRoot?0:depth+1,data||dataRoot]);
+      }else if(entry.isFile()){
+        if(virtual&&!data&&name.startsWith('.'))continue;
+        const id=virtual+'/'+name,item=known.get(id);
+        if(!item&&!MEDIA_EXTENSIONS.has(path.extname(name).toLowerCase()))continue;
+        pending.push(inspect(path.join(dir,name),id,item,name,virtual));
+        if(pending.length===32){
+          await Promise.all(pending);
+          pending.length=0;
+        }
+      }
+    }
+    await Promise.all(pending);
+    for(const args of children)await walk(...args);
+  }
+  await walk(targetDir,'',0,false);
+  if(folders.size||stats.size-pax.size!==catalog.items.length||stamp!==catalog.updatedAt)dirty=true;
+  return {dirty,stats,pax,prepared};
 }
 
 let scanRunning = false;
@@ -1380,14 +1276,27 @@ async function scanAll(
 
       jfRecoverPendingHlsMove();
       recoverPendingImports();
-      ingestNewFiles();
-      ingestDataTree();
-      ingestSourceTree();
+      const scan=await jfMediaScanInputs();
+      const large=scan.dirty&&scan.stats.size>=512;
+      if(large)await new Promise(resolve=>setImmediate(resolve));
+      const priorStamp=catalog.updatedAt;
+      if(scan.dirty){
+        ingestNewFiles(scan);
+        ingestDataTree(scan);
+        ingestSourceTree(scan);
+      }
       await jfHlsScan();
-      reconcileCatalog();
-      syncFileModificationTimes();
+      if(scan.dirty){
+        reconcileCatalog(scan);
+        syncFileModificationTimes(scan);
+      }
+      scan.stats.clear();
+      scan.prepared.clear();
 
-      await enrichCatalog();
+      await enrichCatalog(large&&catalog.updatedAt!==priorStamp);
+      // Yield only once the visible items and scan status agree. Awaiting
+      // an already resolved HLS scan alone does not unblock HTTP requests.
+      if(large)await new Promise(resolve=>setImmediate(resolve));
       // Resolve HLS children and Live Photos before placing newly visible clips.
       jfPrefSyncDivider();
       // Yield between coalesced passes so HTTP playback and library polling

@@ -33,13 +33,37 @@ function renderVideoFolders() {
 function renderAssets() {
   return jfWithLibraryScroll(jfRenderAssetsView);
 }
+// Count each visible album and retain only its first four covers in one
+// catalog pass, including photos below nested subfolders.
+function jfPhotoAlbums(children){
+  const albums=new Map(children.map(f=>[f.relativeDir,{hasMedia:false,count:0,previews:[]}]));
+  if(!albums.size)return albums;
+  for(const item of allItems){
+    if(item.kind!=='image')continue;
+    let dir=item.relativeDir||'root';
+    while(dir){
+      const album=albums.get(dir);
+      if(album){
+        album.hasMedia=true;
+        if(!unifiedFavoriteOnly||item.favorite){
+          album.count++;
+          if(album.previews.length<4)album.previews.push(item);
+        }
+      }
+      const slash=dir.lastIndexOf('/');
+      if(slash<0)break;
+      dir=dir.slice(0,slash);
+    }
+  }
+  return albums;
+}
 function jfRenderAssetsView() {
   const query = document.querySelector('#search').value.trim().toLowerCase();
   const folderNames = [{relativeDir:'root',parentDir:'all'},
     {relativeDir:'data',parentDir:'all'},
     {relativeDir:'data/1001',parentDir:'data'},
     {relativeDir:'data/1002',parentDir:'data'},
-    ...allFolders.map(x=>({relativeDir:x.relativeDir,parentDir:x.parentDir}))];
+    ...allFolders];
   const nav = document.querySelector('#assetFolders');
   let currentLabel = folderDisplayName(activeFolder);
   const folderButtons = [];
@@ -74,33 +98,33 @@ function jfRenderAssetsView() {
       const diff=av-bv;
       return diff ? (sortDirection==='desc'?-diff:diff) : naturalFileOrder(a,b);
     });
-  const folders = children.filter(folder => jfFolderHasMedia(folder.relativeDir,libraryMode))
-    .sort((a,b)=>filenameCollator.compare(folderDisplayName(a.relativeDir),folderDisplayName(b.relativeDir)));
+  const albums=libraryMode==='image'?jfPhotoAlbums(children):null;
+  const albumName=f=>f.originalName&&f.relativeDir.startsWith('source/')?f.originalName:folderDisplayName(f.relativeDir);
+  const folders = children.filter(folder => albums?albums.get(folder.relativeDir).hasMedia:jfFolderHasMedia(folder.relativeDir,libraryMode))
+    .sort((a,b)=>filenameCollator.compare(albumName(a),albumName(b)));
   document.querySelector('#folderContext').textContent =
     (activeFolder==='all'?'全部目录':currentLabel)+' · '+items.length+' 个'+(libraryMode==='image'?'图片':'音频');
   const parent = document.querySelector('#grid');
   parent.className = libraryMode==='image' ? 'pictureWall' : 'audioFileGrid';
-  const folderHtml = folders.map(f=>unifiedFolderTileHTML(f.relativeDir)).join('');
-  document.querySelector('#folderTiles').innerHTML = folderHtml;
   if (libraryMode === 'image') {
     imageViewerList = items;
     document.querySelector('#photoSummary').textContent =
       items.length + ' 张照片 · ' + folders.length + ' 个相簿';
+    const editable=new Set(allFolders.filter(f=>!f.readOnly).map(f=>f.relativeDir));
     const imageFolders = folders.map(f => {
-      const files = allItems.filter(x => x.kind === 'image' && (!unifiedFavoriteOnly || x.favorite) &&
-        ((x.relativeDir||'root')===f.relativeDir || (x.relativeDir||'root').startsWith(f.relativeDir + '/')));
-      const previews = files.slice(0,4);
+      const {previews,count}=albums.get(f.relativeDir),name=esc(albumName(f));
       const art = previews.length ? previews.map(x =>
         '<img loading="lazy" alt="" src="/api/image-thumb/'+esc(x.key)+'">'
       ).join('') : '<span aria-hidden="true">▧</span>';
-      return '<div class="unifiedFolderTile"><button type="button" class="photoAlbum" data-open-folder="'+esc(f.relativeDir)+'" title="打开相簿 '+esc(folderDisplayName(f.relativeDir))+'">'+
-        '<div class="photoAlbumMosaic" data-count="'+previews.length+'">'+art+'</div><strong class="photoAlbumName">'+esc(folderDisplayName(f.relativeDir))+'</strong>'+
-        '<span class="photoAlbumCount">'+files.length+' 张照片</span></button>'+
-        (allFolders.some(folder=>folder.relativeDir===f.relativeDir&&!folder.readOnly)?'<button type="button" class="unifiedFolderMore" data-folder-more="'+esc(f.relativeDir)+'" title="相簿操作" aria-label="管理相簿 '+esc(folderDisplayName(f.relativeDir))+'">' + studioIcon('more') + '</button>':'')+'</div>';
+      return '<div class="unifiedFolderTile"><button type="button" class="photoAlbum" data-open-folder="'+esc(f.relativeDir)+'" title="打开相簿 '+name+'">'+
+        '<div class="photoAlbumMosaic" data-count="'+previews.length+'">'+art+'</div><strong class="photoAlbumName">'+name+'</strong>'+
+        '<span class="photoAlbumCount">'+count+' 张照片</span></button>'+
+        (editable.has(f.relativeDir)?'<button type="button" class="unifiedFolderMore" data-folder-more="'+esc(f.relativeDir)+'" title="相簿操作" aria-label="管理相簿 '+name+'">' + studioIcon('more') + '</button>':'')+'</div>';
     });
     document.querySelector('#folderTiles').innerHTML = imageFolders.join('');
     renderPhotoGrid(parent,items,folders);
   } else {
+    document.querySelector('#folderTiles').innerHTML=folders.map(f=>unifiedFolderTileHTML(f.relativeDir)).join('');
     parent.innerHTML = (items.length?items.map(item=>
       '<article class="audioFileTile mediaTile'+(activeAudioKey===item.key?' isActive':'')+(mediaSelectedKeys.has(item.key)?' unifiedSelected':'')+'" data-media-key="'+esc(item.key)+'" data-favorite="'+(item.favorite?'true':'false')+'" data-audio-file-key="'+esc(item.key)+'" tabindex="-1" title="双击播放：'+esc(audioDisplayName(item))+'">'+
       jfMediaOpenButton(item)+'<button type="button" class="mediaTileCheck" data-media-select="'+esc(item.key)+'" aria-label="选择音频">✓</button>'+
@@ -123,31 +147,185 @@ function photoTileHTML(item,index) {
     '<img loading="lazy" decoding="async" alt="" src="/api/image-thumb/'+esc(item.key)+'">'+
     jfPrefRankMarkup('image',item)+'<span class="photoCheck" aria-hidden="true">✓</span><button type="button" class="jfPhotoTagEdit" data-jf-edit-tags="'+esc(item.key)+'" title="编辑标签" aria-label="编辑标签">'+jfPrefTagIcon()+'</button>'+(item.livePhoto?'<span class="jfLivePhotoMark" title="实况照片">LIVE</span>':'')+'<span class="photoTileName">'+esc(label)+'</span><button type="button" class="unifiedMore" aria-haspopup="menu" aria-expanded="false" data-media-more="'+esc(item.key)+'" aria-label="更多操作">' + studioIcon('more') + '</button></article>';
 }
+// Both the wall and the filmstrip scroll vertically. Keep complete CSS grid
+// rows (one button per row on the rail) so that gaps and tab order stay native.
+function jfPhotoWindow(root,items,rail=false){
+  const key=rail?'filmIndex':'pictureIndex';
+  const html=rail?jfPhotoFilmHTML:photoTileHTML;
+  const events=new AbortController(),signal=events.signal;
+  let frame=0,columns=0,stride=0,gap=0,padding=0,rows=0,offsets=null,heights=null;
+  let ratios=null,measureImages=false,endScroll=-1;
+  let mounted=new Map(),previous='',dragged=null;
+  const offset=row=>offsets?offsets[row]:row*stride;
+  function rowAt(y){
+    if(!offsets)return Math.min(rows-1,Math.max(0,Math.floor(y/stride)));
+    let lo=0,hi=rows;
+    while(lo+1<hi){
+      const mid=(lo+hi)>>1;
+      if(offsets[mid]<=y)lo=mid;else hi=mid;
+    }
+    return lo;
+  }
+  function position(){
+    return (rail?root.scrollTop:-root.getBoundingClientRect().top)-padding;
+  }
+  function measure(){
+    const style=getComputedStyle(root);
+    const tracks=rail?[]:style.gridTemplateColumns.split(' ');
+    const cols=rail?1:tracks.length;
+    const cell=getComputedStyle(root.querySelector(rail?'button':'.pictureTile'));
+    const height=rail?parseFloat(cell.minHeight):parseFloat(tracks[0]);
+    const spacing=parseFloat(style.rowGap)||0;
+    const next=height+spacing+(parseFloat(cell.marginBottom)||0);
+    const natural=!rail&&photoOriginalRatio;
+    padding=parseFloat(style.paddingTop)||0;
+    if(!next||columns===cols&&stride===next&&gap===spacing&&natural===!!offsets)return;
+    const anchor=columns?rowAt(position())*columns:0;
+    columns=cols;stride=next;gap=spacing;rows=Math.ceil(items.length/cols);
+    heights=natural?new Float64Array(rows):null;
+    offsets=natural?new Float64Array(rows+1):null;
+    if(natural&&!ratios)ratios=new Float32Array(items.length);
+    if(natural)for(let i=1;i<=rows;i++)offsets[i]=i*stride;
+    previous='';
+    return Math.floor(anchor/columns);
+  }
+  // Original-ratio thumbnails have unknown heights until decoded. Cache the
+  // actual maximum of each visited row, and compensate for changes above us.
+  function measureRows(at){
+    measureImages=false;
+    const measured=new Map();
+    for(const [i,tile] of mounted){
+      const row=Math.floor(i/columns);
+      const img=tile.querySelector('img');
+      if(img.naturalHeight)ratios[i]=img.naturalWidth/img.naturalHeight;
+      measured.set(row,Math.max(measured.get(row)||0,tile.offsetHeight));
+    }
+    let first=rows;
+    for(const [row,height] of measured){
+      if(!height||heights[row]===height)continue;
+      heights[row]=height;
+      first=Math.min(row,first);
+    }
+    if(first===rows)return 0;
+    const anchor=rowAt(at),before=offset(anchor);
+    const extra=gap+(parseFloat(getComputedStyle(mounted.values().next().value).marginBottom)||0);
+    for(let i=first;i<rows;i++)offsets[i+1]=offsets[i]+(heights[i]?heights[i]+extra:stride);
+    previous='';
+    return offset(anchor)-before;
+  }
+  function paint(center=false,reveal=-1){
+    if(signal.aborted||!root.clientWidth)return;
+    const resized=measure();
+    if(!columns)return;
+    const top=position(),view=rail?root.clientHeight:innerHeight;
+    // A fast jump can reach the bottom before the last row is mounted.
+    // Decoding thumbnails then changes both the spacers and the real rows.
+    // Pin only while the user stays there, using the final document height.
+    const pinEnd=offsets&&reveal<0&&top>0&&(scrollY===endScroll||
+      scrollY+view>=document.documentElement.scrollHeight-1);
+    let at=top;
+    if(reveal>=0)at=offset(Math.floor(reveal/columns));
+    else if(center)at=offset(imageViewerIndex)+(stride-gap-view)/2;
+    else if(resized!==undefined&&mounted.size&&top>0)at=offset(resized);
+    else if(offsets&&measureImages)at+=measureRows(top);
+    if(pinEnd)at=offset(rows)-view;
+    const overscan=rail?6:3;
+    const first=Math.max(0,rowAt(at)-overscan),last=Math.min(rows-1,rowAt(at+view)+overscan);
+    const visible=new Set();
+    for(let row=first;row<=last;row++)visible.add(row);
+    if(rail)visible.add(imageViewerIndex);
+    for(const el of [document.activeElement,dragged]){
+      if(el&&root.contains(el)){
+        const tile=el.closest(rail?'[data-film-index]':'[data-picture-index]');
+        if(tile)visible.add(Math.floor(Number(tile.dataset[key])/columns));
+      }
+    }
+    const ordered=[...visible].sort((a,b)=>a-b);
+    const signature=ordered.join(',');
+    if(previous!==signature){
+      previous=signature;
+      const desired=[],keep=new Map(),template=document.createElement('template');
+      let cursor=0;
+      function skip(end){
+        if(cursor>=end)return;
+        const spacer=document.createElement('div');
+        spacer.setAttribute('aria-hidden','true');
+        spacer.style.cssText='grid-column:1/-1;flex:none;height:'+(offset(end)-offset(cursor)-gap)+'px';
+        desired.push(spacer);
+      }
+      for(const row of ordered){
+        skip(row);
+        const end=Math.min(items.length,(row+1)*columns);
+        for(let i=row*columns;i<end;i++){
+          let tile=mounted.get(i);
+          if(!tile){
+            template.innerHTML=html(items[i],i);
+            tile=template.content.firstElementChild;
+            if(!rail&&mediaSelectMode)jfSyncMediaAction(tile);
+          }
+          if(!rail&&(!mounted.has(i)||resized!==undefined)){
+            tile.querySelector('img').style.aspectRatio=offsets?'auto '+(ratios[i]||1):'';
+          }
+          keep.set(i,tile);desired.push(tile);
+        }
+        cursor=row+1;
+      }
+      skip(rows);
+      // Never reparent retained rows: that cancels native drag and focus.
+      for(const node of [...root.children])if(keep.get(Number(node.dataset[key]))!==node)node.remove();
+      let next=root.firstChild;
+      for(const node of desired){
+        if(node===next)next=next.nextSibling;else root.insertBefore(node,next);
+      }
+      mounted=keep;
+      if(offsets&&resized!==undefined){measureImages=true;schedule();}
+    }
+    endScroll=-1;
+    if(pinEnd){
+      window.scrollTo({top:document.documentElement.scrollHeight,behavior:'instant'});
+      endScroll=scrollY;
+    }else if(at!==top){
+      if(rail)root.scrollTo({top:at+padding,behavior:center&&Math.abs(at-top)<view?'auto':'instant'});
+      else window.scrollBy({top:at-top,behavior:'instant'});
+    }
+  }
+  function schedule(){
+    if(!frame)frame=requestAnimationFrame(()=>{frame=0;paint();});
+  }
+  // Measure against real CSS rather than assuming a particular breakpoint.
+  if(rail)root.innerHTML='<button type="button" disabled></button>';
+  else if(!root.querySelector('.pictureTile'))root.innerHTML='<article class="pictureTile"></article>';
+  const observer=new ResizeObserver(()=>{measureImages=true;schedule();});
+  observer.observe(root);
+  (rail?root:window).addEventListener('scroll',schedule,{passive:true,signal});
+  window.addEventListener('resize',schedule,{signal});
+  if(!rail){
+    root.addEventListener('load',()=>{if(offsets){measureImages=true;schedule();}},{capture:true,signal});
+    window.addEventListener('dragstart',e=>{if(root.contains(e.target))dragged=e.target;},{capture:true,signal});
+    window.addEventListener('dragend',()=>{dragged=null;schedule();},{capture:true,signal});
+    document.getElementById('photoRatio').addEventListener('click',schedule,{signal});
+    document.getElementById('photoCellSize').addEventListener('input',schedule,{signal});
+  }
+  return {
+    paint,
+    reveal(index){
+      if(index<0||index>=items.length)return;
+      if(!mounted.has(index))paint(false,index);
+      return mounted.get(index);
+    },
+    disconnect(){events.abort();observer.disconnect();cancelAnimationFrame(frame);}
+  };
+}
 function renderPhotoGrid(parent,items,folders) {
-  if (photoObserver) {photoObserver.disconnect();photoObserver=null;}
+  photoObserver?.disconnect();photoObserver=null;
   parent.className = 'pictureWall'+(photoSelectMode?' photoSelecting':'')+(photoOriginalRatio?' photoOriginalRatio':'');
   parent.style.setProperty('--photo-cell',photoTileSize+'px');
-  // Keep already materialized photo pages during metadata edits, deletion and
-  // sorting. Reverting to the first 120 temporarily collapses a deep gallery.
-  const previousCount=parent.querySelectorAll('.pictureTile[data-picture-index]').length;
-  const count = Math.min(items.length,Math.max(120,previousCount));
-  parent.innerHTML = items.length
-    ? items.slice(0,count).map((item,i)=>photoTileHTML(item,i)).join('')
-    : (folders.length?'':'<div class="empty">暂无图片，拖入 data 目录后自动加入图库</div>');
-  let shown=count;
-  if (shown<items.length) {
-    const marker = document.createElement('div');
-    marker.className='photoGridMore';marker.textContent='继续加载照片…';
-    parent.appendChild(marker);
-    photoObserver = new IntersectionObserver(entries=>{
-      if (!entries.some(e=>e.isIntersecting) || shown>=items.length) return;
-      const next=Math.min(items.length,shown+120);
-      marker.insertAdjacentHTML('beforebegin',items.slice(shown,next).map((item,i)=>photoTileHTML(item,shown+i)).join(''));
-      shown=next;
-      if(mediaSelectMode)syncPhotoSelectionUI();
-      if (shown>=items.length) {photoObserver.disconnect();photoObserver=null;marker.remove();}
-    },{rootMargin:'450px'});
-    photoObserver.observe(marker);
+  if(items.length>320){
+    photoObserver=jfPhotoWindow(parent,items);
+    photoObserver.paint();
+  }else{
+    parent.innerHTML=items.length?items.map(photoTileHTML).join(''):
+      (folders.length?'':'<div class="empty">暂无图片，拖入 data 目录后自动加入图库</div>');
   }
   syncPhotoSelectionUI();
 }
@@ -171,9 +349,12 @@ function syncPhotoSelectionUI() {
 function setPhotoSelectionMode(active) {
   mediaSelectMode=!!active;photoSelectMode=!!active;photoSelectedKeys.clear();syncPhotoSelectionUI();syncUnifiedControls();
 }
-let photoRailRenderedList=null;
+let photoRailRenderedList=null,jfPhotoRailWindow=null;
 function photoCurrentItem() {return imageViewerList[imageViewerIndex]||null;}
 function photoThumb(item) {return '/api/image-thumb/'+encodeURIComponent(item.key);}
+function jfPhotoFilmHTML(item,index){
+  return '<button type="button" tabindex="-1" data-film-index="'+index+'" title="'+esc(item.originalName||item.title)+'" aria-label="跳转至第 '+(index+1)+' 张"><img loading="lazy" src="'+photoThumb(item)+'" alt=""></button>';
+}
 // Live photos keep their own last audible level. A browser-imposed mute
 // belongs to this playback attempt only, never to the user's preference.
 const jfLiveVolumeKey='justfun-live-photo-volume';
@@ -282,28 +463,32 @@ function showImageViewer(index) {
     img.removeAttribute('src');
     jfPlayLivePhoto(viewer,surface,img,item);
   }else img.src=item.mediaUrl;
-  // 不截断缩略目录。图片数量很大时，由浏览器 lazy-loading 按需加载封面；
-  // 切换图片只更新选中状态和滚动位置，不重复创建整个缩略条。
+  viewer.classList.add('open');viewer.setAttribute('aria-hidden','false');
+  document.body.classList.add('photoDetailOpen');
   const photoRail=document.getElementById('photoFilmstrip');
+  const old=photoRail.querySelector('.isCurrent'),follow=old&&document.activeElement===old;
   if(photoRailRenderedList!==imageViewerList){
-    photoRail.innerHTML=imageViewerList.map((x,i)=>
-      '<button type="button" tabindex="-1" data-film-index="'+i+'" title="'+esc(x.originalName||x.title)+'" aria-label="跳转至第 '+(i+1)+' 张"><img loading="lazy" src="'+photoThumb(x)+'" alt=""></button>'
-    ).join('');
+    jfPhotoRailWindow?.disconnect();
+    jfPhotoRailWindow=imageViewerList.length>100?jfPhotoWindow(photoRail,imageViewerList,true):null;
+    if(!jfPhotoRailWindow)photoRail.innerHTML=imageViewerList.map(jfPhotoFilmHTML).join('');
     photoRailRenderedList=imageViewerList;
   }
-  const old=photoRail.querySelector('.isCurrent'),current=photoRail.querySelector('[data-film-index="'+imageViewerIndex+'"]');
+  jfPhotoRailWindow?.paint(true);
+  const current=photoRail.querySelector('[data-film-index="'+imageViewerIndex+'"]');
   if(old){old.tabIndex=-1;old.removeAttribute('aria-current');old.classList.remove('isCurrent');}
   if(current){
     current.tabIndex=0;current.setAttribute('aria-current','true');current.classList.add('isCurrent');
-    if(old&&old!==current&&document.activeElement===old)current.focus({preventScroll:true});
+    if(follow&&old!==current)current.focus({preventScroll:true});
+    if(!jfPhotoRailWindow)current.scrollIntoView({inline:'nearest',block:'center'});
   }
-  viewer.classList.add('open');viewer.setAttribute('aria-hidden','false');
-  document.body.classList.add('photoDetailOpen');
-  document.querySelector('#photoFilmstrip .isCurrent')?.scrollIntoView({inline:'nearest',block:'center'});
   jfRememberDeskItem();
 }
 function hideImageViewer() {
   jfResetPhotoFilter();
+  if(jfPhotoRailWindow){
+    jfPhotoRailWindow.disconnect();jfPhotoRailWindow=null;photoRailRenderedList=null;
+    document.getElementById('photoFilmstrip').replaceChildren();
+  }
   document.querySelector('#assetView').classList.remove('open');
   document.querySelector('#assetView').setAttribute('aria-hidden','true');
   document.body.classList.remove('photoDetailOpen');
@@ -318,7 +503,7 @@ function togglePhotoZoom() {
  setPhotoScale(photoViewerScale>1?1:2,r.left+r.width/2,r.top+r.height/2);
 }
 async function removePhotos(keys) {
-  const unique=[...new Set(keys)].filter(key=>allItems.some(x=>x.key===key&&x.kind==='image'));
+  const unique=jfMediaItemsForKeys(keys).filter(x=>x.kind==='image').map(x=>x.key);
   if (!unique.length) return;
   if (!confirm('确定永久删除这 '+unique.length+' 张图片吗？此操作无法撤销。')) return;
   try {

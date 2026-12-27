@@ -376,6 +376,7 @@ async function jfHlsScan(){
   jfHlsIndexedPhysical=new Set();
   jfHlsIndexedPhysicalKeys=new Map();
   jfHlsSharedAssets=new Map();
+  if(!catalog.items.some(item=>item.state==='ready'&&jfHlsIsPlaylist(item)))return;
   for(const item of catalog.items){
     if(item.state!=='ready')continue;
     try{

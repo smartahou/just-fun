@@ -139,7 +139,7 @@ function startServer() {
             return;
           }
           if(url.pathname==='/api/books' && req.method==='GET'){
-            try{const result=await jfListBooks(url.searchParams.get('refresh')==='1');sendJson(res,{...result,books:result.books.map(b=>({...b,tags:jfPrefBookTags(b.id),preference:jfPrefEntry('books',b.id)}))});}
+            try{const local=['127.0.0.1','::ffff:127.0.0.1','::1'].includes(req.socket.remoteAddress);sendJson(res,await jfBookShelfResponse(url.searchParams,local));}
             catch(error){sendJson(res,{ok:false,error:'扫描书籍失败：'+error.message},503);}
             return;
           }
@@ -463,16 +463,7 @@ function startServer() {
                 folders: catalog.folders.filter(f => f.state === 'ready').map(f => ({
                   relativeDir:f.relativeDir, parentDir:f.parentDir, originalName:f.originalName,readOnly:f.readOnly===true,state:'ready'
                 })),
-                items:
-                  catalog.items
-                    .filter(
-                      item =>
-                        item.state ===
-                        'ready' && !jfHlsChildKeys.has(item.key)
-                    )
-                    .map(
-                      itemPublic
-                    )
+                ...jfPublicCatalogItems(req)
               }
             );
 

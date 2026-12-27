@@ -10,7 +10,9 @@ https://github.com/user-attachments/assets/783f078f-68bd-406c-877d-fa8b89fae601
 
 58 秒 · [1080p 原片](assets/demo/just-fun-trailer.mp4) · [720p 轻量版](assets/demo/just-fun-preview.mp4) · [用宣传片开发和测试](assets/demo/README.md)
 
-**当前版本：v7.236.0 / Current version: v7.236.0** · 持续迭代 / Actively evolving
+**当前版本：v7.237.0 / Current version: v7.237.0** · 持续迭代 / Actively evolving
+
+**v7.237 · 大图库与书架**　照片墙和胶片栏只渲染视口附近的内容。超过 120 本的书架支持全库筛选、翻页和输入页码直达。普通本机库可复用 PDF 封面，密码库和 Hash 库不持久化封面。[验证记录](GOVERNANCE-CHECKPOINT-v7.237.md)。
 
 **v7.236 · 隔空滚动阅读**　在手机[遥控区](#隔空操控)上下拖动，电脑上的 PDF 和连续正文随手指滚动。放大后可以停在半页，反向拖动时沉浸工具栏保持原位。[验证记录](GOVERNANCE-CHECKPOINT-v7.236.md)。
 
