@@ -468,9 +468,18 @@ async function sendArticle(tab,mode='save',selected=false,request=crypto.randomU
   const capture=async()=>{
     const target={tabId:tab.id};
     if(x){
-      const [row]=await chrome.scripting.executeScript({
+      const inspect=()=>chrome.scripting.executeScript({
         target,world:'MAIN',func:readXPost,args:[tab.url,hint]
-      }).catch(()=>[]);
+      }).then(rows=>rows[0],()=>null);
+      let row=await inspect();
+      // The detail shell can render before its player data. Never re-sample
+      // a timeline, another document, or a post which denied access.
+      if(x.id&&row?.documentId&&['video','quality'].includes(row.result?.error)){
+        target.documentIds=[row.documentId];
+        await wait(650);
+        row=await inspect();
+        if(!row?.result||row.result.error==='selection')return {error:'changed'};
+      }
       if(!row?.result)return {error:'unsupported'};
       if(row.result.error!=='selection')return jfXClips(tab.url,row.result);
       if(!row.documentId)return {error:'changed'};
@@ -538,7 +547,14 @@ async function sendArticle(tab,mode='save',selected=false,request=crypto.randomU
     if(known&&['quality','video'].includes(payload?.error))
       return badge({...source,video,clip:known},'✓','媒体库已收录此视频 · 未能确认更高清版本');
     if(payload?.error==='disabled')return problem({...source,disabled:true},'此作品不允许下载');
-    if(x)return fail(payload?.error);
+    if(x){
+      if(x.id&&['video','quality'].includes(payload?.error)){
+        const title=payload.error==='quality'?'未找到公开 MP4':'未识别到原帖视频';
+        return x.embed?problem(source,title+' · 请等预览加载完成后重试'):
+          problem(source,title+' · 打开公开预览后，再点一次扩展图标','x-'+x.id);
+      }
+      return fail(payload?.error);
+    }
     const detail=video&&/^\/video\/\d+\/?$/.test(page.pathname);
     const reason=detail&&payload?.error==='quality'?payload.reason:payload?.error;
     // A modal can show its shell before the active player mounts. Offer

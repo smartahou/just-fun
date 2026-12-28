@@ -116,10 +116,98 @@ def exercise(page):
     print('PASS X GraphQL tweet, video bindings, timeline, quality, invalid and restricted sources')
 
 
+def exercise_x_web(page):
+    # Current X-web uses a plain article for the focal post and wrappers
+    # with data-href for timeline items. Neither needs a time or test ID.
+    status = '2001234567890123456'
+    url = 'https://x.com/river/status/' + status
+    page.route('**/*', lambda r: r.fulfill(content_type='text/html', body="""<!doctype html>
+      <article class="group/post">
+        <a aria-hidden="true" href="/river/status/2001234567890123456"></a>
+        <div dir="auto" class="whitespace-pre-wrap">春水初生</div>
+        <video width="220" height="110" src="blob:https://x.com/focal"></video>
+        <div role="link" data-slot="embedded-tweet-frame" data-href="/quote/status/333">
+          <article><a aria-hidden="true" href="/quote/status/333"></a>
+            <video width="200" height="100" poster="https://pbs.twimg.com/amplify_video_thumb/44/img/q.jpg"
+              src="https://video.twimg.com/amplify_video/44/vid/3840x2160/q.mp4"></video>
+          </article>
+        </div>
+      </article>
+      <div role="link" data-href="/other/status/222">
+        <article class="group/post"><video width="200" height="100" src="blob:https://x.com/reply"></video></article>
+      </div>""") if r.request.resource_type == 'document' else r.abort())
+    page.goto(url)
+    page.add_script_tag(path=str(Path(__file__).resolve().parents[1] / 'extensions/web-clipper/x.js'))
+    page.evaluate("""([id,low,high])=>{
+      const ref=key=>({__ref:key}), refs=(...keys)=>({__refs:keys});
+      const key=post=>btoa('Tweet:'+post);
+      const records=new Map();
+      const environment={getStore:()=>({getSource:()=>({get:k=>records.get(k)})})};
+      let fiber={memoizedProps:{value:{environment}}};
+      for(let i=0;i<48;i++)fiber={return:fiber,memoizedProps:{}};
+      for(const article of document.querySelectorAll('article'))article.__reactFiber$test=fiber;
+      window.focal={rest_id:id,legacy:{entities:{}},core:ref('core'),media_entities2:refs('main')};
+      window.privacy={protected:false};
+      records.set(key(id),focal);
+      records.set('core',{user_results:ref('users')});
+      records.set('users',{result:ref('user')});
+      records.set('user',{core:ref('profile'),privacy:ref('privacy')});
+      records.set('profile',{name:'春水',screen_name:'river'});
+      records.set('privacy',privacy);
+      // Only the MP4 variants carry the focal attachment ID. The smaller
+      // rendition deliberately has a higher bitrate and is listed first.
+      records.set('main',{type:'video',video_info:ref('info')});
+      records.set('info',{variants:refs('low','high')});
+      records.set('low',{content_type:'video/mp4',bitrate:2100000,url:low});
+      records.set('high',{content_type:'video/mp4',bitrate:400000,url:high});
+      for(const [post,media] of [['222','43'],['333','44']]){
+        records.set(key(post),{rest_id:post,media_entities2:refs(media)});
+        records.set(media,{type:'video',media_url_https:'https://pbs.twimg.com/amplify_video_thumb/'+media+'/img/a.jpg',
+                           video_info:ref('info'+media)});
+        records.set('info'+media,{variants:refs('high'+media)});
+        records.set('high'+media,{content_type:'video/mp4',url:high.replace('/42/','/'+media+'/')});
+      }
+      window.capture=(hint='',expected=location.href)=>jfXClips(expected,readXPost(expected,hint));
+    }""", [status, LOW, HIGH])
+    result = page.evaluate('capture()')
+    assert result.get('total') == 1, result
+    [clip] = result['clips']
+    assert clip['id'] == f'x-{status}-42' and clip['url'] == url and clip['urls'] == [HIGH], clip
+    assert page.evaluate('()=>{privacy.protected=true; return capture()}').get('error') == 'restricted'
+    assert not page.evaluate("""()=>{
+      privacy.protected=false; focal.rest_id='222'; return capture();
+    }""").get('clips'), 'a mismatched Relay record must not be imported'
+    # Relay may expose only its opaque ID. Never let a matching record
+    # key override an explicit conflicting post number.
+    encoded = page.evaluate("""id=>{
+      focal.__id=focal.id=btoa('Tweet:'+id);
+      const wrong=capture();
+      delete focal.rest_id;
+      const right=capture();
+      focal.__id=focal.id=btoa('Tweet:222');
+      const mismatch=capture();
+      delete focal.__id; delete focal.id;
+      return {wrong,right,mismatch};
+    }""", status)
+    assert not encoded['wrong'].get('clips') and not encoded['mismatch'].get('clips'), encoded
+    assert encoded['right'].get('clips') == [clip], encoded
+    # On a timeline, the reply wrapper identifies a standalone post.
+    # The quote embedded in the first article is not standalone.
+    page.evaluate("""id=>{
+      focal.rest_id=id;
+      history.replaceState(null,'','/home');
+    }""", status)
+    reply = page.evaluate("capture('/other/status/222')")
+    assert [c['id'] for c in reply.get('clips', [])] == ['x-222-43'], reply
+    assert not page.evaluate("capture('/quote/status/333')").get('clips')
+    print('PASS X-web focal article, timeline wrapper, quoted media exclusion and Relay bindings')
+
+
 if __name__ == '__main__':
     with sync_playwright() as p:
         browser = p.chromium.launch(channel='chromium')
         try:
             exercise(browser.new_page())
+            exercise_x_web(browser.new_page())
         finally:
             browser.close()

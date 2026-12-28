@@ -4,6 +4,7 @@ import json
 from pathlib import Path
 import runpy
 from tempfile import TemporaryDirectory
+from unittest.mock import patch
 from zipfile import ZipFile
 
 from playwright.sync_api import expect, sync_playwright
@@ -14,6 +15,7 @@ action = runpy.run_path(str(Path(__file__).with_name('clipper-action-v7240.py'))
 flow = runpy.run_path(str(Path(__file__).with_name('clipper-flow-v7239.py')))
 SINGLE, MULTI, PRIVATE, NEIGHBOR, OFFLINE, PARTIAL = [str(1700000001234567890 + i) for i in range(6)]
 A, B, C, D, E, F, G, H, I = [str(1600000001234567890 + i) for i in range(9)]
+DETAIL, MISSING, ATTACHMENT = '1900123456789012345', '1900123456789012346', '1900123456789012311'
 CDN = 'https://video.twimg.com/ext_tw_video/'
 PRELUDE = r"""
 ;(function(){
@@ -61,26 +63,45 @@ def tweet(post, *ids):
 def render(target):
     # First visible article belongs to another post. The main world alone
     # sees the React properties. A blob: element cannot provide the MP4 URLs.
-    posts = [tweet(NEIGHBOR, E), target]
+    posts = [tweet(NEIGHBOR, E)]
+    if target:
+        posts.append(target)
     return """<!doctype html><meta charset="utf-8"><main></main>
     <script>
     for (const tweet of %s) {
-      const article=document.createElement('article');
+      const detail=tweet.id_str==='%s';
+      const article=document.createElement(detail?'div':'article');
       article.dataset.testid='tweet';
-      article.innerHTML=`<a href="/demo/status/${tweet.id_str}"><time>today</time></a>
-        <div data-testid="User-Name">演示作者 @demo</div>
-        <div data-testid="tweetText">${tweet.full_text}</div>`;
-      article.__reactProps$demo={children:{props:{tweet}}};
+      if (detail) {
+        // No permalink to the original in the card. Both visible links
+        // belong to other posts, and only the player has the post data.
+        article.setAttribute('role','article');
+        article.innerHTML=`<div data-testid="User-Name"><a href="/demo">演示作者 @demo</a></div>
+          <div data-testid="tweetText" style="height:45vh;overflow:hidden">
+            <a href="/demo/status/1811111111111111111">参考推文</a>${'长文内容。'.repeat(900)}
+          </div>
+          <div data-testid="quoteTweet" role="link">
+            <a href="/other/status/1822222222222222222"><time>yesterday</time></a></div>`;
+      } else {
+        article.innerHTML=`<a href="/demo/status/${tweet.id_str}"><time>today</time></a>
+          <div data-testid="User-Name">演示作者 @demo</div>
+          <div data-testid="tweetText">${tweet.full_text}</div>`;
+        article.__reactProps$demo={children:{props:{tweet}}};
+      }
       for (const media of tweet.extended_entities.media) {
         const player=document.createElement('div');
         player.dataset.testid='videoPlayer';
         player.innerHTML=`<video width="120" height="140" preload="none"
            poster="${media.media_url_https}" src="blob:${location.origin}/demo"></video>`;
+        if (detail) {
+          player.__reactFiber$demo={return:{memoizedProps:{tweet}}};
+          player.querySelector('video').height=480;
+        }
         article.append(player);
       }
       document.querySelector('main').append(article);
     }
-    </script>""" % json.dumps(posts)
+    </script>""" % (json.dumps(posts), DETAIL)
 
 
 def exercise(context, root, origin, library):
@@ -88,7 +109,8 @@ def exercise(context, root, origin, library):
     action['configure_shortcut'](context)
     action['observe_actions'](worker)
     posts = {SINGLE: tweet(SINGLE, A), MULTI: tweet(MULTI, B, C), PRIVATE: tweet(PRIVATE, D),
-             OFFLINE: tweet(OFFLINE, F, G), PARTIAL: tweet(PARTIAL, H, I)}
+             OFFLINE: tweet(OFFLINE, F, G), PARTIAL: tweet(PARTIAL, H, I),
+             DETAIL: tweet(DETAIL, ATTACHMENT), MISSING: None}
     submitted, unexpected = [], []
 
     def intercept(route):
@@ -112,10 +134,26 @@ def exercise(context, root, origin, library):
 
     def click(post, expected='✓', site='x.com'):
         source = context.new_page()
-        source.goto(f'https://{site}/demo/status/{post}?s=20')
+        suffix = '' if post in (DETAIL, MISSING) else '?s=20'
+        source.goto(f'https://{site}/demo/status/{post}{suffix}')
+        if post == DETAIL:
+            assert source.locator('[role="article"] video').evaluate("""v=>{
+                const r=v.getBoundingClientRect();
+                return r.top>0 && r.top<innerHeight && r.bottom>innerHeight;
+            }""")
         source.bring_to_front()
         worker.evaluate('observedClicks.length=activatedTabs.length=0')
-        return action['trigger'](source, worker, expected)
+        # The shared shortcut helper returns the toolbar title. Also read the
+        # visible popup before dismissal to distinguish its action buttons.
+        def popup_text(*args):
+            content = action['popup_text'](*args)
+            if post == MISSING:
+                assert '打开公开预览' in content.splitlines() and '请打开含视频的原帖' not in content, content
+            else:
+                assert '打开公开预览' not in content, content
+            return content
+        with patch.dict(action['trigger'].__globals__, popup_text=popup_text):
+            return action['trigger'](source, worker, expected)
 
     requests = root / 'requests'
     requests.touch()
@@ -194,6 +232,20 @@ def exercise(context, root, origin, library):
         return v?.currentSrc === url && v.videoWidth===720 && v.videoHeight===1280 && v.currentTime>0.1;
     }""", arg=origin + single['mediaUrl'], timeout=12000)
     print('PASS X partial failure, no quality downgrade, original post in media menu and 720×1280 playback')
+
+    # Never replace a missing detail post with a visible video reply.
+    before = requests.read_text().splitlines()
+    submitted.clear()
+    missing = click(MISSING, '!')
+    assert not submitted and requests.read_text().splitlines() == before
+    assert '720×1280' in click(DETAIL)
+    [clip] = submitted
+    assert clip['id'] == f'x-{DETAIL}-{ATTACHMENT}' and clip['url'] == f'https://x.com/demo/status/{DETAIL}'
+    assert requests.read_text().splitlines() == before + [variant(ATTACHMENT)]
+    [saved] = library.glob(f'*x-{DETAIL}-{ATTACHMENT}*.mp4')
+    assert sha(saved) == sha(root / 'fixture.mp4')
+    assert '请打开含视频的原帖' not in missing, missing
+    print('PASS X partially visible long post without permalink, misleading links and reply-only detail')
 
 
 if __name__ == '__main__':

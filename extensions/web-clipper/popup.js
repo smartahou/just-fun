@@ -19,8 +19,11 @@ function show(state,title,description,work){
   detail.textContent=description;
   detail.hidden=!description;
   retry.hidden=state!=='error';
-  openWork.hidden=!/^\d{1,24}$/.test(work||'');
-  openWork.onclick=()=>chrome.tabs.create({windowId:sourceWindow,url:'https://www.douyin.com/video/'+work});
+  const preview=/^x-(\d{1,24})$/.exec(work||'');
+  openWork.hidden=!preview&&!/^\d{1,24}$/.test(work||'');
+  openWork.textContent=preview?'打开公开预览':'打开作品详情';
+  openWork.onclick=()=>chrome.tabs.create({windowId:sourceWindow,url:preview?
+    'https://platform.twitter.com/embed/Tweet.html?id='+preview[1]+'&dnt=true':'https://www.douyin.com/video/'+work});
   if(state==='busy'){
     timer=setTimeout(()=>show('error','还没收到结果',direct.hidden?'请查看待导入，或确认本机 Just Fun 已打开。':'请确认本机 Just Fun 已打开后重试。'),65000);
   }
