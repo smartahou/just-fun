@@ -181,6 +181,9 @@ async function paint({tabId,fingerprint,request},source,text,title,color,work){
     if(!tab.url||await digest(tab.url)!==fingerprint)
       return notifyPanel(request,'error','页面已切换 · 请在当前页重试');
     if(source.video&&source.clip){
+      const {width,height,qualityShortEdge}=source.clip;
+      if(width&&height)title+=' · '+width+'×'+height;
+      else if(qualityShortEdge)title+=' · '+qualityShortEdge+'p';
       if(source.clip.bitrate)title+=' · '+Math.round(source.clip.bitrate/1000)+' kbps';
       if(source.clip.title)title+=' · '+source.clip.title.slice(0,48);
     }
@@ -255,7 +258,7 @@ async function videoResult(target,key,item,restarted=false){
     let result=await check();
     while(result.stage==='downloading'){
       const percent=result.total?Math.min(99,Math.floor(100*result.bytes/result.total))+'%':'↓';
-      await badge(item,percent,'正在下载最高码率视频 · '+(result.bytes/1048576).toFixed(1)+' MB','#155783');
+      await badge(item,percent,'正在下载视频 · '+(result.bytes/1048576).toFixed(1)+' MB','#155783');
       await wait(1100);
       result=await check();
     }
@@ -302,8 +305,17 @@ async function deliver(key,item,target,mode){
     item.library=target.library;
     if(key)await session.set({lastLibrary:target.library,[key]:item});
     const {video,clip}=item;
-    await badge(item,'…',video?'正在导入最高码率视频':'正在保存到书架','#155783');
-    const result=video?await videoResult(target,key,item):await call(target,'import-web',{...clip,quick:true});
+    await badge(item,'…',video?'正在导入视频':'正在保存到书架','#155783');
+    let result=video?await videoResult(target,key,item):await call(target,'import-web',{...clip,quick:true});
+    // A new click can discover a higher rendition during an older transfer.
+    // Let the receiver compare it with the completed file, under the same job slot.
+    while(video&&item.nextClip){
+      item.clip=item.nextClip;
+      delete item.nextClip;
+      delete item.job;
+      await session.set({[key]:item});
+      result=await videoResult(target,key,item);
+    }
     if(result.status===429||result.status===409&&/正在导入|已切换/.test(result.error)){
       if(!key)return problem(item,'暂时无法保存 · '+(result.error||'请稍后重试'));
       return await later(item);
@@ -311,7 +323,11 @@ async function deliver(key,item,target,mode){
     if(key)await session.remove(key);
     if(!result.ok||result.stage==='failed')return await problem(item,result.error||'未能保存，请重新采集');
     saved=true;
-    const title=video?(result.existing?'媒体库已收录此视频':'最高码率视频已存入媒体库'):
+    if(video&&result.width&&result.height){
+      // Completion describes the file that was measured on disk.
+      item.clip={...item.clip,width:result.width,height:result.height,bitrate:result.existing?0:item.clip.bitrate};
+    }
+    const title=video?(result.existing?'媒体库已收录此视频':result.upgraded?'已另存高清副本':'视频已存入媒体库'):
       (clip.selection?'选段已收藏':'文章已收藏')+' · 再点一次续读';
     await badge(item,'✓',title);
     if(!video){
@@ -352,12 +368,21 @@ async function flush(){
 function assigned(key){
   return running.get(key)||waiting.get(key)?.item||adding.get(key);
 }
+function higherResolution(a,b){
+  const edge=c=>c.qualityShortEdge||Math.min(c.width,c.height)||0;
+  return edge(a)>edge(b)||edge(a)===edge(b)&&(a.width*a.height||0)>(b.width*b.height||0);
+}
 async function enqueue(item,target,mode){
   const {clip}=item;
   const key='clip:'+await digest(JSON.stringify([item.library,clip.url,clip.selection?clip.html:'']));
   const active=assigned(key);
   if(active){
     subscribe(active,item);
+    if(item.video&&higherResolution(clip,active.nextClip||active.clip)){
+      if(running.has(key)||active.job)active.nextClip=clip;
+      else active.clip=clip;
+      if(active.expires)await session.set({[key]:active});
+    }
     return badge(item,'…','正在导入此内容','#155783');
   }
   adding.set(key,item);
@@ -367,7 +392,14 @@ async function enqueue(item,target,mode){
       return problem(item,'待导入已满 · 右键扩展可管理');
     item.created=Date.now();
     if(previous?.expires>item.created){
-      if(previous.job)item.job=previous.job;
+      if(item.video){
+        const pending=previous.nextClip||previous.clip;
+        if(higherResolution(pending,item.clip)){
+          item.clip=pending;
+          item.created=previous.created;
+        }
+        if(previous.job&&!higherResolution(item.clip,previous.clip))item.job=previous.job;
+      }
       // Multiple tabs may queue the same item before a receiver exists.
       // Keep their badge targets but retain only the latest captured content.
       for(const tab of [previous,...(previous.followers||[])])
@@ -410,9 +442,9 @@ async function sendArticle(tab,mode='save',selected=false,request=crypto.randomU
   if(!preview)latest.set(tab.id,request);
   const source={tabId:tab.id,fingerprint:await digest(tab.url),request};
   const fail=(reason,work)=>mode!=='save'?help(reason):problem(source,{
-    quality:'未找到最高码率视频 · 请等作品加载完成，或打开作品详情页重试',
-    rates:'当前页面未提供码率 · 请刷新页面，等视频开始播放后重试',
-    address:'最高码率地址不可用 · 请刷新页面后重试，不会改存低清版本',
+    quality:'未找到最高清晰度视频 · 请等作品加载完成，或打开作品详情页重试',
+    rates:'当前页面未提供清晰度列表 · 请刷新页面，等视频开始播放后重试',
+    address:'最高清晰度地址不可用 · 请刷新页面后重试，不会改存低清版本',
     video:'未识别到当前视频 · 请打开单条作品，开始播放后重试',
     restricted:'此作品受限制或不允许下载',
     verification:'抖音需要验证 · 请在原页完成验证，播放作品后再试',
@@ -423,23 +455,28 @@ async function sendArticle(tab,mode='save',selected=false,request=crypto.randomU
     unsupported:video?'暂时无法读取作品 · 请打开抖音作品详情页并允许扩展访问当前页':'此页面暂不支持收藏'
   }[reason]||'页面已变化，请重试',work);
   if(video&&mode!=='save')return fail('unsupported');
-  if(!preview)await badge(source,'…',video?'正在查找最高码率视频':'正在采集正文','#155783');
+  if(!preview)await badge(source,'…',video?'正在查找最高清晰度视频':'正在采集正文','#155783');
   const matches=await receivers(preview,tab.incognito);
   if(matches.length>1)return fail('multiple');
   const target=matches[0];
   if(!target&&preview)return fail('missing');
   if(!target&&tab.incognito)
     return problem(source,'请在同一浏览器打开本机 Just Fun · 普通窗口也可以。无痕内容不会暂存，请打开后重试。');
-  // A known work can be checked by ID alone, even after its media URLs expire.
+  // A known ID may belong to an older, smaller copy. Re-evaluate the
+  // current renditions when we have a measured baseline for comparison.
+  let known;
   if(id&&target){
     const result=await call(target,'clip-lookup',{kind:'video',id}).catch(()=>null);
     if(result?.existing){
       if(!tab.incognito)await session.set({lastLibrary:target.library});
-      return badge(source,'✓','媒体库已收录此视频');
+      if(!result.width||!result.height)return badge(source,'✓','媒体库已收录此视频');
+      known=result;
     }
   }
   const payload=await (early||capture());
   if(!payload?.clip){
+    if(known&&['quality','video'].includes(payload?.error))
+      return badge({...source,video,clip:known},'✓','媒体库已收录此视频 · 未能确认更高清版本');
     if(payload?.error==='disabled')return problem({...source,disabled:true},'此作品不允许下载');
     const detail=video&&/^\/video\/\d+\/?$/.test(page.pathname);
     const reason=detail&&payload?.error==='quality'?payload.reason:payload?.error;
@@ -470,7 +507,7 @@ function collect(tab,mode,selected=false){
 }
 chrome.runtime.onInstalled.addListener(()=>{
   chrome.contextMenus.removeAll(()=>{
-    chrome.contextMenus.create({id:'douyin',title:'保存最高码率视频到 Just Fun',contexts:['page','video','link','image'],
+    chrome.contextMenus.create({id:'douyin',title:'保存最高清晰度视频到 Just Fun',contexts:['page','video','link','image'],
       documentUrlPatterns:['https://www.douyin.com/*','https://douyin.com/*']});
     for(const [id,title] of [['read','在 Just Fun 沉浸阅读'],['preview','预览后收藏']])
       chrome.contextMenus.create({id,title,contexts:['page','selection'],documentUrlPatterns:['http://*/*','https://*/*']});

@@ -59,27 +59,44 @@ function readDouyinPlayer(expectedId){
       if(yes(work.download?.prevent)||[work,work.status,work.video,work.awemeControl,work.aweme_control].some(o=>restricted(o))||
         [work.download,work.videoControl,work.video_control].some(o=>restricted(o,true)))
         return blocked;
-      const list=work.video?.bitRateList;
-      if((!publicPlayback&&allowed!==true)||!Array.isArray(list)||list.length>64)return result;
+      const v=work.video;
+      if(!v||(!publicPlayback&&allowed!==true))return result;
+      const list=[v.bitRateList,v.bit_rate,v.bit_rate_list,v.bitRate].filter(Array.isArray);
+      if(list.reduce((n,rows)=>n+rows.length,0)>64)return result;
+      const rows=list.flat();
+      for(const playAddr of [v.playAddr,v.playAddrH265,v.playAddrH264,v.play_addr,v.play_addr_h264,v.play_addr_265]){
+        if(!playAddr)continue;
+        if(restricted(playAddr))return blocked;
+        const size=Array.isArray(playAddr)?playAddr[0]:playAddr;
+        if(size?.width&&size?.height)rows.push({playAddr});
+      }
+      const text=x=>typeof x==='string'?x.slice(0,512):'';
       const bitRateList=[];
-      for(const stream of list){
-        if(restricted(stream)||restricted(stream?.playAddr))return blocked;
-        const bitRate=Number(stream?.bitRate);
-        if(!Number.isFinite(bitRate)||bitRate<=0)continue;
-        // Preserve a missing top tier, so it cannot promote a lower one.
-        const playAddr=[];
-        const sources=stream.playAddr?.urlList??stream.playAddr?.url_list??stream.playAddr;
-        if(Array.isArray(sources)){
+      for(const stream of rows){
+        if(!stream)continue;
+        const address=stream.playAddr??stream.play_addr;
+        const api=stream.playApi;
+        if([stream,address,api].some(o=>restricted(o)))return blocked;
+        // Keep rendition-specific dimensions. The containing video's size
+        // can be the source upload size, larger than every offered stream.
+        const size=[address,stream,stream.resolution,address?.[0]].find(o=>o?.width>0&&o?.height>0);
+        const row={width:Number(size?.width)||0,height:Number(size?.height)||0,
+          bitRate:Number(stream.bitRate??stream.bit_rate??stream.bitrate??stream.realBitrate)||0,
+          gearName:text(stream.gearName??stream.gear_name),ratio:text(stream.ratio??stream.definition),
+          resolution:text(stream.resolution),videoFormat:text(stream.videoFormat??stream.video_format??stream.format)};
+        for(const [field,group] of [['playAddr',address],['playApi',api]]){
+          const sources=group?.urlList??group?.url_list??group?.srcList??group;
+          if(!Array.isArray(sources))continue;
+          row[field]=[];
           for(const addr of sources.slice(0,8)){
             if(restricted(addr))return blocked;
             const src=typeof addr==='string'?addr:addr?.src??addr?.url;
-            const urlExpire=Number(addr?.urlExpire??addr?.url_expire);
-            playAddr.push({src:typeof src==='string'&&src.length<=4096?src:'',urlExpire:urlExpire||0});
+            const urlExpire=Number(addr?.urlExpire??addr?.url_expire??group.urlExpire??group.url_expire);
+            row[field].push({src:typeof src==='string'&&src.length<=4096?src:'',urlExpire:urlExpire||0});
           }
         }
-        bitRateList.push({bitRate,playAddr});
+        bitRateList.push(row);
       }
-      const text=x=>typeof x==='string'?x.slice(0,512):'';
       return {...result,download:{allowDownload:allowed===true},video:{bitRateList},
         desc:text(work.desc),author:{nickname:text(work.authorInfo?.nickname)}};
     }
@@ -162,7 +179,7 @@ async function readDouyin(expectedUrl,includeIdentity=false,rendered=null){
     if(video.mediaKeys||video.controlsList?.contains('nodownload')||
        video.closest(blockedOwner)||root?.querySelector(blockedControl))return {error:'restricted'};
     // SPA feeds can recycle a video element before updating its work ID.
-    // Keep these values here solely for identity checks, never for download.
+    // Recheck identity before considering a measured, public MP4 source.
     return {video,root,id,single:players.length===1,bound:chosen.id,
       source:video.currentSrc||video.src,declared:video.getAttribute('src'),
       stream:video.srcObject,poster:video.poster};
@@ -300,7 +317,8 @@ async function readDouyin(expectedUrl,includeIdentity=false,rendered=null){
     }
     return [addr.url_list,addr.urlList,addr.srcList,addr.src,addr.url].some(next);
   }
-  const addresses=stream=>[stream?.play_addr,stream?.playAddr,stream?.playApi];
+  const addresses=stream=>[stream?.play_addr,stream?.playAddr,stream?.playApi,
+    stream?.play_addr_h264,stream?.play_addr_265,stream?.playAddrH264,stream?.playAddrH265];
   const streamBlocked=stream=>restricted(stream)||addresses(stream).some(addr=>visitAddress(addr));
   function blocked(entry){
     const v=entry.video;
@@ -333,28 +351,71 @@ async function readDouyin(expectedUrl,includeIdentity=false,rendered=null){
     if(updates.some(blocked))return {error:'restricted'};
     if(updates.length)details=updates.concat(details);
   }
-  // Select the maximum before validating its URLs. A broken high-quality
-  // variant must never silently fall back to a lower rendition or DOM src.
-  let bitrate=0;
+  // A smaller H.264 rendition can use more bits than a larger HEVC one.
+  // Only rank a size attached to this rendition, never the cover, CSS
+  // box or the dimensions of the original upload. quality_type is an ID.
+  function dimension(value){
+    const n=typeof value==='string'?Number(value):value;
+    return Number.isInteger(n)&&n>0&&n<=16384?n:0;
+  }
+  function sizeOf(stream){
+    const addr=stream.play_addr??stream.playAddr;
+    for(const size of [addr,stream,stream.resolution,addr?.[0]]){
+      const width=dimension(size?.width),height=dimension(size?.height);
+      if(width&&height)return {width,height};
+    }
+    for(const label of [stream.resolution,stream.ratio,stream.definition,stream.gear_name,stream.gearName,addr?.url_key]){
+      if(typeof label!=='string'||label.length>512)continue;
+      const pair=label.match(/^(\d{2,5})\s*[x×]\s*(\d{2,5})$/i);
+      if(pair&&dimension(pair[1])&&dimension(pair[2]))return {width:+pair[1],height:+pair[2]};
+      const tier=label.match(/(?:^|[_-])(240|360|480|540|576|720|1080|1440|2160|4320)p?(?:$|[_-])/i);
+      if(tier)return {qualityShortEdge:+tier[1]};
+    }
+    return {};
+  }
+  let best;
   const streams=[];
+  function consider(stream){
+    if(!stream||/^(?:dash|hls|m3u8|mpd|fmp4)$/i.test(stream.videoFormat??stream.video_format??stream.format))return;
+    const raw=stream.bit_rate??stream.bitRate??stream.bitrate;
+    const n=typeof raw==='string'?Number(raw):raw;
+    const bitrate=Number.isFinite(n)&&n>0?n:0;
+    const size=sizeOf(stream);
+    const edge=size.qualityShortEdge||Math.min(size.width,size.height)||0;
+    const pixels=size.width*size.height||0;
+    if(!edge&&!bitrate)return;
+    const order=best?(edge-best.edge||pixels-best.pixels||bitrate-best.bitrate):1;
+    if(order<0)return;
+    if(order>0){
+      best={edge,pixels,bitrate,size};
+      streams.length=0;
+    }
+    streams.push(stream);
+  }
   for(const {video:v} of details){
-    for(const stream of variants(v)){
-      const raw=stream?.bit_rate??stream?.bitRate??stream?.bitrate;
-      if(typeof raw!=='number'&&typeof raw!=='string')continue;
-      const value=Number(raw);
-      if(!Number.isFinite(value)||value<=0||value<bitrate)continue;
-      if(value>bitrate){streams.length=0;bitrate=value;}
-      streams.push(stream);
+    for(const stream of variants(v))consider(stream);
+    // Some responses also publish a separate, sized default rendition.
+    for(const addr of addresses(v))if(addr)consider({play_addr:addr});
+  }
+  // Only the selected player's decoded dimensions identify currentSrc.
+  // Other <source> elements need their own size. A higher decoded size on
+  // a blob is still a floor: don't silently save a smaller advertised MP4.
+  if(video&&(publicPlayback||rendered?.download?.allowDownload===true||
+      (start.bound===id&&details.some(d=>d.video)))){
+    consider({width:video.videoWidth,height:video.videoHeight,playAddr:video.currentSrc||video.src});
+    for(const source of video.querySelectorAll('source[src]')){
+      consider({width:source.getAttribute('data-width'),height:source.getAttribute('data-height'),
+        resolution:source.getAttribute('data-resolution'),playAddr:source.src});
     }
   }
   if(!video&&!details.some(entry=>entry.video))return {error:'video'};
   function quality(){
     if(!includeIdentity)return {error:'quality'};
     const result={error:'quality',id};
-    if(path)result.reason=bitrate?'address':'rates';
+    if(path)result.reason=best?'address':'rates';
     return result;
   }
-  if(!bitrate)return quality();
+  if(!best)return quality();
   const urls=new Set();
   // Only explicit Unix times are unambiguous. A short TTL is not a date.
   const now=Date.now();
@@ -394,5 +455,5 @@ async function readDouyin(expectedUrl,includeIdentity=false,rendered=null){
   const title=clean(details.find(d=>d.desc)?.desc||
     caption('[data-e2e="video-desc"],[data-e2e="feed-video-desc"]')||
     (path?document.title.replace(/\s*-\s*抖音\s*$/,''):''),256);
-  return {clip:{id,url:'https://www.douyin.com/video/'+id,urls:[...urls],author,title,bitrate}};
+  return {clip:{id,url:'https://www.douyin.com/video/'+id,urls:[...urls],author,title,bitrate:best.bitrate,...best.size}};
 }

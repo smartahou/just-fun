@@ -12,18 +12,21 @@ function box(type,...bytes){
   const data=Buffer.concat(bytes);
   return Buffer.concat([word(data.length+8),Buffer.from(type),data]);
 }
-function movie(handler='vide',codec='avc1',external=false,wrongOffset=false){
+function movie(handler='vide',codec='avc1',external=false,wrongOffset=false,tracks=[[64,32]]){
   const ftyp=box('ftyp',Buffer.from('isom'),word(0),Buffer.from('mp42'));
   const mdat=box('mdat',Buffer.alloc(256,1));
   const ref=box('url ',word(external?0:1));
   const dinf=box('dinf',box('dref',word(0),word(1),ref));
-  const visual=Buffer.alloc(78);
-  visual.writeUInt16BE(64,24);visual.writeUInt16BE(32,26);
-  const stbl=box('stbl',box('stsd',word(0),word(1),box(codec,visual)),
-    box('stsz',word(0),word(256),word(1)),box('stco',word(0),word(1),word(wrongOffset?1:ftyp.length+8)));
-  const mdia=box('mdia',box('hdlr',word(0),word(0),Buffer.from(handler)),box('minf',dinf,stbl));
-  return Buffer.concat([ftyp,mdat,box('moov',box('trak',mdia))]);
+  return Buffer.concat([ftyp,mdat,box('moov',...tracks.map(([width,height])=>{
+    const visual=Buffer.alloc(78);
+    visual.writeUInt16BE(width,24);visual.writeUInt16BE(height,26);
+    const stbl=box('stbl',box('stsd',word(0),word(1),box(codec,visual)),
+      box('stsz',word(0),word(256),word(1)),box('stco',word(0),word(1),word(wrongOffset?1:ftyp.length+8)));
+    const mdia=box('mdia',box('hdlr',word(0),word(0),Buffer.from(handler)),box('minf',dinf,stbl));
+    return box('trak',mdia);
+  }))]);
 }
+const sized=(...tracks)=>movie('vide','avc1',false,false,tracks);
 const id='7390102030405060708',cdn='https://v3-web.douyinvod.com/example.mp4?signature=NEVER_SAVE';
 const body=(n=id,urls=[cdn])=>({id:n,url:'https://www.douyin.com/video/'+n,urls,author:'测试作者',title:'视频样例'});
 async function trial(hash,run,fileLimit){
@@ -220,6 +223,110 @@ async function transferLimits({c,read,root,requests,responses,wait}){
   }
   assert.equal(read('catalog.items.length'),2);
 }
+async function resolution({c,read,root,requests,responses,wait}){
+  const low=sized([576,1024]),hd=sized([720,1280]);
+  const wanted={width:720,height:1280};
+  const input={...body(),...wanted};
+  const reject=async (data,quality=wanted)=>{
+    responses.push({data},{status:403});
+    const result=await wait(c.jfVideoImport({...body(id,[cdn,cdn+'2']),...quality}).job);
+    assert.equal(result.stage,'failed','must not publish a smaller stream');
+    assert(result.error.includes(quality.width?quality.width+'×'+quality.height:'720p'));
+    assert(result.error.includes('576×'));
+    assert.equal(read('catalog.items.length'),0);
+    assert.equal(fs.readdirSync(root).length,1);
+  };
+  await reject(low);
+  await reject(low,{qualityShortEdge:720});
+  await reject(sized([576,1880])); // More pixels but a shorter short edge.
+  await reject(sized([576,1024],[1080,1920])); // The library displays the first video track.
+  await reject(sized([576,800]),{width:576,height:1280});
+  for(const invalid of [{width:16385},{height:-1},{width:720.5},{qualityShortEdge:'720'}])
+    assert.throws(()=>c.jfVideoImport({...input,...invalid}),e=>e.status===400);
+  const start=requests.length;
+  responses.push({data:low},{data:hd});
+  const retry=await wait(c.jfVideoImport({...input,urls:[cdn,cdn+'2']}).job);
+  assert.deepEqual(requests.slice(start),[cdn,cdn+'2']);
+  assert.equal(retry.stage,'done',retry.error);
+  assert.equal(retry.width,720);assert.equal(retry.height,1280);
+  assert.deepEqual(fs.readFileSync(path.join(root,read('catalog.items[0].managedName'))),hd);
+  // Rotated content and minor padding in the advertised size are harmless.
+  responses.push({data:sized([1920,1080],[320,180])});
+  const aligned=await wait(c.jfVideoImport({...body('402'),width:1088,height:1920}).job);
+  assert.equal(aligned.stage,'done',aligned.error);
+  assert.equal(aligned.width,1920);assert.equal(aligned.height,1080);
+}
+async function upgrade({c,read,root,requests,responses,wait}){
+  const original=sized([576,1024]),hd=sized([720,1280]);
+  const old={...body(),width:576,height:1024};
+  const better={...body(),width:720,height:1280};
+  assert.equal(c.jfVideoLookup(id).existing,false);
+  responses.push({data:original});
+  assert.equal((await wait(c.jfVideoImport(old).job)).stage,'done');
+  const row=read('catalog.items[0]');
+  Object.assign(row,{rating:4,progress:8,tags:['收藏']});
+  delete row.douyinId; // Pre-ID catalog, identified by its filename marker.
+  row.width=row.height=0;
+  assert(c.jfVideoImport(better).existing,'never redownload over an unknown resolution');
+  row.width=576;row.height=1024;
+  c.saveCatalog();
+  const snapshot=JSON.stringify(row);
+  assert.equal(c.jfVideoLookup(id).width,576);
+  assert.equal(c.jfVideoImport(body()).existing,true);
+  assert.equal(c.jfVideoImport({...body(),qualityShortEdge:576}).existing,true);
+  assert.equal(c.jfVideoImport({...body(),width:600,height:800}).existing,true);
+  assert.equal(requests.length,1);
+  responses.push({data:original});
+  assert.equal((await wait(c.jfVideoImport(better).job)).stage,'failed');
+  assert.equal(read('catalog.items.length'),1);
+  assert.equal(JSON.stringify(row),snapshot);
+  // A short-edge label alone doesn't guarantee a higher total pixel count.
+  responses.push({data:sized([720,720])},{data:hd});
+  const next=c.jfVideoImport({...body(id,[cdn,cdn+'2']),qualityShortEdge:720});
+  assert.equal(c.jfVideoImport(better).job,next.job);
+  assert.throws(()=>c.jfVideoImport({...body(),qualityShortEdge:1080}),e=>e.status===409);
+  const result=await wait(next.job);
+  assert.equal(result.stage,'done',result.error);
+  assert.equal(result.upgraded,true);
+  assert.equal(read('catalog.items.length'),2);
+  const second=read('catalog.items[1]');
+  assert.notEqual(second.key,row.key);
+  assert.notEqual(second.managedName,row.managedName);
+  assert(second.originalName.endsWith(' [720×1280] [dy-'+id+'].mp4'));
+  assert.equal(second.resolution,'720×1280');
+  if(c.HASH_ENABLED)assert.match(second.managedName,/^[a-f0-9]{32}$/);
+  assert.equal(JSON.stringify(row),snapshot);
+  assert.deepEqual(fs.readFileSync(path.join(root,row.managedName)),original);
+  assert.deepEqual(fs.readFileSync(path.join(root,second.managedName)),hd);
+  c.loadCatalogAfterUnlock();
+  assert.deepEqual({...c.jfVideoLookup(id)},{existing:true,width:720,height:1280});
+  for(const input of [old,better,body(),{...body(),width:1280,height:724},{...body(),qualityShortEdge:720}]){
+    const known=c.jfVideoImport(input);
+    assert.equal(known.existing,true);assert.equal(known.width,720);
+  }
+  assert.equal(requests.length,4,'no repeat after saving the higher resolution');
+
+  // The catalog can change while the higher rendition is in transit.
+  // Recheck it at publication and leave the user's files alone.
+  const full={...body(),width:1080,height:1920};
+  const count=fs.readdirSync(root).length;
+  responses.push({data:sized([1080,1920])});
+  const competing=c.jfVideoImport(full).job;
+  read('catalog.items.push({douyinId:"'+id+'",width:1080,height:1920})');
+  const coalesced=await wait(competing);
+  assert.equal(coalesced.existing,true);
+  assert.equal(coalesced.width,1080);
+  assert.equal(fs.readdirSync(root).length,count);
+  read('catalog.items.pop()');
+  responses.push({data:sized([1080,1920])});
+  const removed=c.jfVideoImport(full).job;
+  read('catalog.items.length=0');
+  const cancelled=await wait(removed);
+  assert.equal(cancelled.stage,'failed');
+  assert.match(cancelled.error,/已移除/);
+  assert.equal(fs.readdirSync(root).length,count);
+  assert.equal(read('catalog.items.length'),0);
+}
 async function success(ctx){
   const {c,read,root,cache,requests,responses,lookups,wait}=ctx;
   const bytes=movie();
@@ -309,9 +416,12 @@ async function failures({c,read,root,requests,responses,wait}){
 (async()=>{
   await trial(false,success);
   await trial(true,success);
+  await trial(false,resolution);
+  await trial(false,upgrade);
+  await trial(true,upgrade);
   await trial(false,failures);
   await trial(false,diskSpace);
   await trial(false,transferLimits,movie().length);
   await trial(false,interruptions);
-  console.log('PASS Douyin public MP4: HTTPS/DNS, deadlines, interrupted transfer fallback, stream limits, video validation, deduplication, original/Hash publication and rollback');
+  console.log('PASS Douyin public MP4: HTTPS/DNS, deadlines, interrupted transfer fallback, stream limits, actual resolution, deduplication, original/Hash upgrades and rollback');
 })().catch(error=>{console.error(error);process.exitCode=1;});

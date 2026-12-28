@@ -39,7 +39,7 @@ function setup(){
       if(func.name==='readDouyin'){
         assert.equal(documentIds?.[0],'doc'+tabId);
         const id=pages[tabId].work;
-        return answer({clip:{id,url:'https://www.douyin.com/video/'+id,title:'合成视频 '+id,bitrate:9180000}});
+        return answer({clip:{id,url:'https://www.douyin.com/video/'+id,title:'合成视频 '+id,bitrate:9180000,...state.size}});
       }
       if(func.name==='readArticle')return answer({clip:{url:pages[tabId].url,html:'<article>test</article>'}});
       assert.equal(tabId,local.id);
@@ -54,6 +54,7 @@ function setup(){
       if(action==='saved')return answer({ok:true});
       if(action==='clip-video'){
         if(state.busy)return answer({status:429});
+        (state.widths??=[]).push(body.width);
         submitted.push(body.id);
         return answer({ok:true,job:body.id});
       }
@@ -162,6 +163,30 @@ async function offlineDuplicates(){
   assert.equal(labels[1],'✓');
   assert.equal(labels[2],'✓');
 }
+async function qualityUpgrade(){
+  const {worker,state,complete,collect,titles}=setup();
+  const hd={width:720,height:1280},sd={width:576,height:1024};
+  state.size=hd;
+  await collect(1,'11');
+  state.size=sd;
+  await collect(2,'11');
+  state.online=true;
+  complete.add('11');
+  await worker.flush();
+  assert.deepEqual(state.widths,[720],'a later lower tier cannot downgrade the outbox');
+  const running=collect(1,'22');
+  try{
+    await until(()=>state.widths.length===2);
+    state.size=hd;
+    await collect(2,'22');
+  }finally{
+    complete.add('22');
+    await running;
+  }
+  assert.deepEqual(state.widths,[720,576,720],'a lower in-flight job does not satisfy an HD request');
+  assert.match(titles[2],/720×1280/);
+  assert.equal((await worker.queued()).length,0);
+}
 async function backlog(){
   const {worker,state,submitted,complete,collect}=setup();
   for(const id of [1,2,3])await collect(id,String(id));
@@ -185,7 +210,7 @@ async function backlog(){
   assert.equal((await worker.queued()).length,0);
 }
 (async()=>{
-  for(const test of [incognitoMenu,videoMenu,swipe,duplicates,offlineDuplicates,backlog]){
+  for(const test of [incognitoMenu,videoMenu,swipe,duplicates,offlineDuplicates,qualityUpgrade,backlog]){
     try{await test();console.log('PASS',test.name);}
     catch(error){console.error('FAIL',test.name,error);process.exitCode=1;}
   }

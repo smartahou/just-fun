@@ -32,7 +32,7 @@ function player({key,vid,active,hidden,source=direct,alternates=[],link,locked,d
     controlsList:{contains:name=>!!locked&&name==='nodownload'},
     closest:selector=>selector.includes('feed-active-video')||selector.includes('data-aweme-id')&&key||
       selector.includes('data-e2e-vid')&&vid?root:null,
-    querySelectorAll:selector=>selector==='source[src]'?alternates.map(src=>({src})):[]
+    querySelectorAll:selector=>selector==='source[src]'?alternates.map(src=>typeof src==='string'?node({},{src}):src):[]
   });
 }
 async function capture(url,{expected=url,videos=[player()],json=[],login=false,disabled=false,title='示例作品 - 抖音',resources=[],request,includeIdentity=false,rendered=null}={}){
@@ -174,6 +174,52 @@ async function test(){
       {bitRate:960517,playAddr:[{src:cdn(11)},{src:cdn(26)}]},
       {bitRate:801,playAddr:[{src:cdn(4)}]}]}};
   const active=project(publicWork);
+  // H.265 at 720p can have a lower bitrate than H.264 at 576p.
+  // An original-size cover/outer video field is not a rendition.
+  const low={bitRate:1345040,width:576,height:1024,gearName:'normal_540_0',playAddr:[{src:cdn(5)}]};
+  const high={bitRate:699728,width:720,height:1280,gearName:'low_720_0',playAddr:[{src:cdn(7)},{src:cdn(8)}]};
+  const fromPlayer=(list,extra={})=>project({...publicWork,video:{width:1080,height:1920,bitRateList:list,...extra}});
+  const auto=async(list,opts={})=>capture(work,{rendered:fromPlayer(list),...opts});
+  const checkSize=(result,width,height,bitrate,urls)=>{
+    assert.deepEqual(result.clip?.urls,urls);
+    assert.deepEqual([result.clip.width,result.clip.height,result.clip.bitrate],[width,height,bitrate]);
+  };
+  for(const list of [[low,high],[high,low]]){
+    checkSize(await auto(list),720,1280,699728,[cdn(8),cdn(7)]);
+  }
+  const sharper={...high,width:1920,height:1080,bitRate:514000,playAddr:[{src:cdn(9)}]};
+  checkSize(await auto([low,high,sharper]),1920,1080,514000,[cdn(9)]);
+  checkSize(await auto([low,high,{...high,bitRate:801000,playAddr:[{src:cdn(4)}]}]),720,1280,801000,[cdn(4)]);
+  checkSize(await auto([low,high,{...sharper,videoFormat:'dash'}]),720,1280,699728,[cdn(8),cdn(7)]);
+  const address=(bit_rate,width,height,n)=>({bit_rate,play_addr:{width,height,url_list:[cdn(n)]}});
+  const rawList=[address(1345040,576,1024,5),address(699728,'720','1280',7)];
+  checkSize(await capture(work,{json:[JSON.stringify(video(...rawList))]}),720,1280,699728,[cdn(7)]);
+  checkSize(await auto([low],{json:[JSON.stringify(video(...rawList))]}),720,1280,699728,[cdn(7)]);
+  checkSize(await auto([low,high],{json:[JSON.stringify(video(rate(9000000,[cdn(1)])))]}),720,1280,699728,[cdn(8),cdn(7)]);
+  const standalone={width:1080,height:1920,url_list:[cdn(16),cdn(17)]};
+  checkSize(await capture(work,{rendered:fromPlayer([low,high],{playAddrH265:standalone})}),
+    1080,1920,0,[cdn(17),cdn(16)]);
+  checkSize(await capture(work,{json:[JSON.stringify({aweme_id:id,video:{bit_rate:rawList,play_addr_265:standalone}})]}),
+    1080,1920,0,[cdn(17),cdn(16)]);
+  assert.deepEqual(await capture(work,{rendered:fromPlayer([high],{playAddrH265:{...standalone,isDrm:true}})}),{error:'restricted'});
+  const tierOnly=await auto([low,{...high,width:0,height:0,gearName:'adapt_lower_720_1'}]);
+  assert.equal(tierOnly.clip.qualityShortEdge,720);
+  assert.deepEqual(tierOnly.clip.urls,[cdn(8),cdn(7)]);
+  const missingHD=await auto([low,{...high,playAddr:[]}],{includeIdentity:true});
+  assert.deepEqual(missingHD,{error:'quality',id,reason:'address'});
+  assert.deepEqual(await auto([low,{...high,playAddr:[{src:cdn(2),urlExpire:Date.now()-1}]}]),{error:'quality'});
+  checkSize(await auto([low,{...high,bitRate:undefined}]),720,1280,0,[cdn(8),cdn(7)]);
+  checkSize(await auto([low,{bitRate:100,playAddr:{width:720,height:1280,urlList:[cdn(8)]}}]),720,1280,100,[cdn(8)]);
+  const decoded=Object.assign(player({key:id,source:cdn(9)}),{videoWidth:720,videoHeight:1280});
+  checkSize(await auto([low],{videos:[decoded]}),720,1280,0,[cdn(9)]);
+  checkSize(await auto([low,sharper],{videos:[decoded]}),1920,1080,514000,[cdn(9)]);
+  assert.deepEqual(await auto([low],{videos:[{...decoded,currentSrc:'blob:'+host+'/opaque'}]}),{error:'quality'});
+  assert.deepEqual(await auto([low],{videos:[{...decoded,currentSrc:'https://other.test/stale.mp4'}]}),{error:'quality'});
+  const alternate=node({'data-width':'720','data-height':'1280'},{src:cdn(10)});
+  checkSize(await auto([low],{videos:[player({key:id,alternates:[alternate]})]}),720,1280,0,[cdn(10)]);
+  assert.deepEqual(await auto([low],{videos:[{...decoded,mediaKeys:{}}]}),{error:'restricted'});
+  assert.deepEqual(await auto([low],{videos:[Object.assign(player({key:other}),{videoWidth:1080,videoHeight:1920})]}),{error:'changed'});
+  console.log('PASS real rendition dimensions, quality labels, decoded playback, no silent resolution drop');
   const modalItem=project(publicWork,id,id);
   assert.deepEqual(modalItem,active);
   assert.equal(project(publicWork,id,other).error,'changed');
@@ -244,7 +290,7 @@ async function test(){
   const limited=await capture(work,{json:[JSON.stringify(video(rate('800',alternates)))]});
   assert.deepEqual(limited.clip.urls,[cdn(0),direct,cdn(1),cdn(2),cdn(3),cdn(4)]);
   assert.deepEqual(await capture(work,{json:[JSON.stringify(video(rate('bad',[direct]),rate(0,[direct])))]}),{error:'quality'});
-  console.log('PASS precise 64-bit ID, embedded metadata, highest bitrate only, no fallback, CDN and query limits');
+  console.log('PASS precise 64-bit ID, embedded metadata, bitrate fallback without dimensions, no downgrade, CDN and query limits');
 
   const endpoint=host+'/aweme/v1/web/aweme/detail/?aweme_id=';
   const latest=endpoint+id+'&a_bogus=not-forwarded&msToken=private';
@@ -258,6 +304,7 @@ async function test(){
     return response({...details,video:video(rate('999',[cdn(5),cdn(9)]),rate(500,[direct])).video});
   };
   const selected=await capture(work,{resources,request,json:sample});
+  checkSize(await auto([low],{resources,request:async()=>response(video(...rawList))}),720,1280,699728,[cdn(7)]);
   assert.deepEqual(selected,{clip:{id,url:work,urls:[cdn(9),cdn(5)],title:'实际作品',author:'作者甲',bitrate:999}});
   assert.equal(seen.length,1);
   assert.equal(seen[0].url,latest);

@@ -49,7 +49,7 @@ async function capture(){
   }
   const video=['www.douyin.com','douyin.com'].includes(page.hostname);
   document.getElementById('kind').textContent=video?'抖音视频':'网页收藏';
-  show('busy',video?'正在识别抖音作品':'正在提取文章或选段',video?'仅保存最高码率视频':'保存到本机书架');
+  show('busy',video?'正在识别抖音作品':'正在提取文章或选段',video?'优先选择高分辨率':'保存到本机书架');
   const started=await chrome.runtime.sendMessage({capture:true,tabId:tab.id,request});
   if(!started)show('error','无法读取当前页','请刷新网页并允许扩展访问当前页。');
 }

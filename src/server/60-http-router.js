@@ -172,7 +172,7 @@ function startServer() {
                 sendJson(res,{ok:true,library:catalog.libraryId});
               else if(url.pathname==='/api/reading/clip-lookup'&&req.method==='POST'){
                 const body=await parseBody(req);
-                if(body.kind==='video')sendJson(res,{ok:true,existing:jfVideoImported(body.id)});
+                if(body.kind==='video')sendJson(res,{ok:true,...jfVideoLookup(body.id)});
                 else{
                   const book=await jfWebClipLookup(body);
                   sendJson(res,{ok:true,existing:!!book,id:book?.id||null});

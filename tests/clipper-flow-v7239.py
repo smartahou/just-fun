@@ -27,9 +27,10 @@ PRELUDE = r"""
     const req=new (require('node:events').EventEmitter)();
     req.setTimeout=()=>{};
     setImmediate(()=>{
-      const file=path.join(__dirname,'fixture.mp4');
+      const smaller=['/higher-rate','/mislabeled'].includes(url.pathname);
+      const file=path.join(__dirname,smaller?'smaller.mp4':'fixture.mp4');
       const res=fs.createReadStream(file);
-      res.statusCode=url.pathname==='/high-b'?200:url.pathname==='/unavailable'?403:404;
+      res.statusCode=smaller||url.pathname==='/high-b'?200:url.pathname==='/unavailable'?403:404;
       res.headers={'content-type':'video/mp4','content-length':String(fs.statSync(file).size)};
       receive(res);
     });
@@ -39,6 +40,16 @@ PRELUDE = r"""
 """
 
 
+def make_video_samples(root):
+    # Match the reported portrait dimensions. A lower CRF gives the
+    # smaller rendition a higher measured bitrate than the larger one.
+    for name, size, crf in [('smaller.mp4', '576x1024', '22'), ('fixture.mp4', '720x1280', '44')]:
+        subprocess.run(['ffmpeg', '-loglevel', 'error', '-nostdin', '-f', 'lavfi', '-i',
+                        f'testsrc2=size={size}:rate=8:duration=1', '-an', '-c:v', 'libvpx-vp9',
+                        '-deadline', 'realtime', '-speed', '8', '-b:v', '0', '-crf', crf,
+                        str(root / name)], check=True, timeout=20)
+
+
 def exercise(context, root, origin, library):
     worker = context.service_workers[0] if context.service_workers else context.wait_for_event('serviceworker')
     assert worker.evaluate('chrome.contextMenus.onClicked.hasListeners() && chrome.runtime.onMessage.hasListeners() && !!chrome.runtime.getManifest().action.default_popup')
@@ -46,7 +57,7 @@ def exercise(context, root, origin, library):
     bad, details = [], []
     feed = site + "/recommend"
     swipe = []
-    urls = [cdn + 'high-b', cdn + 'high-a']
+    urls = [cdn + 'higher-rate', cdn + 'high-a']
     variants = [{'bit_rate': 900, 'play_addr': {'url_list': [cdn + 'low']}},
                 {'bit_rate': '11000', 'play_addr': {'url_list': urls[::-1]}},
                 {'bit_rate': 1800, 'play_addr': {'url_list': [cdn + 'medium']}}]
@@ -160,7 +171,8 @@ def exercise(context, root, origin, library):
     expect(app.locator('#jfReadText')).to_contain_text('尾声')
     assert len(list(library.rglob('*.epub'))) == 4
 
-    # No fallback to the playback URL or a lower bitrate when top URLs fail.
+    # Legacy variants with no dimensions still rank by bitrate. Never
+    # fall back to a lower tier when the top URLs fail.
     source.goto(movie)
     source.wait_for_function('window.ready')
     top = variants[1]['play_addr']
@@ -172,7 +184,7 @@ def exercise(context, root, origin, library):
     assert requests.read_text().splitlines() == [cdn + 'dead-b', cdn + 'dead-a']
     top['url_list'] = []
     status = collect()
-    assert status[0] == '!' and '最高码率' in status[1], status
+    assert status[0] == '!' and '最高清晰度' in status[1], status
     top['url_list'] = urls[::-1]
     with app.expect_request('**/api/reading/clip-video') as saved:
         status = collect()
@@ -182,12 +194,29 @@ def exercise(context, root, origin, library):
     assert '11 kbps' in status[1] and '河畔测试' in status[1], status
     assert not any('cookie' in r or 'referer' in r for r in details[1:])
     [result] = library.glob('*.mp4')
-    assert sha(result) == sha(root / 'fixture.mp4')
+    assert sha(result) == sha(root / 'smaller.mp4')
     assert '演示' in result.name and work in result.name
     count = len(details)
     status = collect()
-    assert '已收录' in status[1] and count == len(details), status
-    assert requests.read_text().splitlines() == [cdn + 'dead-b', cdn + 'dead-a', cdn + 'high-b']
+    assert '已收录' in status[1] and len(details) <= count + 1, status
+    assert requests.read_text().splitlines() == [cdn + 'dead-b', cdn + 'dead-a', cdn + 'higher-rate']
+    # A subsequent detail response can expose a higher-resolution tier for
+    # an existing work. Preserve the old bytes and save the better copy once.
+    top.update(width=576, height=1024)
+    variants.append({'bit_rate': 8500, 'play_addr': {'width': 720, 'height': 1280, 'url_list': [cdn + 'high-b']}})
+    with app.expect_request('**/api/reading/clip-video') as upgrade:
+        status = collect()
+    upgraded = upgrade.value.post_data_json
+    assert upgraded['id'] == work and upgraded['urls'] == [cdn + 'high-b'], upgraded
+    assert (upgraded['width'], upgraded['height'], upgraded['bitrate']) == (720, 1280, 8500), upgraded
+    assert status[0] == '✓' and '已另存高清副本' in status[1], status
+    assert sha(result) == sha(root / 'smaller.mp4')
+    [sharper] = [p for p in library.glob('*.mp4') if p != result and p.name.endswith(f'[dy-{work}].mp4')]
+    assert sha(sharper) == sha(root / 'fixture.mp4')
+    status = collect()
+    assert status[0] == '✓' and '已收录' in status[1], status
+    assert len(list(library.glob('*.mp4'))) == 2
+    assert requests.read_text().splitlines() == [cdn + 'dead-b', cdn + 'dead-a', cdn + 'higher-rate', cdn + 'high-b']
     assert not bad, bad
     # Late completion from another work must not mask the new request
     # even on feeds that reuse a single tab and URL.
@@ -236,9 +265,7 @@ if __name__ == '__main__':
         root = Path(tmp)
         library = root / 'library'
         library.mkdir()
-        subprocess.run(['ffmpeg', '-loglevel', 'error', '-nostdin', '-f', 'lavfi', '-i',
-                        'testsrc2=size=160x284:rate=8:duration=1', '-an', '-c:v', 'mpeg4',
-                        str(root / 'fixture.mp4')], check=True, timeout=20)
+        make_video_samples(root)
         script = root / 'douyin.js'
         script.write_bytes(b"'use strict';\n" + PRELUDE.encode() + BUILD.read_bytes())
         proc, port, log = launch(script, library, root / 'home')

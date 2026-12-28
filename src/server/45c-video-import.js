@@ -3,7 +3,7 @@
 const jfVideoJobs=new Map();
 const JF_VIDEO_MAX=512*1024*1024;
 // A nearly complete transfer can still reset. Leave room for a full retry
-// at the same bitrate without increasing the maximum file on disk.
+// at the same resolution without increasing the maximum file on disk.
 const JF_VIDEO_TRANSFER_MAX=2*JF_VIDEO_MAX;
 class JfVideoImportError extends Error {}
 
@@ -11,9 +11,42 @@ function jfVideoId(id){
   if(typeof id!=='string'||!/^\d{1,24}$/.test(id))throw jfReaderError(400,'抖音作品编号无效');
   return id;
 }
-function jfVideoImported(id){
+function jfVideoLookup(id){
   const marker='[dy-'+jfVideoId(id)+'].mp4';
-  return catalog.items.some(item=>item.douyinId===id||String(item.originalName||'').endsWith(marker));
+  let existing=false,width=0,height=0;
+  for(const item of catalog.items){
+    if(item.douyinId!==id&&!String(item.originalName||'').endsWith(marker))continue;
+    existing=true;
+    const w=item.width,h=item.height;
+    if(!Number.isSafeInteger(w)||!Number.isSafeInteger(h)||w<=0||h<=0)continue;
+    const edge=Math.min(w,h),best=Math.min(width,height);
+    if(edge>best||edge===best&&w*h>width*height){width=w;height=h;}
+  }
+  return {existing,width,height};
+}
+function jfVideoImported(id){
+  return jfVideoLookup(id).existing;
+}
+function jfVideoTarget({width=0,height=0,qualityShortEdge=0}){
+  if(![width,height,qualityShortEdge].every(n=>Number.isInteger(n)&&n>=0&&n<=16384))
+    throw jfReaderError(400,'视频目标分辨率无效');
+  return width&&height?{width,height}:{qualityShortEdge};
+}
+// Short-edge labels work for both orientations. Some encoders advertise
+// padded frame sizes (e.g. 1088 instead of 1080). Apply the same tolerance
+// at import and at lookup so a valid file won't be downloaded repeatedly.
+function jfVideoMeets({width,height},target){
+  const min=n=>n-Math.min(8,Math.floor(n/100));
+  const edge=Math.min(width,height);
+  if(!target.width||!target.height)return edge>=min(target.qualityShortEdge||0);
+  return edge>=min(Math.min(target.width,target.height))&&width*height>=min(target.width)*min(target.height);
+}
+function jfVideoImproves(known,target){
+  if(!known.width||!known.height)return false;
+  const before=Math.min(known.width,known.height),pixels=known.width*known.height;
+  if(!target.width||!target.height)return target.qualityShortEdge>before;
+  const after=Math.min(target.width,target.height),next=target.width*target.height;
+  return after>=before&&next>=pixels&&(after>before||next>pixels);
 }
 function jfVideoCdn(raw,base){
   const url=jfWebUrl(raw,base);
@@ -83,7 +116,7 @@ async function jfVideoCheckMp4(handle,length){
     at+=end;
   }
   check(movie&&mediaBytes>0);
-  let video=false;
+  let video;
   for(const track of movie.filter(box=>box.type==='trak')){
     const mdia=boxes(child(boxes(track.body),'mdia'));
     const minf=boxes(child(mdia,'minf'));
@@ -110,9 +143,12 @@ async function jfVideoCheckMp4(handle,length){
       const pos=wide?Number(offsets.readBigUInt64BE(8+i*8)):offsets.readUInt32BE(8+i*4);
       check(ranges.some(([lo,hi])=>pos>=lo&&pos<hi));
     }
-    video=true;
+    // Match probeVideo's first video stream, not a larger secondary track.
+    // Continue validating all tracks, including later encrypted entries.
+    if(!video)video={width:entries[0].body.readUInt16BE(24),height:entries[0].body.readUInt16BE(26)};
   }
   check(video);
+  return video;
 }
 
 async function jfVideoDownload(url,handle,progress,signal,budget){
@@ -181,8 +217,7 @@ async function jfVideoDownload(url,handle,progress,signal,budget){
       }
       if(response.complete===false||!progress.bytes||(size&&progress.bytes!==size))
         throw new JfVideoImportError('视频下载不完整');
-      await jfVideoCheckMp4(handle,progress.bytes);
-      return;
+      return await jfVideoCheckMp4(handle,progress.bytes);
     }catch(error){
       if(signal.aborted)throw signal.reason;
       if(timedOut)throw new JfVideoImportError('视频下载超时，请重试');
@@ -194,9 +229,12 @@ async function jfVideoDownload(url,handle,progress,signal,budget){
   throw new JfVideoImportError('视频直链跳转次数过多');
 }
 
-function jfVideoPublish(tmp,stat,{id,author,title}){
-  if(jfVideoImported(id))return true;
-  const suffix=' [dy-'+id+'].mp4';
+function jfVideoPublish(tmp,stat,{id,author,title,known,target},actual){
+  const current=jfVideoLookup(id);
+  if(current.existing&&(!known.existing||jfVideoMeets(current,target)||!jfVideoImproves(current,actual)))return current;
+  if(known.existing&&!current.existing)throw new JfVideoImportError('原视频已移除，请重新收藏');
+  const {width,height}=actual,resolution=width+'×'+height;
+  const suffix=(known.existing?' ['+resolution+']':'')+' [dy-'+id+'].mp4';
   const base=Array.from((author?author+' - ':'')+title);
   while(Buffer.byteLength(base.join('')+suffix)>240)base.pop();
   const name=safeOriginalFilename(base.join('')+suffix);
@@ -204,6 +242,7 @@ function jfVideoPublish(tmp,stat,{id,author,title}){
   // A subsequent library rename can replace originalName in original-name
   // mode. Retain the stable work ID without retaining its download URL.
   item.douyinId=id;item.creator=author;item.title=title;
+  Object.assign(item,{width,height,resolution});
   // Hash imports stage under an opaque name, even if interrupted before the
   // normal pending journal is written. Never replace a file at the destination.
   if(HASH_ENABLED)item.managedName='import-'+crypto.randomBytes(16).toString('hex')+'.mp4';
@@ -242,11 +281,21 @@ async function jfVideoRun(task,sources,progress){
     try{fs.linkSync(tmp,probe);}
     catch{throw new JfVideoImportError('无法创建硬链接，请检查媒体库磁盘格式与权限');}
     fs.unlinkSync(probe);
+    let actual,resolutionError;
     for(let i=0;i<sources.length;i++){
       progress.bytes=progress.total=0;
-      try{await jfVideoDownload(sources[i],handle,progress,signal,budget);break;}
-      catch(error){
-        if(signal.aborted||budget.left<=0||i+1===sources.length||error.code==='ENOSPC')throw error;
+      try{
+        actual=await jfVideoDownload(sources[i],handle,progress,signal,budget);
+        const {known,target}=task;
+        const meets=jfVideoMeets(actual,target);
+        if(meets&&(!known.existing||jfVideoImproves(known,actual)))break;
+        const wanted=target.width?target.width+'×'+target.height:target.qualityShortEdge+'p';
+        const reason=meets?'未超过本地 '+known.width+'×'+known.height:'低于目标 '+wanted;
+        resolutionError=new JfVideoImportError('实际分辨率 '+actual.width+'×'+actual.height+' '+reason+'，未保存');
+        throw resolutionError;
+      }catch(error){
+        if(signal.aborted||error.code==='ENOSPC')throw error;
+        if(budget.left<=0||i+1===sources.length)throw resolutionError||error;
         await handle.truncate(0);
       }
     }
@@ -256,7 +305,9 @@ async function jfVideoRun(task,sources,progress){
     const stat=fs.lstatSync(tmp);
     if(!stat.isFile()||stat.dev!==owned.dev||stat.ino!==owned.ino||stat.size!==progress.bytes)
       throw new JfVideoImportError('临时文件已变化，已停止导入');
-    if(jfVideoPublish(tmp,stat,task))progress.existing=true;
+    const existing=jfVideoPublish(tmp,stat,task,actual);
+    Object.assign(progress,existing||actual);
+    if(!existing&&task.known.existing)progress.upgraded=true;
     progress.total=progress.bytes;
   }finally{
     if(handle)await handle.close().catch(()=>{});
@@ -277,21 +328,28 @@ function jfVideoImport(body){
   const page=jfWebUrl(body.url);
   if(page.protocol!=='https:'||!['www.douyin.com','douyin.com'].includes(page.hostname)||
       page.pathname.replace(/\/$/,'')!=='/video/'+id)throw jfReaderError(400,'抖音作品链接与编号不匹配');
-  if(jfVideoImported(id))return {ok:true,existing:true};
+  const known=jfVideoLookup(id),target=jfVideoTarget(body);
+  if(known.existing&&(jfVideoMeets(known,target)||!jfVideoImproves(known,target)))return {ok:true,...known};
   let running=0;
   for(const [job,state] of jfVideoJobs){
     if(state.progress.stage!=='downloading')continue;
-    if(state.id===id)return {ok:true,job};
+    if(state.id===id){
+      // A lower-quality in-flight job cannot fulfill a higher-quality request.
+      const edge=target.width?Math.min(target.width,target.height):target.qualityShortEdge;
+      const enough=state.target.width?jfVideoMeets(state.target,target):state.target.qualityShortEdge>=edge;
+      if(!enough)throw jfReaderError(409,'此作品正在导入其他清晰度，请稍后重试');
+      return {ok:true,job};
+    }
     running++;
   }
   if(running>=2)throw jfReaderError(429,'正在导入其他视频，请稍后再试');
   if(!Array.isArray(body.urls)||!body.urls.length||body.urls.length>6)
     throw jfReaderError(400,'需要 1 至 6 条公开视频直链');
   const sources=Array.from(new Set(body.urls)).map(raw=>jfVideoCdn(raw));
-  const task={id,author:jfVideoCaption(body.author,40),title:jfVideoCaption(body.title,88)||'抖音视频'};
+  const task={id,target,known,author:jfVideoCaption(body.author,40),title:jfVideoCaption(body.title,88)||'抖音视频'};
   const job=crypto.randomBytes(12).toString('hex');
   const progress={stage:'downloading',bytes:0,total:0};
-  jfVideoJobs.set(job,{id,progress});
+  jfVideoJobs.set(job,{id,progress,target});
   jfVideoRun(task,sources,progress).then(()=>{progress.stage='done';},error=>{
     progress.stage='failed';
     progress.error=error instanceof JfVideoImportError?error.message:

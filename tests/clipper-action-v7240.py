@@ -28,6 +28,14 @@ VIDEO = {'aweme_id': WORK, 'desc': '春日样片', 'video': {'bit_rate': [
 ]}}
 
 
+def video_info(file):
+    raw = subprocess.check_output(['ffprobe', '-v', 'error', '-select_streams', 'v:0',
+                                   '-show_entries', 'stream=width,height,bit_rate', '-of', 'json',
+                                   str(file)], timeout=10)
+    [track] = json.loads(raw)['streams']
+    return {key: int(track[key]) for key in ('width', 'height', 'bit_rate')}
+
+
 def configure_shortcut(context):
     settings = context.new_page()
     settings.goto('chrome://extensions/shortcuts')
@@ -58,7 +66,7 @@ def popup_text(source, worker, retry=False):
                 value = row.get('result', {}).get('result', {}).get('value')
                 if value:
                     if retry:
-                        assert '打开作品详情' in value and '重试' in value and '最高码率' in value, value
+                        assert '打开作品详情' in value and '重试' in value and '最高清晰度' in value, value
                         print('popup', value, flush=True)
                         # The source finishes rendering while the panel stays
                         # open. Retry must re-read this work and deliver once.
@@ -135,7 +143,8 @@ def trigger(source, worker, expected='✓', retry=False):
     if retry:
         assert worker.evaluate('observedClicks') == [source.url, source.url]
         print('retry popup', content, flush=True)
-        assert '最高码率视频已存入媒体库' in content and '11 kbps' in content, content
+        assert '视频已存入媒体库' in content and '720×1280' in content and '11 kbps' in content, content
+        assert '最高清晰度' not in content, content
         return content
     assert 'Just Fun' in content and title.split(' · ')[0] in content, (title, content)
     print('popup', content, flush=True)
@@ -210,7 +219,7 @@ def exercise(context, root, origin, library):
     source.goto(DISCOVER)
     worker.evaluate('observedClicks.length = 0')
     with app.expect_request('**/api/reading/clip-video') as saved:
-        assert '最高码率视频已存入媒体库' in trigger(source, worker)
+        assert '视频已存入媒体库' in trigger(source, worker)
     [headers] = public_requests
     assert 'cookie' not in headers and 'referer' not in headers
     payload = saved.value.post_data_json
@@ -232,13 +241,19 @@ def exercise_detail(context, root, origin, library):
     observe_actions(worker)
     site = 'https://www.douyin.com'
     detail = site + '/aweme/v1/web/aweme/detail/?aweme_id='
-    public, denied, missing, invalid, stale = [str(7390102030405060720 + i) for i in range(5)]
+    public, denied, missing, invalid, stale, playing = [str(7390102030405060720 + i) for i in range(6)]
     seen = set()
+    smaller = video_info(root / 'smaller.mp4')
+    larger = video_info(root / 'fixture.mp4')
+    assert smaller['bit_rate'] > larger['bit_rate'], (smaller, larger)
+    print('Measured MP4 tracks', smaller, larger)
 
     def intercept(route):
         url = route.request.url
         if url.startswith((origin + '/', 'chrome-extension://')):
             route.continue_()
+        elif url == CDN + 'high-b':
+            route.fulfill(content_type='video/mp4', path=root / 'fixture.mp4')
         elif url.startswith(site + '/video/'):
             route.fulfill(content_type='text/html', body="""
               <div data-e2e="video-detail"><div data-e2e="player-container"><video></video></div></div>
@@ -248,7 +263,8 @@ def exercise_detail(context, root, origin, library):
                   const awemeInfo={awemeId:w.aweme_id,desc:w.desc,...w.visibility,
                     download:{allowDownload:w.video_control.allow_download,url:'https://v3-web.douyinvod.com/unrelated'},
                     authenticationToken:'not-for-export',video:{bitRateList:w.video.bit_rate.map(s=>({
-                      bitRate:s.bit_rate,playAddr:s.play_addr.url_list.map(src=>({src})),playerAccessKey:'private'
+                      bitRate:s.bit_rate,width:s.play_addr.width,height:s.play_addr.height,
+                      playAddr:s.play_addr.url_list.map(src=>({src})),playerAccessKey:'private'
                     }))}};
                   const player=document.querySelector('[data-e2e="player-container"]');
                   player.__reactFiber$fixture={return:{return:{memoizedProps:{awemeInfo}}}};
@@ -262,11 +278,16 @@ def exercise_detail(context, root, origin, library):
                 return
             seen.add(item)
             high = [] if item == invalid else [CDN + 'high-a', CDN + 'high-b']
-            if item == public:
-                # The second highest-tier address is tried first but returns 403.
-                high = [CDN + 'high-b', CDN + 'unavailable']
             variants = [{'bit_rate': rate, 'play_addr': {'url_list': addresses}}
                         for rate, addresses in [(900, [CDN + 'low']), (11000, high), (1800, [CDN + 'medium'])]]
+            if item in (public, playing):
+                # Both renditions are downloadable. Only the 720p tier is
+                # acceptable, even when its preferred address returns 403.
+                variants = [{'bit_rate': track['bit_rate'], 'play_addr': {
+                    'width': track['width'], 'height': track['height'], 'url_list': [CDN + name for name in names]}}
+                    for track, names in [(smaller, ['higher-rate']), (larger, ['high-b', 'unavailable'])]]
+                if item == playing:
+                    variants = variants[:1]
             route.fulfill(json={'aweme_detail': {
                 'aweme_id': public if item == stale else item, 'desc': '春日样片',
                 'visibility': {'isPrivate': False, 'isFriendLimit': False,
@@ -285,6 +306,11 @@ def exercise_detail(context, root, origin, library):
         source = context.new_page()
         source.goto(site + '/video/' + item)
         source.wait_for_function('window.ready')
+        if item == playing:
+            source.locator('video').evaluate("""(v, url) => {
+                v.width=144; v.height=256; v.muted=true; v.src=url; return v.play();
+            }""", CDN + 'high-b')
+            source.wait_for_function("document.querySelector('video').videoWidth===720")
         source.bring_to_front()
         worker.evaluate("observedClicks.length=activatedTabs.length=0")
         return trigger(source, worker, badge)
@@ -292,18 +318,23 @@ def exercise_detail(context, root, origin, library):
     (root / 'requests').touch()
     before = (root / 'requests').read_text().splitlines()
     assert '不允许下载' in run(denied)
-    assert '未提供码率' in run(missing)
-    assert '最高码率地址不可用' in run(invalid)
+    assert '未提供清晰度列表' in run(missing)
+    assert '最高清晰度地址不可用' in run(invalid)
     assert '已变化' in run(stale)
     assert (root / 'requests').read_text().splitlines() == before
     assert not worker.evaluate('queued()')
     with app.expect_request('**/api/reading/clip-video') as saved:
-        assert '已存入媒体库' in run(public, '✓')
+        title = run(public, '✓')
+        assert '已存入媒体库' in title and '720×1280' in title, title
     payload = saved.value.post_data_json
-    assert payload['id'] == public and payload['bitrate'] == 11000 and payload['urls'] == [CDN + 'unavailable', CDN + 'high-b'], payload
+    [movie] = library.glob('*' + public + '*.mp4')
+    imported = video_info(movie)
+    assert imported == larger, (imported, payload)
+    assert payload['id'] == public and payload['bitrate'] == larger['bit_rate'], payload
+    assert (payload['width'], payload['height']) == (720, 1280), payload
+    assert payload['urls'] == [CDN + 'unavailable', CDN + 'high-b'], payload
     assert 'private' not in str(payload) and 'not-for-export' not in str(payload)
     assert (root / 'requests').read_text().splitlines() == before + [CDN + 'unavailable', CDN + 'high-b']
-    [movie] = library.glob('*' + public + '*.mp4')
     assert sha(movie) == sha(root / 'fixture.mp4')
     # A valid file alone does not prove it can be played. Open this exact
     # import through its library card and wait for decoded frames on /media.
@@ -321,8 +352,18 @@ def exercise_detail(context, root, origin, library):
             return {width:video.videoWidth, height:video.videoHeight, duration:video.duration,
                     time:video.currentTime, frames};
     }""", arg=origin + '/media/' + item['key'], timeout=12000).json_value()
-    assert (playback['width'], playback['height']) == (160, 284) and abs(playback['duration'] - 1) < 0.05, playback
+    assert (playback['width'], playback['height']) == (720, 1280) and abs(playback['duration'] - 1) < 0.05, playback
     print('PASS imported library card playback', playback)
+    # A measured currentSrc can be sharper than a partial rendition list.
+    # A CSS layout width must never participate in selection.
+    with app.expect_request('**/api/reading/clip-video') as saved:
+        assert '720×1280' in run(playing, '✓')
+    payload = saved.value.post_data_json
+    assert payload['id'] == playing and payload['urls'] == [CDN + 'high-b'], payload
+    assert (payload['width'], payload['height']) == (720, 1280)
+    [direct] = library.glob('*' + playing + '*.mp4')
+    assert video_info(direct) == larger and sha(direct) == sha(root / 'fixture.mp4')
+    print('PASS decoded video element exceeds the partial list')
     print('PASS rendered player, empty repeated detail, denied, missing, invalid, stale and highest MP4')
 
 
@@ -374,10 +415,12 @@ def exercise_private(context, root, origin, library):
                     for (const card of document.querySelectorAll('[data-e2e="feed-active-video"]')) {
                       const awemeId = card.dataset.e2eVid ||= id;
                       const current = awemeId === id;
+                      const rendition = (bitRate,width,height,...names) => ({bitRate,width,height,
+                        playAddr:names.map(name=>({src:'https://v3-web.douyinvod.com/'+name}))});
                       const item = {awemeId, download:{allowDownload:false}, isPrivate:false, isFriendLimit:false,
                         status:{isProhibited:false,privateStatus:0},
-                        video:{bitRateList:[{bitRate:current ? 11000 : 75000,
-                          playAddr:[{src:'https://v3-web.douyinvod.com/'+(current?'high-b':'background')}]}]}};
+                        video:{bitRateList:current ? [rendition(11000,720,1280,'high-b','mislabeled'),
+                          rendition(22000,576,1024,'higher-rate')] : [rendition(75000,1080,1920,'background')]}};
                       let fiber = {memoizedProps:{item}};
                       for(let i=0;i<6;i++)fiber={return:fiber};
                       card.__reactFiber$fixture = fiber;
@@ -416,11 +459,18 @@ def exercise_private(context, root, origin, library):
     cold.evaluate("document.querySelectorAll('video').forEach(v => v.remove())")
     assert '未识别到当前视频' in trigger(cold, worker, '!')
     assert not list(library.glob('*' + work + '*.mp4'))
+    # The first URL actually serves 576p despite being advertised as 720p.
+    # Retry the other advertised 720p URL before publishing the file.
     source = open_source(modal)
+    requests = root / 'requests'
+    prior = requests.read_text().splitlines() if requests.exists() else []
     with app.expect_request('**/api/reading/clip-video') as saved:
-        assert '最高码率视频已存入媒体库' in trigger(source, worker)
+        assert '视频已存入媒体库' in trigger(source, worker)
     payload = saved.value.post_data_json
-    assert payload['id'] == work and payload['bitrate'] == 11000 and payload['urls'] == [CDN + 'high-b'], payload
+    assert payload['id'] == work and payload['bitrate'] == 11000, payload
+    assert (payload['width'], payload['height']) == (720, 1280), payload
+    assert payload['urls'] == [CDN + 'mislabeled', CDN + 'high-b'], payload
+    assert requests.read_text().splitlines() == prior + payload['urls']
     [movie] = library.glob('*' + work + '*.mp4')
     assert sha(movie) == sha(root / 'fixture.mp4')
     # The same recording in a separate private detail tab should deduplicate.
@@ -431,7 +481,7 @@ def exercise_private(context, root, origin, library):
     private_app.wait_for_function("document.documentElement.dataset.jfQuickClip==='1' && !document.body.classList.contains('jfBooting')")
     source = open_source(direct)
     with private_app.expect_request('**/api/reading/clip-video') as saved:
-        assert '最高码率视频已存入媒体库' in trigger(source, worker)
+        assert '视频已存入媒体库' in trigger(source, worker)
     payload = saved.value.post_data_json
     assert payload['id'] == direct_id and payload['bitrate'] == 11000 and payload['urls'] == [CDN + 'high-b'], payload
     [movie] = library.glob('*' + direct_id + '*.mp4')
@@ -446,12 +496,10 @@ if __name__ == '__main__':
         root = Path(tmp)
         library = root / 'library'
         library.mkdir()
-        subprocess.run(['ffmpeg', '-loglevel', 'error', '-nostdin', '-f', 'lavfi', '-i',
-                        'testsrc2=size=160x284:rate=8:duration=1', '-an', '-c:v', 'libvpx-vp9',
-                        '-deadline', 'realtime', '-speed', '8',
-                        str(root / 'fixture.mp4')], check=True, timeout=20)
         # Same local-only HTTPS transport as the end-to-end clipper regression.
-        prelude = runpy.run_path(str(Path(__file__).with_name('clipper-flow-v7239.py')))['PRELUDE']
+        flow = runpy.run_path(str(Path(__file__).with_name('clipper-flow-v7239.py')))
+        flow['make_video_samples'](root)
+        prelude = flow['PRELUDE']
         script = root / 'douyin.js'
         script.write_bytes(b"'use strict';\n" + prelude.encode() + BUILD.read_bytes())
         proc, port, log = launch(script, library, root / 'home')
