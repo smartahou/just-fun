@@ -127,7 +127,7 @@ def main():
         payload=wait(port,7)
         html=urlopen(f'http://127.0.0.1:{port}/')[2].decode()
         page.evaluate('''(payload)=>{
-          window.fetch=async()=>({ok:true,status:200,json:async()=>payload,text:async()=>JSON.stringify(payload)});
+          window.fetch=async()=>({ok:true,status:200,headers:new Headers(),json:async()=>payload,text:async()=>JSON.stringify(payload)});
         }''',payload)
         page.set_content(html,wait_until='load',timeout=15000)
         page.wait_for_selector('#folderTiles [data-open-folder="source"]',timeout=15000)
@@ -136,6 +136,7 @@ def main():
           page.locator('#folderTiles [data-open-folder="'+pathvalue+'"]').first.click()
           page.wait_for_timeout(100)
         check('Video cards in deep directory',page.locator('#grid [data-media-key]').count()>=2)
+        page.locator('#grid .jfCoverTile').first.hover()
         btn=page.locator('#grid [data-media-more]').first;btn.click()
         check('Video compatibility menu visible',page.get_by_text('兼容性检测 / 转码').count()>0)
         check('Source delete action available',page.locator('#unifiedContext [data-context-action="delete"]').count()==1)

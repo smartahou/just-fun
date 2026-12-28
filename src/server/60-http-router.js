@@ -1508,11 +1508,12 @@ function startServer() {
               }
             );
 
-            fs.createReadStream(
-              full
-            ).pipe(
-              res
-            );
+            // A scrollbar jump can abandon a poster mid-read. Unpiping a
+            // paused file stream alone will not release its descriptor.
+            const stream = fs.createReadStream(full);
+            res.once('close', () => stream.destroy());
+            stream.once('error', () => res.destroy());
+            stream.pipe(res);
 
             return;
           }

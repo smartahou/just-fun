@@ -124,6 +124,7 @@ jobs:
         run: python tests/library-scroll-v7172.py
       - name: Large library catalog, viewport and PDF budgets
         run: |
+          python tests/video-window-v7241.py
           python tests/photo-window-v7237.py
           python tests/book-scale-v7237.py
           python tests/pdf-budget-v7237.py

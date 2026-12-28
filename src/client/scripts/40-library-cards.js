@@ -77,6 +77,11 @@ studioNameToggle.addEventListener('click',()=>{
  * shift-select, creator operations and annotations. Only tile DOM is virtualized.
  * Row dimensions are computed before inserting markup so the scroll range is
  * stable while crossing a 700+ video catalog. No third-party runtime dependency. */
+// Clear the temporary surface on delivery, including for cached images.
+// A letterboxed cover must show the original margins once loaded.
+document.getElementById('grid').addEventListener('load',event=>{
+  if(event.target.hasAttribute('data-jf-pending'))event.target.removeAttribute('data-jf-pending');
+},true);
 const JF_VIDEO_WINDOW_THRESHOLD = 140;
 let jfCoverVirtualState = null;
 let jfCoverVirtualFrame = 0;
@@ -88,6 +93,7 @@ function jfVideoCoverRatio(item){
   return w>0&&h>0?Math.max(.52,Math.min(2.35,w/h)):.5625;
 }
 function jfReleaseVideoWindow(){
+  clearTimeout(jfCoverVirtualState?.settle);
   jfCoverVirtualState=null;
   if(jfCoverVirtualFrame){cancelAnimationFrame(jfCoverVirtualFrame);jfCoverVirtualFrame=0;}
 }
@@ -98,7 +104,7 @@ function jfMountVideoWindow(items){
 function jfMountVideoWindowAtViewport(items){
   const grid=document.querySelector('#grid');
   if(!grid || libraryMode!=='video')return;
-  const narrow=window.innerWidth<700;
+  const narrow=window.innerWidth<=700;
   const text=videoViewMode==='text';
   const style=getComputedStyle(grid);
   const paddingTop=parseFloat(style.paddingTop)||0;
@@ -140,60 +146,115 @@ function jfMountVideoWindowAtViewport(items){
   grid.classList.add('jfVirtualGrid');
   // Keep the old scroll extent until the new window is committed in one DOM write.
   // Clearing first can clamp scrollY to zero before choosing virtual rows.
-  jfCoverVirtualState={grid,rows,total:offset,paddingTop,text,first:-1,last:-1};
+  jfCoverVirtualState={grid,rows,total:offset,paddingTop,text,first:-1,last:-1,mounted:new Map()};
   jfPaintVideoWindow(true);
+}
+function jfVideoRowAt(rows,y){
+  let lo=0,hi=rows.length-1;
+  while(lo<hi){
+    const mid=(lo+hi)>>>1;
+    if(rows[mid].end<=y)lo=mid+1;
+    else hi=mid;
+  }
+  return lo;
+}
+function jfVideoRowElement(state,index,visible){
+  const row=state.rows[index],el=document.createElement('div');
+  el.dataset.jfVirtualRow=index;
+  el.className=state.text?'jfVirtualTextRow':'jfPosterRow';
+  el.style.height=row.height.toFixed(2)+'px';
+  if(state.text)el.style.setProperty('--jf-cols',row.columns);
+  el.innerHTML=row.entries.map(e=>card(e.item,{width:e.width,visible})).join('');
+  for(const tile of el.children)jfSyncUnifiedTile(tile);
+  return el;
+}
+function jfVideoSpacer(height){
+  const el=document.createElement('div');
+  el.className='jfVirtualSpacer';
+  el.setAttribute('aria-hidden','true');
+  el.style.height=Math.max(0,height).toFixed(2)+'px';
+  return el;
 }
 function jfPaintVideoWindow(force=false){
   const state=jfCoverVirtualState;
   if(!state||state.grid!==document.querySelector('#grid')||libraryMode!=='video'||document.body.classList.contains('jfBooksMode'))return;
-  const rect=state.grid.getBoundingClientRect();
+  const {grid,rows,mounted}=state;
   const viewport=Math.max(400,window.innerHeight);
-  const at=Math.max(0,-rect.top-state.paddingTop);
-  const start=Math.max(0,at-viewport*1.5);
-  const end=at+viewport*2.5;
-  const rows=state.rows;
-  let first=0;
-  while(first<rows.length-1 && rows[first].end<start)first++;
-  let last=first;
-  while(last<rows.length-1&&rows[last].top<end)last++;
+  const top=-grid.getBoundingClientRect().top-state.paddingTop;
+  const bottom=top+window.innerHeight;
+  // A thumb jump can cross hundreds of rows per frame. Paint the landing
+  // immediately and only restore the offscreen buffer once movement slows.
+  if(!state.text&&state.first>=0&&Math.abs(top-state.top)>=viewport*.8){
+    clearTimeout(state.settle);
+    state.settle=setTimeout(()=>{
+      state.settle=0;
+      if(state===jfCoverVirtualState)jfScheduleVideoWindow();
+    },90);
+  }
+  state.top=top;
+  const visibleFirst=jfVideoRowAt(rows,top),visibleLast=jfVideoRowAt(rows,bottom);
+  let first=jfVideoRowAt(rows,top-viewport*1.5);
+  let last=jfVideoRowAt(rows,bottom+viewport*1.5);
+  if(state.settle){
+    // Page-sized steps can still use the previous rows. Keep their images
+    // and keyboard focus, but do not build any new offscreen rows yet.
+    if(state.last<visibleFirst||state.first>visibleLast){
+      first=visibleFirst;last=visibleLast;
+    }else{
+      first=Math.max(first,Math.min(state.first,visibleFirst));
+      last=Math.min(last,Math.max(state.last,visibleLast));
+    }
+  }
+  // Promote a buffered row even when the outer window has not moved.
+  if(!state.text&&(state.visibleFirst!==visibleFirst||state.visibleLast!==visibleLast)){
+    for(let i=visibleFirst;i<=visibleLast;i++){
+      const el=mounted.get(i);
+      if(!el)continue;
+      for(const img of el.querySelectorAll('img.cover[loading="lazy"]')){
+        if(!img.complete){img.fetchPriority='high';img.loading='eager';}
+      }
+    }
+    state.visibleFirst=visibleFirst;state.visibleLast=visibleLast;
+  }
   if(!force&&state.first===first&&state.last===last)return;
+  const initial=state.first===-1;
   state.first=first;state.last=last;
   const indices=[];
   for(let i=first;i<=last;i++)if(rows[i])indices.push(i);
-  const pinned=Number.isInteger(state.dragPin)&&rows[state.dragPin]?state.dragPin:null;
-  if(pinned!==null&&!indices.includes(pinned))indices.push(pinned);
-  indices.sort((a,b)=>a-b);
-  const spacer=height=>'<div class="jfVirtualSpacer" aria-hidden="true" style="height:'+Math.max(0,height).toFixed(2)+'px"></div>';
-  let html='',cursor=0;
+  const pin=state.dragPin;
+  if(Number.isInteger(pin)&&rows[pin]&&!indices.includes(pin)){
+    if(pin<first)indices.unshift(pin);else indices.push(pin);
+  }
+  // Discard pending requests from obsolete rows before enqueuing this view.
+  for(const [i,el] of mounted){
+    if(i===pin||(i>=first&&i<=last))continue;
+    for(const img of el.querySelectorAll('img.cover'))if(!img.complete)img.removeAttribute('src');
+    mounted.delete(i);
+    el.remove();
+  }
+  const desired=[];
+  let cursor=0;
   for(const i of indices){
     const r=rows[i];
-    if(r.top>cursor)html+=spacer(r.top-cursor);
-    if(state.text){
-      html+='<div data-jf-virtual-row="'+i+'" class="jfVirtualTextRow" style="--jf-cols:'+r.columns+';height:'+r.height+'px">'+r.entries.map(e=>card(e.item)).join('')+'</div>';
-    }else{
-      html+='<div data-jf-virtual-row="'+i+'" class="jfPosterRow" style="height:'+r.height.toFixed(2)+'px">'+r.entries.map(e=>{
-        return card(e.item).replace('style="--jf-video-ratio:', 'style="--jf-slot-w:'+e.width+'px;--jf-video-ratio:');
-      }).join('')+'</div>';
-    }
+    if(r.top>cursor)desired.push(jfVideoSpacer(r.top-cursor));
+    if(!mounted.has(i))mounted.set(i,jfVideoRowElement(state,i,i>=visibleFirst&&i<=visibleLast));
+    desired.push(mounted.get(i));
     cursor=r.end;
   }
-  html+=spacer(state.total-cursor);
-  if(pinned===null&&(force||!state.grid.contains(document.activeElement)))state.grid.innerHTML=html;
+  desired.push(jfVideoSpacer(state.total-cursor));
+  if(initial)grid.replaceChildren(...desired);
   else{
-    // Reuse visible rows while dragging or tabbing. Replacing the focused
-    // button when the viewport scrolls sends keyboard users back to the top.
-    const template=document.createElement('template');template.innerHTML=html;
-    const previous=new Map([...state.grid.children].filter(el=>el.hasAttribute('data-jf-virtual-row')).map(el=>[el.dataset.jfVirtualRow,el]));
-    const desired=[...template.content.children].map(el=>previous.get(el.dataset.jfVirtualRow)||el);
-    const keep=new Set(desired);
-    for(const el of [...state.grid.children])if(!keep.has(el))el.remove();
-    let at=state.grid.firstChild;
+    // Keep overlapping rows attached, including their decoded images, focus
+    // and any drag source. Do not read layout until both spacers are in place.
+    for(const child of [...grid.children])if(child.classList.contains('jfVirtualSpacer'))child.remove();
+    let next=grid.firstElementChild;
     for(const el of desired){
-      if(el===at)at=at.nextSibling;
-      else state.grid.insertBefore(el,at);
+      if(el===next)next=next.nextElementSibling;
+      else grid.insertBefore(el,next);
     }
   }
-  syncUnifiedTiles();
+  jfPrefPaintDragging(grid);
+  if(initial)syncUnifiedControls();
 }
 function jfScheduleVideoWindow(){
   if(!jfCoverVirtualState||jfCoverVirtualFrame)return;
@@ -214,7 +275,7 @@ function layoutJustifiedPosters(){
   if(!cards.length)return;
   const style=getComputedStyle(grid);
   const available=Math.max(240,grid.clientWidth-(parseFloat(style.paddingLeft)||0)-(parseFloat(style.paddingRight)||0));
-  const narrow=window.innerWidth<700;
+  const narrow=window.innerWidth<=700;
   const gap=narrow?8:11;
   const target=narrow?250:285;
   const minimumReadableWidth=narrow?136:150;
@@ -384,7 +445,7 @@ function jfRenderLibraryView() {
   }else{
     jfReleaseVideoWindow();
     grid.classList.remove('jfVirtualGrid');
-    grid.innerHTML=items.length?items.map(card).join(''):'<div class="empty">没有匹配的媒体</div>';
+    grid.innerHTML=items.length?items.map(item=>card(item)).join(''):'<div class="empty">没有匹配的媒体</div>';
     if(videoViewMode!=='text')layoutJustifiedPosters();
     syncUnifiedTiles();
     renderStudioEntrance();

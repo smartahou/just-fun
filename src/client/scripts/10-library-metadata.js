@@ -27,7 +27,7 @@ function videoTextCard(item){
       '<button type="button" class="iconBtn multiBtn videoTextMulti" data-key="'+key+'" title="多开视频" aria-label="多开视频">'+studioIcon('multi')+'</button></div>'+
     '</div></article>';
 }
-function card(item) {
+function card(item, slot) {
   if(videoViewMode==='text') return videoTextCard(item);
 
   // Preserved aspect ratio follows the physical frame orientation, never CSS stretching.
@@ -39,13 +39,14 @@ function card(item) {
   const orientation = frameW && frameH && frameW >= frameH ? 'landscape' : 'portrait';
   const ratio = frameW && frameH ? Math.max(.52, Math.min(2.35,frameW/frameH)) : (orientation==='landscape'?16/9:9/16);
   const author = String(item.creator || '').trim();
+  const coverLoad = slot?.visible ? 'loading="eager" fetchpriority="high"' : 'loading="lazy"';
   return `
-  <article class="card mediaTile jfCoverTile${mediaSelectedKeys.has(item.key) ? ' unifiedSelected' : ''}" data-key="${esc(item.key)}" tabindex="-1" data-media-key="${esc(item.key)}" data-orientation="${orientation}" style="--jf-video-ratio:${ratio}" data-favorite="${item.favorite ? 'true' : 'false'}">
+  <article class="card mediaTile jfCoverTile${mediaSelectedKeys.has(item.key) ? ' unifiedSelected' : ''}" data-key="${esc(item.key)}" tabindex="-1" data-media-key="${esc(item.key)}" data-orientation="${orientation}" style="${slot ? '--jf-slot-w:'+slot.width+'px;' : ''}--jf-video-ratio:${ratio}" data-favorite="${item.favorite ? 'true' : 'false'}">
     ${jfMediaOpenButton(item)}
     <button type="button" class="mediaTileCheck" data-media-select="${esc(item.key)}" aria-label="选择媒体">✓</button>
     ${jfPrefRankMarkup('video',item)}
     <div class="coverWrap" data-feed-key="${esc(item.key)}">
-      ${item.cover ? '<img class="cover" alt="" loading="lazy" decoding="async" src="' + esc(item.cover) + '">' : '<div class="empty">暂无封面</div>'}
+      ${item.cover ? '<img class="cover" alt="" data-jf-pending ' + coverLoad + ' decoding="async" src="' + esc(item.cover) + '">' : '<div class="empty">暂无封面</div>'}
       <div class="badges">
         ${item.durationText ? '<span class="badge">' + esc(item.durationText) + '</span>' : ''}
         ${item.resolution ? '<span class="badge">' + esc(item.resolution) + '</span>' : ''}

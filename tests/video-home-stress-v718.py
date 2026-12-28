@@ -28,7 +28,8 @@ def run(width,height):
      else:route.fulfill(status=404,body=b'')
     page.route('http://justfun.test/**',proxy)
     page.set_content(html,wait_until='domcontentloaded',timeout=40000)
-    page.wait_for_function("allItems.some(x=>x.kind==='video')",timeout=16000)
+    # The splash can still block the first scroll frame after the catalog arrives.
+    page.wait_for_function("!document.body.classList.contains('jfBooting') && allItems.some(x=>x.kind==='video')",timeout=16000)
     initial=page.evaluate('''({n,cover})=>{
       catalogRequestInFlight=true;
       allItems=Array.from({length:n},(_,i)=>({key:'synthetic-'+i,kind:'video',relativeDir:'root',title:'测试视频 '+i,displayName:'视频 '+i,modifiedTimeMs:n-i,creator:'TEST',cover,

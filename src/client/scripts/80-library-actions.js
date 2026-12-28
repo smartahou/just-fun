@@ -41,19 +41,20 @@ function jfSyncMediaAction(tile){
     group.inert=mediaSelectMode;
   }
 }
+function jfSyncUnifiedTile(el){
+  const key=el.dataset.mediaKey;
+  el.draggable=true;
+  el.classList.toggle('unifiedSelected',mediaSelectedKeys.has(key));
+  el.classList.toggle('selected',mediaSelectedKeys.has(key)&&libraryMode==='image');
+  const check=el.querySelector('.mediaTileCheck');
+  if(check){
+    check.inert=true;
+    check.setAttribute('aria-pressed',String(mediaSelectedKeys.has(key)));
+  }
+  jfSyncMediaAction(el);
+}
 function syncUnifiedTiles() {
-  document.querySelectorAll('#grid [data-media-key]').forEach(el=>{
-    const key=el.dataset.mediaKey;
-    el.draggable=true;
-    el.classList.toggle('unifiedSelected',mediaSelectedKeys.has(key));
-    el.classList.toggle('selected',mediaSelectedKeys.has(key)&&libraryMode==='image');
-    const check=el.querySelector('.mediaTileCheck');
-    if(check){
-      check.inert=true;
-      check.setAttribute('aria-pressed',String(mediaSelectedKeys.has(key)));
-    }
-    jfSyncMediaAction(el);
-  });
+  document.querySelectorAll('#grid [data-media-key]').forEach(jfSyncUnifiedTile);
   if(typeof jfPrefPaintDragging==='function')jfPrefPaintDragging(document.querySelector('#grid'));
   syncUnifiedControls();
 }

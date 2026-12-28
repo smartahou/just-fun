@@ -26,7 +26,7 @@ with sync_playwright() as p:
     page=browser.new_page(viewport={'width':1440,'height':900})
     errors=[]
     page.on('pageerror',lambda e:errors.append(str(e)))
-    page.evaluate('''(payload)=>{window.fetch=async()=>{await new Promise(r=>setTimeout(r,1300));return{ok:true,status:200,json:async()=>payload};};}''',payload)
+    page.evaluate('''(payload)=>{window.fetch=async()=>{await new Promise(r=>setTimeout(r,1300));return{ok:true,status:200,headers:new Headers(),json:async()=>payload};};}''',payload)
     page.set_content(html,wait_until='load',timeout=25000)
     ck('Splash visible while index pending',page.locator('#jfAppSplash').is_visible())
     page.screenshot(path=str(root/'dist/browser-shots/app-loading-v622.png'))
