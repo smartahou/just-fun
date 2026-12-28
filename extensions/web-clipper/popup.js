@@ -8,7 +8,8 @@ const paths={
   error:'M12 5v9m0 4v.5',
   guide:'M6 20V5a2 2 0 0 1 2-2h8a2 2 0 0 1 2 2v15l-6-4z'
 };
-let request,timer;
+const direct=document.getElementById('direct');
+let request,timer,sourceWindow;
 function show(state,title,description,work){
   clearTimeout(timer);
   document.body.dataset.state=state;
@@ -18,9 +19,9 @@ function show(state,title,description,work){
   detail.hidden=!description;
   retry.hidden=state!=='error';
   openWork.hidden=!/^\d{1,24}$/.test(work||'');
-  openWork.onclick=()=>chrome.tabs.create({url:'https://www.douyin.com/video/'+work});
+  openWork.onclick=()=>chrome.tabs.create({windowId:sourceWindow,url:'https://www.douyin.com/video/'+work});
   if(state==='busy'){
-    timer=setTimeout(()=>show('error','还没收到结果','请查看待导入，或确认本机 Just Fun 已打开。'),65000);
+    timer=setTimeout(()=>show('error','还没收到结果',direct.hidden?'请查看待导入，或确认本机 Just Fun 已打开。':'请确认本机 Just Fun 已打开后重试。'),65000);
   }
 }
 chrome.runtime.onMessage.addListener(message=>{
@@ -33,8 +34,15 @@ async function capture(){
   request=crypto.randomUUID();
   show('busy','正在识别当前页','');
   const [tab]=await chrome.tabs.query({active:true,currentWindow:true});
+  sourceWindow=tab?.windowId;
+  direct.hidden=!tab?.incognito;
+  document.querySelector('header a').hidden=!!tab?.incognito;
   const page=tab?.url&&new URL(tab.url);
-  if(!page||tab.incognito||!['http:','https:'].includes(page.protocol)||['127.0.0.1','localhost'].includes(page.hostname)){
+  if(!page){
+    show('error','无法读取当前页','请确认扩展有权访问当前网页，再点重试。');
+    return;
+  }
+  if(!['http:','https:'].includes(page.protocol)||['127.0.0.1','localhost'].includes(page.hostname)){
     show('guide','一键收藏到本机','打开文章或抖音作品，再点图标。选中文字可只收藏选段。请在同一浏览器打开 Just Fun。');
     return;
   }

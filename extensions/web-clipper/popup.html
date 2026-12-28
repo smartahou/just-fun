@@ -14,7 +14,8 @@
     header,main,footer,button,header a{display:flex;align-items:center;gap:8px}
     header{padding-bottom:13px;border-bottom:1px solid var(--line)}
     strong{font-size:15px;letter-spacing:.01em}
-    #kind{color:var(--soft);font-size:12px}
+    #kind,#direct{color:var(--soft);font-size:12px}
+    #direct{margin-left:auto}
     header a{margin-left:auto;gap:5px;text-decoration:none;color:var(--soft);font-size:12px;border-radius:7px;padding:5px 6px}
     svg{width:18px;height:18px;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
     main{gap:12px;align-items:flex-start;padding:18px 0 2px}
@@ -39,6 +40,7 @@
   <header>
     <img src="icon32.png" width="27" height="27" alt="">
     <strong>Just Fun</strong><span id="kind">一键收藏</span>
+    <span id="direct" hidden>无痕 · 直存本机</span>
     <a href="help.html#pending" target="_blank" rel="noopener" title="查看或重试待导入的内容">
       <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 13 6 5h12l3 8v6H3zM3 13h5l2 3h4l2-3h5"/></svg>待导入
     </a>

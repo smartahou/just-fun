@@ -59,7 +59,8 @@ async function readDouyin(expectedUrl,includeIdentity=false){
       }
       if(ids.size===1)id=ids.values().next().value;
     }
-    return {video,id,root,active:scope?.getAttribute('data-e2e')==='feed-active-video'};
+    const kind=scope?.getAttribute('data-e2e');
+    return {video,id,root,active:kind==='feed-active-video',detail:kind==='video-detail'||kind==='aweme-detail'};
   }
   const blockedOwner='[data-private="true"],[data-private="1"],[data-allow-download="false"],[data-allow-download="0"],'+
     '[data-download-disabled="true"],[data-download-disabled="1"],[data-drm="true"]';
@@ -74,7 +75,10 @@ async function readDouyin(expectedUrl,includeIdentity=false){
     }
     const players=all.filter(visible).map(player);
     const active=players.filter(p=>p.active);
-    const pool=active.length?active:players;
+    // The feed behind a work dialog can retain its active marker.
+    // Only prefer a visible detail player bound to the explicit modal ID.
+    const dialog=modal.length?players.filter(p=>p.detail&&p.id===expected):[];
+    const pool=dialog.length?dialog:active.length?active:players;
     const matches=expected?pool.filter(p=>p.id===expected):pool;
     if(expected&&pool.length&&!matches.length&&pool.every(p=>p.id))return {error:'changed'};
     const chosen=matches.length===1?matches[0]:pool.length===1?pool[0]:null;

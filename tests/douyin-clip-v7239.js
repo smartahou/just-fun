@@ -71,6 +71,12 @@ async function test(){
   const picked=await capture(modal,{json:sample,videos:[
     player({key:other,author:'其他作者',source:'https://douyinvod.com/not-this'}),
     player({key:id,author:' 某作者 ',title:'第一行\n 第二行'})]});
+  const overlay=host+'/jingxuan?modal_id='+id;
+  const behind=player({key:other,active:true});
+  const front=await capture(overlay,{json:sample,videos:[behind,player({key:id})]});
+  assert.equal(front.clip?.id,id,'matching modal must take priority over the still-active feed behind it');
+  assert.deepEqual(await capture(overlay,{json:sample,videos:[behind,player({key:id,locked:true})]}),{error:'restricted'});
+  assert.deepEqual(await capture(overlay,{json:sample,videos:[behind,player({key:id,hidden:true})]}),{error:'changed'});
   assert.deepEqual(picked,{clip:{id,url:work,urls:[direct],author:'某作者',title:'第一行 第二行',bitrate:800}});
   assert.deepEqual(await capture(work,{videos:[player({key:id,hidden:true}),player({key:other})]}),{error:'changed'});
   assert.deepEqual(await capture(work,{videos:[player(),player()]}),{error:'video'});

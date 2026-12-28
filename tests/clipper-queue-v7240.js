@@ -13,22 +13,23 @@ async function until(test){
   assert(test(),'expected worker progress');
 }
 function setup(){
-  const events={addListener(){}},state={},labels={},pages={},store={},submitted=[],complete=new Set();
+  const events={addListener(){}},state={},labels={},titles={},pages={},store={},submitted=[],complete=new Set();
   const menus=new Map(),installed={addListener(fn){this.install=fn;}},menu={addListener(fn){this.click=fn;}};
   let statusGate=Promise.resolve();
   const chrome={
     storage:{session:{
       get:async key=>structuredClone(key?{[key]:store[key]}:store),
-      set:async values=>Object.assign(store,structuredClone(values)),
+      set:async values=>{state.writes=(state.writes||0)+1;Object.assign(store,structuredClone(values));},
       remove:async key=>{delete store[key];},getBytesInUse:async()=>0
     }},
-    runtime:{onInstalled:installed,onMessage:events},contextMenus:{
+    runtime:{onInstalled:installed,onMessage:events,getURL:path=>'chrome-extension://test/'+path},contextMenus:{
       onClicked:menu,removeAll(done){menus.clear();done();},create(row){menus.set(row.id,row);}
     },
     action:{onClicked:events,setBadgeText:async({tabId,text})=>{labels[tabId]=text;},
-      setBadgeBackgroundColor:async()=>{},setTitle:async()=>{}},
+      setBadgeBackgroundColor:async()=>{},setTitle:async({tabId,title})=>{titles[tabId]=title;}},
     alarms:{onAlarm:events,get:async()=>true},
-    tabs:{onRemoved:events,onUpdated:events,query:async()=>state.online?[local]:[],get:async id=>pages[id]},
+    tabs:{onRemoved:events,onUpdated:events,query:async()=>state.online?[{...local,incognito:!!state.privateReader}]:[],
+      get:async id=>pages[id],create:async({url})=>{state.openedHelp=url;}},
     scripting:{executeScript:async({target:{tabId},func,args})=>{
       const answer=result=>[{result,documentId:'doc'+tabId}];
       if(func.name==='readDouyin'){
@@ -43,10 +44,11 @@ function setup(){
         state.started=true;await statusGate;
         return answer({ok:true,library:'a'.repeat(24)});
       }
-      if(action==='clip-lookup')return answer({ok:true,existing:false});
+      if(action==='clip-lookup')return answer({ok:true,existing:!!state.existing});
       if(action==='import-web'){submitted.push('article');return answer({ok:true,id:'b'.repeat(16)});}
       if(action==='saved')return answer({ok:true});
       if(action==='clip-video'){
+        if(state.busy)return answer({status:429});
         submitted.push(body.id);
         return answer({ok:true,job:body.id});
       }
@@ -65,7 +67,44 @@ function setup(){
     return worker.sendArticle({...tab},'save');
   }
   installed.install();
-  return {worker,state,submitted,pages,labels,complete,collect,menus,menu,pause:()=>{statusGate=new Promise(r=>{state.resume=r;});}};
+  return {worker,state,submitted,pages,labels,titles,complete,collect,menus,menu,pause:()=>{statusGate=new Promise(r=>{state.resume=r;});}};
+}
+async function incognitoMenu(){
+  const {worker,menu,pages,state,complete,submitted,labels,titles,collect}=setup();
+  const work='7390102030405060710';
+  const tab=pages[1]={id:1,incognito:true,url:'https://www.douyin.com/jingxuan?modal_id='+work,work};
+  const save=()=>menu.click({menuItemId:'douyin'},tab);
+  state.online=true;complete.add(work);
+  await save();
+  assert.deepEqual(submitted,[work]);
+  assert.equal(labels[1],'✓');
+  state.existing=true;
+  tab.url='https://www.douyin.com/video/'+work+'?modeFrom=';
+  await save();
+  assert.match(titles[1],/已收录/);
+  state.existing=false;
+  state.busy=true;
+  await save();
+  assert.equal(labels[1],'!');
+  state.busy=false;
+  state.online=false;
+  await save();
+  assert.equal(labels[1],'!');
+  assert.match(titles[1],/打开.*Just Fun/);
+  state.online=state.privateReader=true;
+  const article=pages[2]={id:2,incognito:true,url:'https://article.test/incognito'};
+  await worker.sendArticle(article);
+  assert.equal(labels[2],'✓');
+  assert.deepEqual(submitted,[work,'article']);
+  assert.equal(state.openedHelp,undefined);
+  await menu.click({menuItemId:'pending'},tab);
+  assert.match(state.openedHelp,/help\.html#direct$/);
+  assert.equal(state.writes,undefined,'do not put incognito data in session storage, even transiently');
+  assert.equal((await worker.queued()).length,0);
+  await collect(3);
+  await worker.flush();
+  assert.equal((await worker.queued()).length,1,'a private receiver must not drain the ordinary outbox');
+  assert.deepEqual(submitted,[work,'article']);
 }
 async function videoMenu(){
   const {menus,menu,pages,state,complete,submitted,labels}=setup();
@@ -141,7 +180,7 @@ async function backlog(){
   assert.equal((await worker.queued()).length,0);
 }
 (async()=>{
-  for(const test of [videoMenu,swipe,duplicates,offlineDuplicates,backlog]){
+  for(const test of [incognitoMenu,videoMenu,swipe,duplicates,offlineDuplicates,backlog]){
     try{await test();console.log('PASS',test.name);}
     catch(error){console.error('FAIL',test.name,error);process.exitCode=1;}
   }

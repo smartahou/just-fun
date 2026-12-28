@@ -201,14 +201,16 @@ async function call(target,action,value){
   if(!answer?.result)throw Error('changed');
   return answer.result;
 }
-async function receivers(preview=false){
+async function receivers(preview=false,privateSource=false){
   const tabs=await chrome.tabs.query({url:['http://127.0.0.1/*','http://localhost/*']});
   // A reopened app can leave the old tab connected to the same server.
   // Keep one live document per receiver, preferring the most recent.
   const matches=new Map();
-  tabs.sort((a,b)=>(b.lastAccessed||0)-(a.lastAccessed||0));
+  tabs.sort((a,b)=>Number(!!b.incognito)-Number(!!a.incognito)||(b.lastAccessed||0)-(a.lastAccessed||0));
   for(const {id,windowId,url,incognito,discarded,status} of tabs){
-    if(incognito||discarded||status!=='complete'||new URL(url).pathname!=='/')continue;
+    // An explicit private save can reach the app launched in a normal
+    // window. Normal saves and the background outbox never use private tabs.
+    if((incognito&&!privateSource)||discarded||status!=='complete'||new URL(url).pathname!=='/')continue;
     try{
       const origin=new URL(url).origin;
       const [probe]=await chrome.scripting.executeScript({target:{tabId:id},func:localReader,args:[origin,'probe']});
@@ -262,7 +264,7 @@ async function videoResult(target,key,item,restarted=false){
   const start=await call(target,'clip-video',item.clip);
   if(!start.job)return start;
   item.job=start.job;
-  await session.set({[key]:item});
+  if(key)await session.set({[key]:item});
   return videoResult(target,key,item,true);
 }
 // Match the two video slots and one book writer on the receiver. Keep
@@ -289,19 +291,26 @@ function schedule(key,item,target,mode='auto'){
   });
 }
 async function deliver(key,item,target,mode){
+  // Private actions have no storage key. They live only for this delivery
+  // and can never be replayed into another window by the ordinary outbox.
+  let saved=false;
   try{
-    if(item.expires<=Date.now()){
+    if(key&&item.expires<=Date.now()){
       await session.remove(key);
       return await problem(item,'待导入内容已过期，请在原页重新收藏');
     }
     item.library=target.library;
-    await session.set({lastLibrary:target.library,[key]:item});
+    if(key)await session.set({lastLibrary:target.library,[key]:item});
     const {video,clip}=item;
     await badge(item,'…',video?'正在导入最高码率视频':'正在保存到书架','#155783');
     const result=video?await videoResult(target,key,item):await call(target,'import-web',{...clip,quick:true});
-    if(result.status===429||result.status===409&&/正在导入|已切换/.test(result.error))return await later(item);
-    await session.remove(key);
+    if(result.status===429||result.status===409&&/正在导入|已切换/.test(result.error)){
+      if(!key)return problem(item,'暂时无法保存 · '+(result.error||'请稍后重试'));
+      return await later(item);
+    }
+    if(key)await session.remove(key);
     if(!result.ok||result.stage==='failed')return await problem(item,result.error||'未能保存，请重新采集');
+    saved=true;
     const title=video?(result.existing?'媒体库已收录此视频':'最高码率视频已存入媒体库'):
       (clip.selection?'选段已收藏':'文章已收藏')+' · 再点一次续读';
     await badge(item,'✓',title);
@@ -310,7 +319,8 @@ async function deliver(key,item,target,mode){
       else await call(target,'saved');
     }
   }catch{
-    if((await session.get(key))[key])await later(item);
+    if(!key&&!saved)await problem(item,'本机连接中断 · 请打开 Just Fun 后重试');
+    else if(key&&(await session.get(key))[key])await later(item);
     else if(mode==='read')await help('changed');
   }
 }
@@ -372,7 +382,7 @@ async function enqueue(item,target,mode){
 }
 
 async function sendArticle(tab,mode='save',selected=false,request=crypto.randomUUID()){
-  if(!tab?.id||tab.incognito||!/^https?:\/\//i.test(tab.url||''))return help('unsupported');
+  if(!tab?.id||!/^https?:\/\//i.test(tab.url||''))return help('unsupported');
   const page=new URL(tab.url);
   const video=['www.douyin.com','douyin.com'].includes(page.hostname);
   const preview=mode==='preview';
@@ -398,15 +408,17 @@ async function sendArticle(tab,mode='save',selected=false,request=crypto.randomU
   }[reason]||'页面已变化，请重试',work);
   if(video&&mode!=='save')return fail('unsupported');
   if(!preview)await badge(source,'…',video?'正在查找最高码率视频':'正在采集正文','#155783');
-  const matches=await receivers(preview);
+  const matches=await receivers(preview,tab.incognito);
   if(matches.length>1)return fail('multiple');
   const target=matches[0];
   if(!target&&preview)return fail('missing');
+  if(!target&&tab.incognito)
+    return problem(source,'请在同一浏览器打开本机 Just Fun · 普通窗口也可以。无痕内容不会暂存，请打开后重试。');
   // A known work can be checked by ID alone, even after its media URLs expire.
   if(id&&target){
     const result=await call(target,'clip-lookup',{kind:'video',id}).catch(()=>null);
     if(result?.existing){
-      await session.set({lastLibrary:target.library});
+      if(!tab.incognito)await session.set({lastLibrary:target.library});
       return badge(source,'✓','媒体库已收录此视频');
     }
   }
@@ -421,11 +433,12 @@ async function sendArticle(tab,mode='save',selected=false,request=crypto.randomU
     // transfer of a possibly changed article body or its images.
     const known=await call(target,'clip-lookup',{url:clip.url}).catch(()=>null);
     if(known?.existing){
-      await session.set({lastLibrary:target.library});
+      if(!tab.incognito)await session.set({lastLibrary:target.library});
       await badge(source,'✓','文章已收藏 · 再点一次续读');
       return reveal(target,'open',known.id);
     }
   }
+  if(tab.incognito)return deliver(null,{...source,video,clip},target,mode);
   const library=target?.library||(await session.get('lastLibrary')).lastLibrary||'';
   await enqueue({...source,library,video,clip},target,mode);
 }
@@ -443,7 +456,7 @@ chrome.runtime.onInstalled.addListener(()=>{
 });
 chrome.contextMenus.onClicked.addListener((info,tab)=>{
   if(info.menuItemId==='douyin')return collect(tab,'save');
-  if(info.menuItemId==='pending')return help('pending');
+  if(info.menuItemId==='pending')return help(tab?.incognito?'direct':'pending');
   if(['read','preview'].includes(info.menuItemId))return collect(tab,info.menuItemId,!!info.selectionText);
 });
 chrome.alarms.onAlarm.addListener(event=>{if(event.name===alarm)void flush();});
@@ -454,7 +467,7 @@ chrome.tabs.onUpdated.addListener((tabId,change,tab)=>{
     void chrome.action.setBadgeText({tabId,text:''}).catch(()=>{});
     void chrome.action.setTitle({tabId,title:chrome.runtime.getManifest().action.default_title}).catch(()=>{});
   }
-  if(change.status==='complete'&&/^http:\/\/(?:127\.0\.0\.1|localhost)(?::\d+)?\/(?:[?#]|$)/.test(tab.url||''))void flush();
+  if(!tab.incognito&&change.status==='complete'&&/^http:\/\/(?:127\.0\.0\.1|localhost)(?::\d+)?\/(?:[?#]|$)/.test(tab.url||''))void flush();
 });
 chrome.runtime.onMessage.addListener((message,sender,reply)=>{
   if(sender.url===chrome.runtime.getURL('popup.html')&&message.capture){
@@ -463,7 +476,7 @@ chrome.runtime.onMessage.addListener((message,sender,reply)=>{
     // copy of popup.html opened as a normal tab or a navigated source.
     if(sender.tab||!Number.isInteger(tabId)||typeof request!=='string')return;
     chrome.tabs.get(tabId).then(tab=>{
-      if(!tab.active||tab.incognito||!/^https?:\/\//i.test(tab.url||'')){
+      if(!tab.active||!/^https?:\/\//i.test(tab.url||'')){
         reply(false);return;
       }
       reply(true);

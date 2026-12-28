@@ -81,12 +81,25 @@ def popup_text(source, worker, retry=False):
         cdp.detach()
 
 
+def observe_actions(worker):
+    # Observe native events only. Do not call the worker's collection functions.
+    worker.evaluate("""() => {
+      globalThis.observedClicks = [];
+      globalThis.activatedTabs = [];
+      chrome.runtime.onMessage.addListener((message,sender) => {
+        if(sender.url===chrome.runtime.getURL('popup.html') && message.capture)
+          chrome.tabs.get(message.tabId).then(tab => observedClicks.push(tab.url));
+      });
+      chrome.tabs.onActivated.addListener(({tabId}) => activatedTabs.push(tabId));
+    }""")
+
+
 def trigger(source, worker, expected='✓', retry=False):
     # No source host permissions. Navigation to the other origin must also
     # revoke the previous activeTab grant, even when reusing the same tab.
-    tab_id, url = worker.evaluate("""async () => {
+    tab_id, url, private = worker.evaluate("""async () => {
       const [tab] = await chrome.tabs.query({active:true,lastFocusedWindow:true});
-      return [tab.id,tab.url ?? null];
+      return [tab.id,tab.url ?? null,tab.incognito];
     }""")
     assert url is None, url
     # Playwright keyboard.press alone misses the browser-level accelerator.
@@ -111,6 +124,8 @@ def trigger(source, worker, expected='✓', retry=False):
         source.wait_for_timeout(100)
     assert granted == source.url and clicks == [source.url] and badge == expected, state
     content = popup_text(source, worker, retry)
+    if private:
+        assert '无痕' in content and '待导入' not in content, content
     if retry:
         assert worker.evaluate('observedClicks') == [source.url, source.url]
         print('retry popup', content, flush=True)
@@ -162,16 +177,7 @@ def exercise(context, root, origin, library):
     source = context.new_page()
     source.goto(ARTICLE)
     source.bring_to_front()
-    # Observe native events only. Do not call the worker's collection functions.
-    worker.evaluate("""() => {
-      globalThis.observedClicks = [];
-      globalThis.activatedTabs = [];
-      chrome.runtime.onMessage.addListener((message,sender) => {
-        if(sender.url===chrome.runtime.getURL('popup.html') && message.capture)
-          chrome.tabs.get(message.tabId).then(tab => observedClicks.push(tab.url));
-      });
-      chrome.tabs.onActivated.addListener(({tabId}) => activatedTabs.push(tabId));
-    }""")
+    observe_actions(worker)
     with app.expect_request('**/api/reading/import-web') as saved:
         assert '文章已收藏' in trigger(source, worker)
     payload = saved.value.post_data_json
@@ -212,6 +218,93 @@ def exercise(context, root, origin, library):
     assert not unexpected, unexpected
 
 
+def exercise_private(context, root, origin, library):
+    # Enable incognito through the browser UI in a disposable profile.
+    worker = context.service_workers[0] if context.service_workers else context.wait_for_event('serviceworker')
+    extension_id = worker.evaluate('chrome.runtime.id')
+    configure_shortcut(context)
+    settings = context.new_page()
+    settings.goto('chrome://extensions/')
+    developer = settings.locator('#devMode').first
+    if developer.get_attribute('aria-checked') != 'true':
+        developer.click()
+    expect(developer).to_have_attribute('aria-checked', 'true')
+    settings.goto('chrome://extensions/?id=' + extension_id)
+    allow = settings.locator('#allow-incognito cr-toggle')
+    with context.expect_event('serviceworker') as restarted:
+        allow.click()
+    expect(allow).to_have_attribute('aria-checked', 'true')
+    settings.close()
+    worker = restarted.value
+    assert worker.evaluate('chrome.extension.isAllowedIncognitoAccess()')
+    observe_actions(worker)
+    # Use Chromium's own incognito window. A second Playwright profile is
+    # a different off-the-record partition, outside this extension's scope.
+    with context.expect_page():
+        window_id = worker.evaluate("chrome.windows.create({incognito:true,url:'about:blank'}).then(w=>w.id)")
+    work = '7390102030405060710'
+    modal = DISCOVER + '?modal_id=' + work
+    detail = 'https://www.douyin.com/video/' + work + '?modeFrom='
+    direct_id = '7390102030405060711'
+    direct = 'https://www.douyin.com/video/' + direct_id + '?modeFrom='
+
+    def intercept(route):
+        if route.request.url in (modal, detail, direct):
+            item = direct_id if route.request.url == direct else work
+            metadata = {**VIDEO, 'aweme_id': item}
+            background = ('<div data-e2e="feed-active-video" data-aweme-id="111"><video></video></div>'
+                          if route.request.url == modal else '')
+            route.fulfill(content_type='text/html', body=(
+                f'{background}<div data-e2e="video-detail" data-aweme-id="{item}"><video></video></div>'
+                f'<script type="application/json">{json.dumps(metadata)}</script>'))
+        elif route.request.url.startswith((origin + '/', 'chrome-extension://')):
+            route.continue_()
+        else:
+            route.abort()
+
+    def open_source(url):
+        with context.expect_page() as opened:
+            worker.evaluate("windowId=>chrome.tabs.create({windowId,url:'about:blank'})", window_id)
+        source = opened.value
+        source.goto(url)
+        source.bring_to_front()
+        assert worker.evaluate("chrome.tabs.query({active:true,lastFocusedWindow:true}).then(ts=>ts[0].incognito)")
+        worker.evaluate("observedClicks.length=activatedTabs.length=0")
+        return source
+
+    context.route('**/*', intercept)
+    # No receiver. The panel should explain how to retry, never send an
+    # incognito URL into the regular browser session's automatic outbox.
+    before = worker.evaluate('chrome.storage.session.get(null)')
+    assert '打开本机 Just Fun' in trigger(open_source(modal), worker, '!')
+    app = context.new_page()
+    app.goto(origin + '/')
+    app.wait_for_function("document.documentElement.dataset.jfQuickClip==='1' && !document.body.classList.contains('jfBooting')")
+    source = open_source(modal)
+    with app.expect_request('**/api/reading/clip-video') as saved:
+        assert '最高码率视频已存入媒体库' in trigger(source, worker)
+    payload = saved.value.post_data_json
+    assert payload['id'] == work and payload['bitrate'] == 11000 and payload['urls'] == [CDN + 'high-b'], payload
+    [movie] = library.glob('*' + work + '*.mp4')
+    assert sha(movie) == sha(root / 'fixture.mp4')
+    # The same recording in a separate private detail tab should deduplicate.
+    assert '已收录' in trigger(open_source(detail), worker)
+    # A fresh detail URL can also save directly to an incognito app tab.
+    app.close()
+    private_app = open_source(origin + '/')
+    private_app.wait_for_function("document.documentElement.dataset.jfQuickClip==='1' && !document.body.classList.contains('jfBooting')")
+    source = open_source(direct)
+    with private_app.expect_request('**/api/reading/clip-video') as saved:
+        assert '最高码率视频已存入媒体库' in trigger(source, worker)
+    payload = saved.value.post_data_json
+    assert payload['id'] == direct_id and payload['bitrate'] == 11000 and payload['urls'] == [CDN + 'high-b'], payload
+    [movie] = library.glob('*' + direct_id + '*.mp4')
+    assert sha(movie) == sha(root / 'fixture.mp4')
+    assert worker.evaluate('chrome.storage.session.get(null)') == before
+    worker.evaluate('id=>chrome.windows.remove(id)', window_id)
+    print('PASS private browser action, no receiver, ordinary/private receivers, highest MP4, duplicate detail and no outbox')
+
+
 if __name__ == '__main__':
     with TemporaryDirectory(prefix='jf-architecture-test-native-action-') as tmp, sync_playwright() as pw:
         root = Path(tmp)
@@ -236,12 +329,13 @@ if __name__ == '__main__':
             assert manifest['host_permissions'] == ['http://127.0.0.1/*', 'http://localhost/*']
             assert 'activeTab' in manifest['permissions'] and 'tabs' not in manifest['permissions']
             assert not manifest.get('optional_host_permissions')
-            with pw.chromium.launch_persistent_context(
-                root / 'profile', channel='chromium', headless=True,
-                args=['--no-sandbox', '--disable-background-networking', '--disable-extensions-except=' + str(ext),
-                      '--load-extension=' + str(ext), '--host-resolver-rules=MAP * ~NOTFOUND, EXCLUDE localhost, EXCLUDE 127.0.0.1']
-            ) as context:
-                exercise(context, root, origin, library)
+            args = ['--no-sandbox', '--disable-background-networking', '--disable-extensions-except=' + str(ext),
+                    '--load-extension=' + str(ext), '--host-resolver-rules=MAP * ~NOTFOUND, EXCLUDE localhost, EXCLUDE 127.0.0.1']
+            for test in (exercise, exercise_private):
+                with pw.chromium.launch_persistent_context(
+                    root / test.__name__, channel='chromium', headless=True, args=args
+                ) as context:
+                    test(context, root, origin, library)
         finally:
             stop(proc, log)
     print('PASS original ZIP, native Chromium action, activeTab grant and revocation, quiet EPUB and highest-only feed MP4')
