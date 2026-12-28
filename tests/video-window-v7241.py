@@ -42,30 +42,28 @@ def fast_landing(page):
 
 
 def steady_drag(page):
-    # Warm the first landing so predicting the third does not depend on
-    # disk speed. The next two landings still use distinct, cold HTTP URLs.
-    page.evaluate("()=>jump(extent*.68)")
-    page.wait_for_function("ready()")
-    page.evaluate("()=>jump(extent*.63)")
-    page.wait_for_function("ready() && !document.querySelector('#grid.jfVideoJump')")
-    cutoff = page.evaluate("""async()=>{
+    # Hold only the idle timer between steps. On slow runners a frame can
+    # exceed 90ms, which correctly ends a real drag before the next jump.
+    # fast_landing separately checks that idle recovery runs on its own.
+    warmed, reused, copies = page.evaluate("""async()=>{
         performance.clearResourceTimings();
         await jump(extent*.68);
-        await new Promise(requestAnimationFrame);
+        clearTimeout(jfCoverVirtualState.settle);
+        await Promise.all(covers().map(img=>img.decode()));
         await jump(extent*.73);
-        await new Promise(requestAnimationFrame);
-        const cutoff=performance.now();
+        clearTimeout(jfCoverVirtualState.settle);
+        const ahead=[...jfCoverVirtualState.started.values()];
+        await Promise.all(ahead.map(img=>img.decode()));
+        const before=new Set(performance.getEntriesByType('resource').map(e=>e.name));
         await jump(extent*.78);
-        return cutoff;
+        const landed=visible();
+        await Promise.all(landed.map(img=>img.decode()));
+        return [landed.filter(img=>before.has(img.src)).length,
+                ahead.length>0&&ahead.every(img=>landed.includes(img)),
+                landed.some(img=>performance.getEntriesByName(img.src,'resource').length>1)];
     }""")
-    page.wait_for_function('ready()')
-    warmed, copies = page.evaluate("""cutoff=>{
-        const loads=visible().map(img=>performance.getEntriesByName(img.src,'resource'));
-        return [loads.filter(group=>group.some(e=>e.startTime<cutoff)).length,
-                loads.some(group=>group.length>1)];
-    }""", cutoff)
-    print('steady drag, already started', warmed, flush=True)
-    assert 0 < warmed <= 6 and not copies
+    print('steady drag, already started', warmed, 'nodes reused', reused, flush=True)
+    assert 0 < warmed <= 6 and reused and not copies
 
 
 def exercise(page, origin):
