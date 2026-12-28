@@ -124,6 +124,10 @@ def trigger(source, worker, expected='✓', retry=False):
         source.wait_for_timeout(100)
     assert granted == source.url and clicks == [source.url] and badge == expected, state
     content = popup_text(source, worker, retry)
+    if '/video/' in source.url:
+        assert '打开作品详情' not in content, content
+        if '不允许下载' in content:
+            assert '重试' not in content, content
     if private:
         assert '无痕' in content and '待导入' not in content, content
     if retry:
@@ -216,6 +220,84 @@ def exercise(context, root, origin, library):
     assert '同一浏览器' in trigger(source, worker, '…')
     assert worker.evaluate('queued().then(items=>items.length)') == 1
     assert not unexpected, unexpected
+
+
+def exercise_detail(context, root, origin, library):
+    # The first detail response is consumed by the web player. Repeating
+    # the very same request can return HTTP 200 with a zero-length body.
+    worker = context.service_workers[0] if context.service_workers else context.wait_for_event('serviceworker')
+    configure_shortcut(context)
+    observe_actions(worker)
+    site = 'https://www.douyin.com'
+    detail = site + '/aweme/v1/web/aweme/detail/?aweme_id='
+    allowed, denied, missing, invalid, stale = [str(7390102030405060720 + i) for i in range(5)]
+    seen = set()
+
+    def intercept(route):
+        url = route.request.url
+        if url.startswith((origin + '/', 'chrome-extension://')):
+            route.continue_()
+        elif url.startswith(site + '/video/'):
+            route.fulfill(content_type='text/html', body="""
+              <div data-e2e="video-detail"><div data-e2e="player-container"><video></video></div></div>
+              <script>
+              fetch('/aweme/v1/web/aweme/detail/?aweme_id='+location.pathname.split('/').pop())
+                .then(r=>r.json()).then(({aweme_detail:w})=>{
+                  const awemeInfo={awemeId:w.aweme_id,desc:w.desc,download:{allowDownload:w.video_control.allow_download},
+                    authenticationToken:'not-for-export',video:{bitRateList:w.video.bit_rate.map(s=>({
+                      bitRate:s.bit_rate,playAddr:s.play_addr.url_list.map(src=>({src})),playerAccessKey:'private'
+                    }))}};
+                  const player=document.querySelector('[data-e2e="player-container"]');
+                  player.__reactFiber$fixture={return:{return:{memoizedProps:{awemeInfo}}}};
+                  window.ready=true;
+                });
+              </script>""")
+        elif url.startswith(detail):
+            item = url[len(detail):]
+            if item in seen:
+                route.fulfill(status=200, body='')
+                return
+            seen.add(item)
+            high = [] if item == invalid else [CDN + 'high-a', CDN + 'high-b']
+            variants = [{'bit_rate': rate, 'play_addr': {'url_list': addresses}}
+                        for rate, addresses in [(900, [CDN + 'low']), (11000, high), (1800, [CDN + 'medium'])]]
+            route.fulfill(json={'aweme_detail': {
+                'aweme_id': allowed if item == stale else item, 'desc': '春日样片',
+                'video_control': {'allow_download': item != denied},
+                'video': {'bit_rate': [] if item == missing else variants}}})
+        else:
+            route.abort()
+
+    context.route('**/*', intercept)
+    app = context.new_page()
+    app.goto(origin + '/')
+    app.wait_for_function("document.documentElement.dataset.jfQuickClip==='1' && !document.body.classList.contains('jfBooting')")
+
+    def run(item, badge='!'):
+        source = context.new_page()
+        source.goto(site + '/video/' + item)
+        source.wait_for_function('window.ready')
+        source.bring_to_front()
+        worker.evaluate("observedClicks.length=activatedTabs.length=0")
+        return trigger(source, worker, badge)
+
+    (root / 'requests').touch()
+    before = (root / 'requests').read_text().splitlines()
+    assert '不允许下载' in run(denied)
+    assert '未提供码率' in run(missing)
+    assert '最高码率地址不可用' in run(invalid)
+    assert '已变化' in run(stale)
+    assert (root / 'requests').read_text().splitlines() == before
+    assert not worker.evaluate('queued()')
+    with app.expect_request('**/api/reading/clip-video') as saved:
+        assert '已存入媒体库' in run(allowed, '✓')
+    payload = saved.value.post_data_json
+    assert payload['id'] == allowed and payload['bitrate'] == 11000 and payload['urls'] == [CDN + 'high-b', CDN + 'high-a'], payload
+    assert 'private' not in str(payload) and 'not-for-export' not in str(payload)
+    assert (root / 'requests').read_text().splitlines() == before + [CDN + 'high-b']
+    [movie] = library.glob('*' + allowed + '*.mp4')
+    assert sha(movie) == sha(root / 'fixture.mp4')
+    print('PASS rendered player, empty repeated detail, denied, missing, invalid, stale and highest MP4')
 
 
 def exercise_private(context, root, origin, library):
@@ -331,7 +413,7 @@ if __name__ == '__main__':
             assert not manifest.get('optional_host_permissions')
             args = ['--no-sandbox', '--disable-background-networking', '--disable-extensions-except=' + str(ext),
                     '--load-extension=' + str(ext), '--host-resolver-rules=MAP * ~NOTFOUND, EXCLUDE localhost, EXCLUDE 127.0.0.1']
-            for test in (exercise, exercise_private):
+            for test in (exercise, exercise_detail, exercise_private):
                 with pw.chromium.launch_persistent_context(
                     root / test.__name__, channel='chromium', headless=True, args=args
                 ) as context:

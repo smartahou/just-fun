@@ -35,7 +35,7 @@ function player({key,vid,active,hidden,source=direct,alternates=[],link,locked,d
     querySelectorAll:selector=>selector==='source[src]'?alternates.map(src=>({src})):[]
   });
 }
-async function capture(url,{expected=url,videos=[player()],json=[],login=false,disabled=false,title='示例作品 - 抖音',resources=[],request,includeIdentity=false}={}){
+async function capture(url,{expected=url,videos=[player()],json=[],login=false,disabled=false,title='示例作品 - 抖音',resources=[],request,includeIdentity=false,rendered=null}={}){
   const document={
     title,body:node(),querySelector:selector=>disabled&&selector.includes('video-download')?node():null,
     querySelectorAll:selector=>{
@@ -52,7 +52,17 @@ async function capture(url,{expected=url,videos=[player()],json=[],login=false,d
     performance:{getEntriesByType:kind=>kind==='resource'?resources.map(name=>({name})):[]},
     getComputedStyle:()=>({display:'block',visibility:'visible',opacity:'1'})
   });
-  return JSON.parse(JSON.stringify(await inject(expected,includeIdentity)));
+  return JSON.parse(JSON.stringify(await inject(expected,includeIdentity,rendered)));
+}
+function project(workData,expected=id){
+  const container=node({},{
+    closest:()=>null,querySelector:()=>node(),
+    __reactFiber$test:{return:{memoizedProps:{awemeInfo:workData}}}
+  });
+  const run=vm.runInNewContext('('+worker.readDouyinPlayer.toString()+')',{
+    location:{origin:host},document:{querySelectorAll:()=>[container]},innerWidth:1280,innerHeight:800
+  });
+  return JSON.parse(JSON.stringify(run(expected)));
 }
 async function test(){
   assert.equal(parse(work+'/'),id);
@@ -127,6 +137,39 @@ async function test(){
   for(const script of [inline('other',route),inline('_ROUTER_DATA',route,';alert(1);'),inline('_ROUTER_DATA','makeData()')]){
     assert.deepEqual(await capture(work,{json:[script]}),{error:'quality'});
   }
+  // A player projection alone must not authorize a different work or
+  // private video, and cannot override a restricted or higher public tier.
+  const rendered={awemeId:id,download:{allowDownload:true},video:{bitRateList:[
+    {bitRate:750,playAddr:[{src:cdn(2)},{src:cdn(5)}]}]}};
+  assert.deepEqual((await capture(work,{rendered})).clip?.urls,[cdn(5),cdn(2)]);
+  assert.equal((await capture(work,{rendered,json:sample})).clip.bitrate,800);
+  assert.deepEqual(await capture(work,{rendered:{...rendered,awemeId:other}}),{error:'changed'});
+  assert.deepEqual(await capture(work,{rendered:{...rendered,download:{}}}),{error:'quality'});
+  assert.deepEqual(await capture(work,{rendered:{...rendered,download:{allowDownload:false}},json:sample}),{error:'restricted'});
+  assert.deepEqual(await capture(work,{rendered,json:[JSON.stringify({...details,download:{allowDownload:false}})]}),{error:'restricted'});
+  assert.deepEqual(await capture(work,{rendered,json:[JSON.stringify({...details,isFriendLimit:true})]}),{error:'restricted'});
+  assert.deepEqual(await capture(work,{rendered,json:[JSON.stringify(video(rate(2000,[])))]}),{error:'quality'});
+  const mounted={...rendered,authenticationToken:'secret',video:{bitRateList:[
+    {bitRate:500,playAddr:[{src:cdn(1)}]},
+    {bitRate:750,playerAccessKey:'secret',playAddr:[{src:cdn(2),urlExpire:Date.now()-3000}]}
+  ]}};
+  assert.deepEqual(await capture(work,{rendered:project(mounted)}),{error:'quality'});
+  assert(!JSON.stringify(project(mounted)).includes('secret'));
+  for(const fields of [{private:true},{status:{is_private:true}},{video_control:{allow_download:false}},
+    {download:{allowDownload:true,canDownload:false}},{aweme_control:{is_drm:true}},{isPrivate:true},{status:{privateStatus:1}},{isFriendLimit:true},
+    {videoControl:{allowDownload:false}},{video:{bitRateList:[{bitRate:750,playAddr:[{src:cdn(2),isDrm:true}]}]}}]){
+    const projection=project({...mounted,...fields});
+    assert(!projection.video);
+    assert.deepEqual(await capture(work,{rendered:projection,json:sample}),{error:'restricted'});
+  }
+  const otherAddress=project({...mounted,video:{bitRateList:[{bitRate:780,
+    playAddr:{urlList:[{url:cdn(2)}, {url:cdn(3)}]}}]}});
+  assert.deepEqual((await capture(work,{rendered:otherAddress})).clip?.urls,[cdn(3),cdn(2)]);
+  const deniedPlayer=project({...mounted,download:{allowDownload:false}});
+  assert(!deniedPlayer.video);
+  assert.deepEqual(await capture(work,{rendered:deniedPlayer,includeIdentity:true}),{error:'disabled'});
+  assert.deepEqual(await capture(work,{rendered:project(mounted,other)}),{error:'changed'});
+  console.log('PASS rendered player and public metadata agree on identity, restrictions and highest tier');
   const arrayStream={item_id:id,video:{bit_rate_list:[{bitRate:1400,playAddr:[{src:cdn(3)},{url:cdn(4)}]}]}};
   const arrayData=JSON.stringify(arrayStream).replace('"'+id+'"',id);
   assert.deepEqual((await capture(work,{json:[arrayData,...sample]})).clip.urls,[cdn(4),cdn(3)]);
@@ -135,10 +178,10 @@ async function test(){
   assert.deepEqual((await directList([cdn(1),cdn(2)])).clip.urls,[cdn(2),cdn(1)]);
   assert.deepEqual(await directList([{src:cdn(8),isDrm:true}]),{error:'restricted'});
   assert.deepEqual(await directList([{src:cdn(8),downloadDisabled:true}]),{error:'restricted'});
-  assert.deepEqual(await directList(['https://example.test/invalid']),{error:'quality',id});
+  assert.deepEqual(await directList(['https://example.test/invalid']),{error:'quality',id,reason:'address'});
   const expiredSrc={src:cdn(6),urlExpire:Date.now()-5000};
   assert.deepEqual((await directList([expiredSrc,cdn(7)])).clip.urls,[cdn(7)]);
-  assert.deepEqual(await directList([expiredSrc]),{error:'quality',id});
+  assert.deepEqual(await directList([expiredSrc]),{error:'quality',id,reason:'address'});
   const playApi={itemId:id,video:{bitRateList:[{bitRate:1000,playApi:{srcList:[cdn(1),cdn(3)]}}]}};
   assert.deepEqual((await capture(work,{json:[JSON.stringify(playApi)]})).clip.urls,[cdn(3),cdn(1)]);
   const denied=JSON.stringify({...details,videoControl:{allowDownload:false}});

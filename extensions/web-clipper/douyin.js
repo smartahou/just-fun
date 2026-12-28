@@ -12,10 +12,73 @@ function jfDouyinPage(value){
   }catch{return '';}
 }
 
+// A detail request can be single-use. The mounted player already holds
+// its public renditions, even when the document contains no video JSON.
+// Run only on a user gesture. No hooks, globals, storage or network calls.
+// This is page-controlled data. Return a bounded projection, never props,
+// and let the isolated reader check the document, work and CDN again.
+function readDouyinPlayer(expectedId){
+  if(!['https://www.douyin.com','https://douyin.com'].includes(location.origin))return;
+  const candidates=document.querySelectorAll('[data-e2e="player-container"]');
+  let mismatch=false;
+  for(const node of candidates){
+    if(!node.querySelector('video')||node.closest('[hidden],[inert],[aria-hidden="true"]'))continue;
+    const rect=node.getBoundingClientRect();
+    if(!rect.width||!rect.height||rect.bottom<=0||rect.right<=0||rect.top>=innerHeight||rect.left>=innerWidth)continue;
+    if(!expectedId&&!node.closest('[data-e2e="feed-active-video"]'))continue;
+    const key=Object.keys(node).find(k=>k.startsWith('__reactFiber$'));
+    if(!key)continue;
+    let fiber=node[key];
+    for(let i=0;fiber&&i<12;i++,fiber=fiber.return){
+      const work=fiber.memoizedProps?.awemeInfo;
+      if(!work||typeof work.awemeId!=='string'||!/^\d{1,24}$/.test(work.awemeId))continue;
+      if(expectedId&&work.awemeId!==expectedId){mismatch=true;break;}
+      const result={awemeId:work.awemeId};
+      const yes=x=>x===true||x===1||x==='1'||x==='true';
+      const no=x=>x===false||x===0||x==='0'||x==='false';
+      const allowed=work.download?.allowDownload;
+      if(no(allowed))return {...result,download:{allowDownload:false}};
+      // Reject conflicting flags before discarding the rest of the object.
+      const restricted=o=>o&&([o.allow_download,o.allowDownload,o.can_download,o.canDownload].some(no)||
+        [o.private,o.is_private,o.isPrivate,o.is_secret,o.isSecret,o.prevent_download,o.preventDownload,
+          o.download_disabled,o.downloadDisabled,o.is_drm,o.isDrm,o.encrypted,o.is_encrypted,o.isEncrypted,
+          o.isFriendLimit,o.isProhibited].some(yes)||o.private_status>0||o.privateStatus>0||o.drm_info||o.drmInfo);
+      const blocked={...result,error:'restricted'};
+      if(yes(work.download?.prevent)||[work,work.status,work.download,work.video,work.videoControl,
+        work.video_control,work.awemeControl,work.aweme_control].some(restricted))
+        return blocked;
+      const list=work.video?.bitRateList;
+      if(allowed!==true||!Array.isArray(list)||list.length>64)return result;
+      const bitRateList=[];
+      for(const stream of list){
+        if(restricted(stream)||restricted(stream?.playAddr))return blocked;
+        const bitRate=Number(stream?.bitRate);
+        if(!Number.isFinite(bitRate)||bitRate<=0)continue;
+        // Preserve a missing top tier, so it cannot promote a lower one.
+        const playAddr=[];
+        const sources=stream.playAddr?.urlList??stream.playAddr?.url_list??stream.playAddr;
+        if(Array.isArray(sources)){
+          for(const addr of sources.slice(0,8)){
+            if(restricted(addr))return blocked;
+            const src=typeof addr==='string'?addr:addr?.src??addr?.url;
+            const urlExpire=Number(addr?.urlExpire??addr?.url_expire);
+            playAddr.push({src:typeof src==='string'&&src.length<=4096?src:'',urlExpire:urlExpire||0});
+          }
+        }
+        bitRateList.push({bitRate,playAddr});
+      }
+      const text=x=>typeof x==='string'?x.slice(0,512):'';
+      return {...result,download:{allowDownload:true},video:{bitRateList},
+        desc:text(work.desc),author:{nickname:text(work.authorInfo?.nickname)}};
+    }
+  }
+  if(mismatch)return {error:'changed'};
+}
+
 // chrome.scripting serializes this function alone into the isolated world.
 // A previously loaded public detail request can only be reused on this
 // origin for this exact work. Its URL never leaves the injected function.
-async function readDouyin(expectedUrl,includeIdentity=false){
+async function readDouyin(expectedUrl,includeIdentity=false,rendered=null){
   if(location.href!==expectedUrl)return {error:'changed'};
   const page=new URL(location.href);
   if(page.protocol!=='https:'||page.port||page.username||page.password||
@@ -95,6 +158,9 @@ async function readDouyin(expectedUrl,includeIdentity=false){
   const start=identify();
   if(start.error)return start;
   const {video,root,id}=start;
+  if(rendered&&rendered.awemeId!==id)return {error:'changed'};
+  if(rendered?.download?.allowDownload===false)
+    return {error:includeIdentity?'disabled':'restricted'};
 
   // Work IDs are frequently larger than Number.MAX_SAFE_INTEGER.
   function parse(raw){
@@ -197,7 +263,7 @@ async function readDouyin(expectedUrl,includeIdentity=false){
     return data&&([data.allow_download,data.allowDownload,data.can_download,data.canDownload].some(no)||
       [data.private,data.is_private,data.isPrivate,data.is_secret,data.isSecret,data.prevent_download,data.preventDownload,
         data.download_disabled,data.downloadDisabled,data.is_drm,data.isDrm,data.encrypted,data.is_encrypted,data.isEncrypted].some(yes)||
-      Number(data.private_status??data.privateStatus)>0||data.drm_info||data.drmInfo);
+      [data.isFriendLimit,data.isProhibited].some(yes)||Number(data.private_status??data.privateStatus)>0||data.drm_info||data.drmInfo);
   }
   function variants(v){
     return [v?.bit_rate,v?.bitRate,v?.bitRateList,v?.bit_rate_list].filter(Array.isArray).flat();
@@ -222,9 +288,11 @@ async function readDouyin(expectedUrl,includeIdentity=false){
   const streamBlocked=stream=>restricted(stream)||addresses(stream).some(addr=>visitAddress(addr));
   function blocked(entry){
     const v=entry.video;
-    return [entry,entry.status,entry.video_control,entry.videoControl,entry.aweme_control,entry.awemeControl].some(restricted)||
+    return [entry,entry.status,entry.download,entry.video_control,entry.videoControl,entry.aweme_control,entry.awemeControl].some(restricted)||
       streamBlocked(v)||variants(v).some(streamBlocked);
   }
+  if(rendered&&(rendered.error==='restricted'||blocked(rendered)))return {error:'restricted'};
+  if(rendered?.download?.allowDownload===true)details.push(rendered);
   if(details.some(blocked))return {error:'restricted'};
   const url=detailUrl();
   // A feed can have just a work ID and a blob player. Read the matching
@@ -263,7 +331,12 @@ async function readDouyin(expectedUrl,includeIdentity=false){
     }
   }
   if(!video&&!details.some(entry=>entry.video))return {error:'video'};
-  const quality=()=>includeIdentity===true?{error:'quality',id}:{error:'quality'};
+  function quality(){
+    if(!includeIdentity)return {error:'quality'};
+    const result={error:'quality',id};
+    if(path)result.reason=bitrate?'address':'rates';
+    return result;
+  }
   if(!bitrate)return quality();
   const urls=new Set();
   // Only explicit Unix times are unambiguous. A short TTL is not a date.

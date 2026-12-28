@@ -2,7 +2,7 @@
   "manifest_version": 3,
   "name": "Just Fun · 一键收藏",
   "description": "点击收藏网页正文、选段或抖音最高码率视频到本机 Just Fun，右键可预览或直接阅读。",
-  "version": "2.1.1",
+  "version": "2.1.2",
   "minimum_chrome_version": "106",
   "permissions": ["activeTab", "scripting", "storage", "contextMenus", "alarms"],
   "host_permissions": ["http://127.0.0.1/*", "http://localhost/*"],

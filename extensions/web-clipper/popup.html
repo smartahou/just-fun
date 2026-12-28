@@ -22,7 +22,8 @@
     #symbol{flex:none;display:grid;place-items:center;width:38px;height:38px;color:var(--tint);background:var(--surface);border:1px solid var(--line);border-radius:50%}
     #symbol svg{width:21px;height:21px}
     [data-state=saved] #symbol{color:var(--ok)}
-    [data-state=error] #symbol,[data-state=queued] #symbol{color:var(--warn)}
+    :is([data-state=error],[data-state=queued],[data-state=disabled]) #symbol{color:var(--warn)}
+    [data-state=disabled] main{align-items:center}
     [data-state=busy] #symbol svg{animation:spin 1s linear infinite}
     @keyframes spin{to{transform:rotate(360deg)}}
     h1,p{margin:0;overflow-wrap:anywhere}

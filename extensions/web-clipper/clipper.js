@@ -184,7 +184,7 @@ async function paint({tabId,fingerprint,request},source,text,title,color,work){
       if(source.clip.bitrate)title+=' · '+Math.round(source.clip.bitrate/1000)+' kbps';
       if(source.clip.title)title+=' · '+source.clip.title.slice(0,48);
     }
-    const state=text==='✓'?'saved':text==='!'?'error':color==='#885711'?'queued':'busy';
+    const state=text==='✓'?'saved':text==='!'?(source.disabled?'disabled':'error'):color==='#885711'?'queued':'busy';
     if(text)notifyPanel(request,state,title,text,work);
     await Promise.all([chrome.action.setBadgeBackgroundColor({tabId,color}),
       chrome.action.setTitle({tabId,title}),chrome.action.setBadgeText({tabId,text})]);
@@ -387,9 +387,23 @@ async function sendArticle(tab,mode='save',selected=false,request=crypto.randomU
   const video=['www.douyin.com','douyin.com'].includes(page.hostname);
   const preview=mode==='preview';
   const id=video&&jfDouyinPage(tab.url);
-  const capture=()=>chrome.scripting.executeScript({
-    target:{tabId:tab.id},func:video?readDouyin:readArticle,args:video?[tab.url,true]:[tab.url]
-  }).then(rows=>rows[0]?.result,()=>({error:'unsupported'}));
+  const capture=async()=>{
+    const target={tabId:tab.id};
+    let player;
+    if(video){
+      const [row]=await chrome.scripting.executeScript({
+        target,world:'MAIN',func:readDouyinPlayer,args:[id]
+      }).catch(()=>[]);
+      // Never carry a player's data across a navigation, even a reload.
+      if(row?.documentId){
+        target.documentIds=[row.documentId];
+        player=row.result;
+      }
+    }
+    return chrome.scripting.executeScript({
+      target,func:video?readDouyin:readArticle,args:video?[tab.url,true,player??null]:[tab.url]
+    }).then(rows=>rows[0]?.result,()=>({error:'unsupported'}));
+  };
   // Freeze a selection or identify the feed item at click time. Probing a
   // sleeping reader first can capture the next work at the very same URL.
   const early=!id&&!preview&&(!video||mode==='save')?capture():null;
@@ -397,6 +411,8 @@ async function sendArticle(tab,mode='save',selected=false,request=crypto.randomU
   const source={tabId:tab.id,fingerprint:await digest(tab.url),request};
   const fail=(reason,work)=>mode!=='save'?help(reason):problem(source,{
     quality:'未找到最高码率视频 · 请等作品加载完成，或打开作品详情页重试',
+    rates:'当前页面未提供码率 · 请刷新页面，等视频开始播放后重试',
+    address:'最高码率地址不可用 · 请刷新页面后重试，不会改存低清版本',
     video:'未识别到当前视频 · 请打开单条作品，开始播放后重试',
     restricted:'此作品受限制或不允许下载',
     verification:'抖音需要验证 · 请在原页完成验证，播放作品后再试',
@@ -423,8 +439,13 @@ async function sendArticle(tab,mode='save',selected=false,request=crypto.randomU
     }
   }
   const payload=await (early||capture());
-  if(!payload?.clip)return fail(payload?.error||(video?'video':'select'),
-    video&&['quality','verification'].includes(payload?.error)?payload.id:'');
+  if(!payload?.clip){
+    if(payload?.error==='disabled')return problem({...source,disabled:true},'此作品不允许下载');
+    const detail=video&&/^\/video\/\d+\/?$/.test(page.pathname);
+    const reason=detail&&payload?.error==='quality'?payload.reason:payload?.error;
+    return fail(reason||(video?'video':'select'),
+      video&&!detail&&['quality','verification'].includes(reason)?payload.id:'');
+  }
   const {clip}=payload;
   if(selected&&!clip.selection)return fail('select');
   if(preview)return reveal(target,'preview',clip);

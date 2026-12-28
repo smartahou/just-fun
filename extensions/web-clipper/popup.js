@@ -6,6 +6,7 @@ const paths={
   saved:'m4 12 5 5L20 6',
   queued:'M21 12a9 9 0 1 1-18 0 9 9 0 1 1 18 0M12 7v5l3 2',
   error:'M12 5v9m0 4v.5',
+  disabled:'M5 10h14a1 1 0 0 1 1 1v9a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1v-9a1 1 0 0 1 1-1zm2 0V7a5 5 0 0 1 10 0v3m-5 4v3',
   guide:'M6 20V5a2 2 0 0 1 2-2h8a2 2 0 0 1 2 2v15l-6-4z'
 };
 const direct=document.getElementById('direct');

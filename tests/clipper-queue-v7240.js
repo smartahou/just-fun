@@ -30,9 +30,14 @@ function setup(){
     alarms:{onAlarm:events,get:async()=>true},
     tabs:{onRemoved:events,onUpdated:events,query:async()=>state.online?[{...local,incognito:!!state.privateReader}]:[],
       get:async id=>pages[id],create:async({url})=>{state.openedHelp=url;}},
-    scripting:{executeScript:async({target:{tabId},func,args})=>{
+    scripting:{executeScript:async({target:{tabId,documentIds},world,func,args})=>{
       const answer=result=>[{result,documentId:'doc'+tabId}];
+      if(func.name==='readDouyinPlayer'){
+        assert.equal(world,'MAIN');
+        return answer(null);
+      }
       if(func.name==='readDouyin'){
+        assert.equal(documentIds?.[0],'doc'+tabId);
         const id=pages[tabId].work;
         return answer({clip:{id,url:'https://www.douyin.com/video/'+id,title:'合成视频 '+id,bitrate:9180000}});
       }
