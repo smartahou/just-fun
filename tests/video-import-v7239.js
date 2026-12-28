@@ -367,6 +367,88 @@ async function success(ctx){
   }
   assert.equal(requests.length,3);
 }
+function xVideo(media='903',family='ext_tw_video',size='720x1280'){
+  const root='https://video.twimg.com/'+family+'/'+media;
+  const path=family==='ext_tw_video'?'/pu/vid/avc1/':'/vid/';
+  return {id:'x-'+id+'-'+media,url:'https://x.com/demo_1/status/'+id,
+    urls:[root+path+size+'/a-b_cd.mp4?tag=12&signature=NEVER_SAVE'],
+    author:'测试作者',title:'视频样例',width:720,height:1280};
+}
+async function xImport({c,read,root,requests,responses,wait}){
+  const first=xVideo(),second=xVideo('904','amplify_video');
+  const high=sized([720,1280]),low=sized([576,1024]);
+  responses.push({status:302,headers:{location:'./backup.mp4?tag=12'}},{data:high});
+  const a=c.jfVideoImport({...first,url:first.url+'?s=20&ref=NEVER_SAVE#test'});
+  assert.equal(c.jfVideoImport(first).job,a.job);
+  const result=await wait(a.job);
+  assert.equal(result.stage,'done',result.error);
+  assert.deepEqual(requests,[first.urls[0],new URL('./backup.mp4?tag=12',first.urls[0]).href]);
+  const row=read('catalog.items[0]');
+  assert.equal(row.xVideoId,first.id);
+  assert.equal(row.douyinId,undefined);
+  assert.equal(row.sourceUrl,first.url);
+  assert.equal(row.creator,first.author);
+  assert.equal(row.title,first.title);
+  assert.equal(row.originalName,'测试作者 - 视频样例 ['+first.id+'].mp4');
+  if(c.HASH_ENABLED)assert.match(row.managedName,/^[a-f0-9]{32}$/);
+  assert.deepEqual(fs.readFileSync(path.join(root,row.managedName)),high);
+  assert(!c.jfVideoImported(id),'the same numeric Douyin ID must remain distinct');
+  assert(!c.jfVideoImported(second.id),'a second video in the same post is distinct');
+  assert(c.jfVideoImport(first).existing);
+  assert.equal(requests.length,2);
+  const initial={...xVideo('904','amplify_video','576x1024'),width:576,height:1024};
+  responses.push({data:low},{data:low},{data:high});
+  assert.equal((await wait(c.jfVideoImport(initial).job)).stage,'done');
+  assert.equal((await wait(c.jfVideoImport(second).job)).stage,'failed','reject a lower rendition');
+  assert.equal((await wait(c.jfVideoImport(second).job)).upgraded,true);
+  assert.equal(read('catalog.items.length'),3);
+  assert(!JSON.stringify(c.vaultReadJson(c.DATA_FILE)).includes('NEVER_SAVE'));
+  c.loadCatalogAfterUnlock();
+  assert.deepEqual({...c.jfVideoLookup(second.id)},{existing:true,width:720,height:1280});
+  assert(c.jfVideoImport(second).existing);
+  const old=read('catalog.items[0]');
+  assert.equal(old.sourceUrl,first.url);
+  old.originalName='renamed.mp4';
+  assert(c.jfVideoImported(first.id),'renaming retains the stable X ID');
+  delete read('catalog.items[2]').xVideoId;
+  assert.equal(c.jfVideoLookup(second.id).width,720,'recognize the filename after a rescan');
+  assert.equal(requests.length,5);
+  const paths=['720x1280','hevc/720x1280','avc1','no.codec/720x1280'];
+  for(const [index,format] of paths.entries()){
+    const clip=xVideo(String(905+index));
+    clip.url='https://x.com/i/status/'+id;
+    clip.urls=[clip.urls[0].replace('avc1/720x1280',format)];
+    clip.title='长标题 [x-123-456] '+'文'.repeat(250);
+    responses.push({data:high});
+    const saved=await wait(c.jfVideoImport(clip).job);
+    assert.equal(saved.stage,'done',saved.error);
+    const current=read('catalog.items.at(-1)');
+    assert.equal(current.sourceUrl,clip.url);
+    assert(current.title.length>88&&!current.title.includes('[x-123-456]'));
+    assert(Buffer.byteLength(current.originalName)<=240);
+    assert(current.originalName.endsWith(' ['+clip.id+'].mp4'));
+  }
+}
+async function xGuards({c,read,requests,responses,wait}){
+  const input=xVideo(),src=input.urls[0];
+  for(const key of ['x-3','x-3-','x-1-NaN','x-'+id+'-1234567890123456789012345','x-12-34-56'])
+    assert.throws(()=>c.jfVideoLookup(key),e=>e.status===400);
+  for(const url of [input.url+'0',input.url.replace('x.com','notx.com'),body().url,
+      'http://x.com/demo/status/'+id,'https://bad@x.com/demo/status/'+id])
+    assert.throws(()=>c.jfVideoImport({...input,url}));
+  const bad=[cdn,xVideo('904').urls[0],src.replace('https:','http:'),src.replace('.mp4','.m3u8'),
+    src.replace('video.twimg.com','video.twimg.com.example.org'),src.replace('.com/','.com:8080/'),
+    src.replace('video.','foo@video.'),src.replace('/vid/','/pl/'),src.replace('/pu/','/pu/%2f/')];
+  for(const url of bad)assert.throws(()=>c.jfVideoImport({...input,urls:[src,url]}));
+  assert.throws(()=>c.jfVideoImport(body(id,[src])));
+  assert.equal(requests.length,0);
+  for(const [clip,location] of [...bad.map(url=>[input,url]),[body(),src]]){
+    responses.push({status:302,headers:{location}});
+    assert.equal((await wait(c.jfVideoImport(clip).job)).stage,'failed');
+  }
+  assert.equal(requests.length,bad.length+1,'invalid redirects must never be requested');
+  assert.equal(read('catalog.items.length'),0);
+}
 async function failures({c,read,root,requests,responses,wait}){
   const bad=['http://v3.douyinvod.com/a','https://douyinvod.com.example.org/a',
     'https://bad@v3.douyinvod.com/a','https://v3.douyinvod.com:8443/a','https://127.0.0.1/v'];
@@ -414,6 +496,9 @@ async function failures({c,read,root,requests,responses,wait}){
   assert.equal(fs.readFileSync(collision,'utf8'),'unrelated');
 }
 (async()=>{
+  await trial(false,xGuards);
+  await trial(false,xImport);
+  await trial(true,xImport);
   await trial(false,success);
   await trial(true,success);
   await trial(false,resolution);
@@ -423,5 +508,5 @@ async function failures({c,read,root,requests,responses,wait}){
   await trial(false,diskSpace);
   await trial(false,transferLimits,movie().length);
   await trial(false,interruptions);
-  console.log('PASS Douyin public MP4: HTTPS/DNS, deadlines, interrupted transfer fallback, stream limits, actual resolution, deduplication, original/Hash upgrades and rollback');
+  console.log('PASS Douyin and X public MP4: source binding, multi-video posts, HTTPS/DNS, deadlines, interrupted transfer fallback, stream limits, actual resolution, deduplication, original/Hash upgrades and rollback');
 })().catch(error=>{console.error(error);process.exitCode=1;});

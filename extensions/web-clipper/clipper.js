@@ -1,4 +1,4 @@
-importScripts('douyin.js');
+importScripts('douyin.js','x.js');
 
 // Runs only on the article tab on an explicit user action. Serialize
 // visible prose, not arbitrary DOM, form state, scripts or page storage.
@@ -151,6 +151,23 @@ const session=chrome.storage.session;
 const running=new Map(),waiting=new Map(),adding=new Map();
 // The recommendation feed can switch works without changing its URL.
 const latest=new Map();
+// Only display the final checkmark after every attachment has settled.
+// The queue and receiver still own one independent job per video.
+const batches=new Map();
+function batchStatus(batch,id,state,title){
+  const {items,total}=batch;
+  items.set(id,{state,title});
+  const results=[...items.values()];
+  const saved=results.filter(r=>r.state==='saved').length;
+  const queued=results.filter(r=>r.state==='queued').length;
+  const error=results.find(r=>r.state==='error');
+  if(items.size<batch.count||results.some(r=>r.state==='busy'))
+    return ['busy','正在导入 '+saved+'/'+total+' 个视频','…','#155783'];
+  if(error||batch.count<total)
+    return ['error','已收录 '+saved+'/'+total+' 个视频 · '+(error?.title||'部分视频缺少公开 MP4'),'!','#a73734'];
+  if(queued)return ['queued','已加入待导入 · '+queued+' 个视频','…','#885711'];
+  return ['saved','已收录 '+saved+' 个视频 · '+results.map(r=>r.title.match(/\d+×\d+/)?.[0]).filter(Boolean).join(' / '),'✓','#196958'];
+}
 const wait=ms=>new Promise(resolve=>setTimeout(resolve,ms));
 async function digest(value){
   const bytes=await crypto.subtle.digest('SHA-256',new TextEncoder().encode(value));
@@ -187,7 +204,10 @@ async function paint({tabId,fingerprint,request},source,text,title,color,work){
       if(source.clip.bitrate)title+=' · '+Math.round(source.clip.bitrate/1000)+' kbps';
       if(source.clip.title)title+=' · '+source.clip.title.slice(0,48);
     }
-    const state=text==='✓'?'saved':text==='!'?(source.disabled?'disabled':'error'):color==='#885711'?'queued':'busy';
+    let state=text==='✓'?'saved':text==='!'?(source.disabled?'disabled':'error'):color==='#885711'?'queued':'busy';
+    const batch=batches.get(tabId);
+    if(batch?.request===request&&source.clip?.id&&text)
+      [state,title,text,color]=batchStatus(batch,source.clip.id,state,title);
     if(text)notifyPanel(request,state,title,text,work);
     await Promise.all([chrome.action.setBadgeBackgroundColor({tabId,color}),
       chrome.action.setTitle({tabId,title}),chrome.action.setBadgeText({tabId,text})]);
@@ -374,7 +394,8 @@ function higherResolution(a,b){
 }
 async function enqueue(item,target,mode){
   const {clip}=item;
-  const key='clip:'+await digest(JSON.stringify([item.library,clip.url,clip.selection?clip.html:'']));
+  const identity=clip.id?.startsWith('x-')?clip.id:clip.url;
+  const key='clip:'+await digest(JSON.stringify([item.library,identity,clip.selection?clip.html:'']));
   const active=assigned(key);
   if(active){
     subscribe(active,item);
@@ -413,14 +434,52 @@ async function enqueue(item,target,mode){
   return schedule(key,item,target,mode);
 }
 
-async function sendArticle(tab,mode='save',selected=false,request=crypto.randomUUID()){
+async function deliverX(tab,source,target,payload){
+  const {clips,total}=payload;
+  const library=target?.library||(tab.incognito?'':(await session.get('lastLibrary')).lastLibrary||'');
+  if(total>1){
+    if(!tab.incognito){
+      const rows=await queued();
+      const pending=new Set(rows.filter(([,row])=>row.library===library).map(([,row])=>row.clip.id));
+      if(rows.length+clips.filter(clip=>!pending.has(clip.id)).length>12)
+        return problem(source,'待导入空间不足 · 请先清理待导入，再收藏整条推文');
+    }
+    if(latest.get(tab.id)!==source.request)return;
+    batches.set(tab.id,{request:source.request,count:clips.length,total,items:new Map()});
+  }
+  const items=clips.map((clip,i)=>({...source,library,video:true,clip,
+    position:clips.length>1?(i+1)+'/'+clips.length:''}));
+  // Private transfers must never enter session storage, including when
+  // the post has more attachments than the receiver has free slots.
+  if(tab.incognito){
+    for(const item of items)await deliver(null,item,target,'save');
+    return;
+  }
+  await Promise.all(items.map(item=>enqueue(item,target,'save')));
+}
+async function sendArticle(tab,mode='save',selected=false,request=crypto.randomUUID(),hint=''){
   if(!tab?.id||!/^https?:\/\//i.test(tab.url||''))return help('unsupported');
   const page=new URL(tab.url);
-  const video=['www.douyin.com','douyin.com'].includes(page.hostname);
+  const x=mode==='save'&&!selected&&jfXPage(tab.url);
+  const douyin=['www.douyin.com','douyin.com'].includes(page.hostname);
+  const video=!!x||douyin;
   const preview=mode==='preview';
-  const id=video&&jfDouyinPage(tab.url);
+  const id=douyin&&jfDouyinPage(tab.url);
   const capture=async()=>{
     const target={tabId:tab.id};
+    if(x){
+      const [row]=await chrome.scripting.executeScript({
+        target,world:'MAIN',func:readXPost,args:[tab.url,hint]
+      }).catch(()=>[]);
+      if(!row?.result)return {error:'unsupported'};
+      if(row.result.error!=='selection')return jfXClips(tab.url,row.result);
+      if(!row.documentId)return {error:'changed'};
+      // Only pass an explicit text selection to the article reader.
+      const [selection]=await chrome.scripting.executeScript({
+        target:{...target,documentIds:[row.documentId]},func:readArticle,args:[tab.url]
+      }).catch(()=>[]);
+      return selection?.result?.clip?.selection?selection.result:{error:'select'};
+    }
     let player;
     if(video){
       const [row]=await chrome.scripting.executeScript({
@@ -439,20 +498,20 @@ async function sendArticle(tab,mode='save',selected=false,request=crypto.randomU
   // Freeze a selection or identify the feed item at click time. Probing a
   // sleeping reader first can capture the next work at the very same URL.
   const early=!id&&!preview&&(!video||mode==='save')?capture():null;
-  if(!preview)latest.set(tab.id,request);
+  if(!preview){latest.set(tab.id,request);batches.delete(tab.id);}
   const source={tabId:tab.id,fingerprint:await digest(tab.url),request};
   const fail=(reason,work)=>mode!=='save'?help(reason):problem(source,{
-    quality:'未找到最高清晰度视频 · 请等作品加载完成，或打开作品详情页重试',
+    quality:x?'未找到公开 MP4 · 请打开原帖，等视频加载后重试':'未找到最高清晰度视频 · 请等作品加载完成，或打开作品详情页重试',
     rates:'当前页面未提供清晰度列表 · 请刷新页面，等视频开始播放后重试',
     address:'最高清晰度地址不可用 · 请刷新页面后重试，不会改存低清版本',
-    video:'未识别到当前视频 · 请打开单条作品，开始播放后重试',
+    video:x?'未定位到视频 · 请打开含视频的原帖后重试':'未识别到当前视频 · 请打开单条作品，开始播放后重试',
     restricted:'此作品受限制或不允许下载',
     verification:'抖音需要验证 · 请在原页完成验证，播放作品后再试',
     private:'请先退出输入框或编辑区',
     size:'正文过长，请选中所需段落',
     select:'没找到可收藏的正文 · 请选中至少 24 个非空白正文字符，再点扩展图标',
     multiple:'打开了多个书房，请只保留要接收的本机页面',
-    unsupported:video?'暂时无法读取作品 · 请打开抖音作品详情页并允许扩展访问当前页':'此页面暂不支持收藏'
+    unsupported:x?'无法读取推文 · 请打开公开原帖并允许扩展访问当前页':video?'暂时无法读取作品 · 请打开抖音作品详情页并允许扩展访问当前页':'此页面暂不支持收藏'
   }[reason]||'页面已变化，请重试',work);
   if(video&&mode!=='save')return fail('unsupported');
   if(!preview)await badge(source,'…',video?'正在查找最高清晰度视频':'正在采集正文','#155783');
@@ -474,10 +533,12 @@ async function sendArticle(tab,mode='save',selected=false,request=crypto.randomU
     }
   }
   const payload=await (early||capture());
+  if(x&&payload?.clips)return deliverX(tab,source,target,payload);
   if(!payload?.clip){
     if(known&&['quality','video'].includes(payload?.error))
       return badge({...source,video,clip:known},'✓','媒体库已收录此视频 · 未能确认更高清版本');
     if(payload?.error==='disabled')return problem({...source,disabled:true},'此作品不允许下载');
+    if(x)return fail(payload?.error);
     const detail=video&&/^\/video\/\d+\/?$/.test(page.pathname);
     const reason=detail&&payload?.error==='quality'?payload.reason:payload?.error;
     // A modal can show its shell before the active player mounts. Offer
@@ -498,9 +559,9 @@ async function sendArticle(tab,mode='save',selected=false,request=crypto.randomU
       return reveal(target,'open',known.id);
     }
   }
-  if(tab.incognito)return deliver(null,{...source,video,clip},target,mode);
+  if(tab.incognito)return deliver(null,{...source,video:douyin,clip},target,mode);
   const library=target?.library||(await session.get('lastLibrary')).lastLibrary||'';
-  await enqueue({...source,library,video,clip},target,mode);
+  await enqueue({...source,library,video:douyin,clip},target,mode);
 }
 function collect(tab,mode,selected=false){
   return sendArticle(tab,mode,selected).catch(()=>help('changed'));
@@ -509,6 +570,8 @@ chrome.runtime.onInstalled.addListener(()=>{
   chrome.contextMenus.removeAll(()=>{
     chrome.contextMenus.create({id:'douyin',title:'保存最高清晰度视频到 Just Fun',contexts:['page','video','link','image'],
       documentUrlPatterns:['https://www.douyin.com/*','https://douyin.com/*']});
+    chrome.contextMenus.create({id:'x-video',title:'保存推文视频到 Just Fun',contexts:['page','video','link'],
+      documentUrlPatterns:['x.com','twitter.com'].flatMap(host=>['','www.','mobile.'].map(p=>'https://'+p+host+'/*'))});
     for(const [id,title] of [['read','在 Just Fun 沉浸阅读'],['preview','预览后收藏']])
       chrome.contextMenus.create({id,title,contexts:['page','selection'],documentUrlPatterns:['http://*/*','https://*/*']});
     chrome.contextMenus.create({id:'pending',title:'管理待导入',contexts:['action']});
@@ -516,14 +579,17 @@ chrome.runtime.onInstalled.addListener(()=>{
 });
 chrome.contextMenus.onClicked.addListener((info,tab)=>{
   if(info.menuItemId==='douyin')return collect(tab,'save');
+  if(info.menuItemId==='x-video')
+    return sendArticle(tab,'save',false,crypto.randomUUID(),info.linkUrl||info.srcUrl||'').catch(()=>help('changed'));
   if(info.menuItemId==='pending')return help(tab?.incognito?'direct':'pending');
   if(['read','preview'].includes(info.menuItemId))return collect(tab,info.menuItemId,!!info.selectionText);
 });
 chrome.alarms.onAlarm.addListener(event=>{if(event.name===alarm)void flush();});
-chrome.tabs.onRemoved.addListener(id=>latest.delete(id));
+chrome.tabs.onRemoved.addListener(id=>{latest.delete(id);batches.delete(id);});
 chrome.tabs.onUpdated.addListener((tabId,change,tab)=>{
   if((change.url||change.status==='loading')&&(tab.url||latest.has(tabId))){
     latest.delete(tabId);
+    batches.delete(tabId);
     void chrome.action.setBadgeText({tabId,text:''}).catch(()=>{});
     void chrome.action.setTitle({tabId,title:chrome.runtime.getManifest().action.default_title}).catch(()=>{});
   }
@@ -561,7 +627,7 @@ chrome.runtime.onMessage.addListener((message,sender,reply)=>{
     }
     // Never expose the HTML or media URLs to the queue view.
     return (await queued()).map(([key,item])=>({key,busy:running.has(key),
-      title:item.clip.title||(item.video?'抖音视频':new URL(item.clip.url).hostname),expires:item.expires}));
+      title:(item.position?item.position+' · ':'')+(item.clip.title||(item.video?'视频':new URL(item.clip.url).hostname)),expires:item.expires}));
   })().then(reply,()=>reply([]));
   return true;
 });

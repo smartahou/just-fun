@@ -5,7 +5,7 @@ const assert = require('node:assert/strict');
 const {webcrypto} = require('node:crypto');
 const {readFileSync} = require('node:fs');
 const vm = require('node:vm');
-const workerSource = ['douyin.js','clipper.js'].map(name=>
+const workerSource = ['douyin.js','x.js','clipper.js'].map(name=>
   readFileSync(require.resolve('../extensions/web-clipper/'+name),'utf8')).join('\n');
 const local={id:100,windowId:1,url:'http://localhost:3456/',status:'complete'};
 async function until(test){
@@ -32,6 +32,13 @@ function setup(){
       get:async id=>pages[id],create:async({url})=>{state.openedHelp=url;}},
     scripting:{executeScript:async({target:{tabId,documentIds},world,func,args})=>{
       const answer=result=>[{result,documentId:'doc'+tabId}];
+      if(func.name==='readXPost'){
+        assert.equal(world,'MAIN');
+        state.hint=args[1];
+        return answer({handle:'river',id:'124',media:['55','56','57'].map(id=>({id,variants:[
+          {url:'https://video.twimg.com/ext_tw_video/'+id+'/pu/vid/960x540/test.mp4'}
+        ]}))});
+      }
       if(func.name==='readDouyinPlayer'){
         assert.equal(world,'MAIN');
         return answer(null);
@@ -123,6 +130,29 @@ async function videoMenu(){
   assert.deepEqual(submitted,['42']);
   assert.equal(labels[1],'✓');
 }
+async function xVideos(){
+  const {worker,pages,state,labels,submitted,titles,menus,menu,complete,collect}=setup();
+  const url='https://x.com/river/status/124';
+  const tab=pages[1]={id:1,incognito:true,url};
+  assert(menus.get('x-video').contexts.includes('video'));
+  const click=()=>menu.click({menuItemId:'x-video',linkUrl:url},tab);
+  await click();
+  assert.equal(labels[1],'!');
+  state.online=true;
+  const ids=['x-124-55','x-124-56','x-124-57'];
+  ids.forEach(id=>complete.add(id));
+  await click();
+  assert.equal(state.hint,url);
+  assert.deepEqual(submitted,ids);
+  assert.equal(state.writes,undefined,'private X videos must bypass the outbox');
+  assert.match(titles[1],/3 个视频/);
+  tab.incognito=false;
+  state.online=false;
+  for(let i=10;i<21;i++)await collect(i,String(i));
+  await click();
+  assert.equal(labels[1],'!','the last outbox slot cannot hold three videos');
+  assert.equal((await worker.queued()).length,11,'reject the whole batch before queueing');
+}
 async function swipe(){
   const {state,submitted,pages,complete,collect,pause}=setup();
   state.online=true;pause();
@@ -210,7 +240,7 @@ async function backlog(){
   assert.equal((await worker.queued()).length,0);
 }
 (async()=>{
-  for(const test of [incognitoMenu,videoMenu,swipe,duplicates,offlineDuplicates,qualityUpgrade,backlog]){
+  for(const test of [incognitoMenu,videoMenu,xVideos,swipe,duplicates,offlineDuplicates,qualityUpgrade,backlog]){
     try{await test();console.log('PASS',test.name);}
     catch(error){console.error('FAIL',test.name,error);process.exitCode=1;}
   }

@@ -19,6 +19,7 @@ function itemPublic(item) {
     relativeDir: item.relativeDir || '',
     readOnly:item.readOnly===true,
     originalName: item.originalName || '',
+    sourceUrl: item.xVideoId ? item.sourceUrl : undefined,
     originalExt: item.originalExt || '',
     hlsError:jfHlsIsPlaylist(item)?String(item.hlsError||''):'',
     hlsReady:jfHlsIsPlaylist(item)?jfHlsReady(item):undefined,

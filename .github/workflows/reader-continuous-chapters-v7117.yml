@@ -172,6 +172,8 @@ jobs:
           python tests/web-quick-v7239.py
           python tests/clipper-flow-v7239.py
           python tests/clipper-action-v7240.py
+          python tests/x-capture-v7248.py
+          python tests/x-clipper-v7248.py
       - name: Tablet handoff - repeated scans, reconnect and PDF rotation
         run: |
           python tests/relay-repeat-v7229.py

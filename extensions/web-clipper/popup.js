@@ -44,12 +44,12 @@ async function capture(){
     return;
   }
   if(!['http:','https:'].includes(page.protocol)||['127.0.0.1','localhost'].includes(page.hostname)){
-    show('guide','一键收藏到本机','打开文章或抖音作品，再点图标。选中文字可只收藏选段。请在同一浏览器打开 Just Fun。');
+    show('guide','一键收藏到本机','打开文章、抖音作品或 X 推文，再点图标。选中文字可只收藏选段。请在同一浏览器打开 Just Fun。');
     return;
   }
-  const video=['www.douyin.com','douyin.com'].includes(page.hostname);
-  document.getElementById('kind').textContent=video?'抖音视频':'网页收藏';
-  show('busy',video?'正在识别抖音作品':'正在提取文章或选段',video?'优先选择高分辨率':'保存到本机书架');
+  const x=jfXPage(tab.url),video=x||['www.douyin.com','douyin.com'].includes(page.hostname);
+  document.getElementById('kind').textContent=x?'X 视频':video?'抖音视频':'网页收藏';
+  show('busy',x?'正在识别推文':video?'正在识别抖音作品':'正在提取文章或选段',video?'优先选择高分辨率':'保存到本机书架');
   const started=await chrome.runtime.sendMessage({capture:true,tabId:tab.id,request});
   if(!started)show('error','无法读取当前页','请刷新网页并允许扩展访问当前页。');
 }
