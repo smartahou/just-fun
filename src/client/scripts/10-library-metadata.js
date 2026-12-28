@@ -40,13 +40,16 @@ function card(item, slot) {
   const ratio = frameW && frameH ? Math.max(.52, Math.min(2.35,frameW/frameH)) : (orientation==='landscape'?16/9:9/16);
   const author = String(item.creator || '').trim();
   const coverLoad = slot?.visible ? 'loading="eager" fetchpriority="high"' : 'loading="lazy"';
+  // A fast jump may already have a real image in flight for this slot.
+  const cover = !item.cover ? '<div class="empty">暂无封面</div>' : slot?.started ? '' :
+    '<img class="cover" alt="" data-jf-pending ' + coverLoad + ' decoding="async" src="' + esc(item.cover) + '">';
   return `
   <article class="card mediaTile jfCoverTile${mediaSelectedKeys.has(item.key) ? ' unifiedSelected' : ''}" data-key="${esc(item.key)}" tabindex="-1" data-media-key="${esc(item.key)}" data-orientation="${orientation}" style="${slot ? '--jf-slot-w:'+slot.width+'px;' : ''}--jf-video-ratio:${ratio}" data-favorite="${item.favorite ? 'true' : 'false'}">
     ${jfMediaOpenButton(item)}
     <button type="button" class="mediaTileCheck" data-media-select="${esc(item.key)}" aria-label="选择媒体">✓</button>
     ${jfPrefRankMarkup('video',item)}
     <div class="coverWrap" data-feed-key="${esc(item.key)}">
-      ${item.cover ? '<img class="cover" alt="" data-jf-pending ' + coverLoad + ' decoding="async" src="' + esc(item.cover) + '">' : '<div class="empty">暂无封面</div>'}
+      ${cover}
       <div class="badges">
         ${item.durationText ? '<span class="badge">' + esc(item.durationText) + '</span>' : ''}
         ${item.resolution ? '<span class="badge">' + esc(item.resolution) + '</span>' : ''}

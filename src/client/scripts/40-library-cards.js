@@ -94,6 +94,8 @@ function jfVideoCoverRatio(item){
 }
 function jfReleaseVideoWindow(){
   clearTimeout(jfCoverVirtualState?.settle);
+  jfCoverVirtualState?.grid.classList.remove('jfVideoJump');
+  jfDiscardVideoStarts(jfCoverVirtualState);
   jfCoverVirtualState=null;
   if(jfCoverVirtualFrame){cancelAnimationFrame(jfCoverVirtualFrame);jfCoverVirtualFrame=0;}
 }
@@ -146,7 +148,7 @@ function jfMountVideoWindowAtViewport(items){
   grid.classList.add('jfVirtualGrid');
   // Keep the old scroll extent until the new window is committed in one DOM write.
   // Clearing first can clamp scrollY to zero before choosing virtual rows.
-  jfCoverVirtualState={grid,rows,total:offset,paddingTop,text,first:-1,last:-1,mounted:new Map()};
+  jfCoverVirtualState={grid,rows,total:offset,paddingTop,text,first:-1,last:-1,mounted:new Map(),started:new Map()};
   jfPaintVideoWindow(true);
 }
 function jfVideoRowAt(rows,y){
@@ -158,14 +160,60 @@ function jfVideoRowAt(rows,y){
   }
   return lo;
 }
+function jfVideoJumpDistance(){
+  return Math.max(400,window.innerHeight)*.8;
+}
+function jfStartVideoImage(state,entry,priority){
+  if(!entry.item.cover)return;
+  const existing=state.started.get(entry);
+  if(existing){existing.fetchPriority=priority;return;}
+  const img=new Image();
+  img.fetchPriority=priority;
+  img.className='cover';img.alt='';img.decoding='async';
+  img.src=entry.item.cover;
+  state.started.set(entry,img);
+}
+// Start requests in the scroll event, before the browser builds the controls.
+// A predicted image becomes the actual DOM node, never a second request.
+function jfStartVideoCovers(state,delta){
+  const top=-state.grid.getBoundingClientRect().top-state.paddingTop;
+  const first=jfVideoRowAt(state.rows,top);
+  const last=jfVideoRowAt(state.rows,top+window.innerHeight);
+  for(let i=first;i<=last;i++){
+    if(state.mounted.has(i))continue;
+    for(const entry of state.rows[i].entries)jfStartVideoImage(state,entry,'high');
+  }
+  // Predict just the centre row after two nearly identical strides. Skip
+  // speculation if the previous view was still cold or data saving is on.
+  const target=top+delta+window.innerHeight*.5;
+  if(state.settle&&Math.abs(delta)>window.innerHeight*1.5&&
+      Math.abs(delta-state.stride)<window.innerHeight*.22&&target>=0&&target<state.total&&
+      !navigator.connection?.saveData&&state.mounted.get(state.visibleFirst)?.querySelector('img.cover')?.naturalWidth){
+    return jfVideoRowAt(state.rows,target);
+  }
+}
+function jfDiscardVideoStarts(state){
+  if(!state?.started)return;
+  for(const img of state.started.values())img.removeAttribute('src');
+  state.started.clear();
+}
 function jfVideoRowElement(state,index,visible){
   const row=state.rows[index],el=document.createElement('div');
   el.dataset.jfVirtualRow=index;
   el.className=state.text?'jfVirtualTextRow':'jfPosterRow';
   el.style.height=row.height.toFixed(2)+'px';
   if(state.text)el.style.setProperty('--jf-cols',row.columns);
-  el.innerHTML=row.entries.map(e=>card(e.item,{width:e.width,visible})).join('');
-  for(const tile of el.children)jfSyncUnifiedTile(tile);
+  el.innerHTML=row.entries.map(e=>card(e.item,{width:e.width,visible,started:state.started.has(e)})).join('');
+  for(let i=0;i<row.entries.length;i++){
+    const tile=el.children[i],entry=row.entries[i];
+    const img=state.started.get(entry);
+    if(img){
+      state.started.delete(entry);
+      if(!img.naturalWidth)img.setAttribute('data-jf-pending','');
+      tile.querySelector('.coverWrap').prepend(img);
+    }
+    jfSyncUnifiedTile(tile);
+  }
   return el;
 }
 function jfVideoSpacer(height){
@@ -184,7 +232,7 @@ function jfPaintVideoWindow(force=false){
   const bottom=top+window.innerHeight;
   // A thumb jump can cross hundreds of rows per frame. Paint the landing
   // immediately and only restore the offscreen buffer once movement slows.
-  if(!state.text&&state.first>=0&&Math.abs(top-state.top)>=viewport*.8){
+  if(!state.text&&state.first>=0&&Math.abs(top-state.top)>=jfVideoJumpDistance()){
     clearTimeout(state.settle);
     state.settle=setTimeout(()=>{
       state.settle=0;
@@ -192,6 +240,8 @@ function jfPaintVideoWindow(force=false){
     },90);
   }
   state.top=top;
+  state.scrollY=window.scrollY;
+  grid.classList.toggle('jfVideoJump',!!state.settle);
   const visibleFirst=jfVideoRowAt(rows,top),visibleLast=jfVideoRowAt(rows,bottom);
   let first=jfVideoRowAt(rows,top-viewport*1.5);
   let last=jfVideoRowAt(rows,bottom+viewport*1.5);
@@ -257,8 +307,23 @@ function jfPaintVideoWindow(force=false){
   if(initial)syncUnifiedControls();
 }
 function jfScheduleVideoWindow(){
-  if(!jfCoverVirtualState||jfCoverVirtualFrame)return;
-  jfCoverVirtualFrame=requestAnimationFrame(()=>{jfCoverVirtualFrame=0;jfPaintVideoWindow();});
+  const state=jfCoverVirtualState;
+  if(!state||jfCoverVirtualFrame)return;
+  const delta=window.scrollY-state.scrollY;
+  let ahead;
+  if(!state.text&&libraryMode==='video'&&!document.body.classList.contains('jfBooksMode')&&
+      Math.abs(delta)>=jfVideoJumpDistance()){
+    ahead=jfStartVideoCovers(state,delta);
+  }
+  state.stride=delta;
+  jfCoverVirtualFrame=requestAnimationFrame(()=>{
+    jfCoverVirtualFrame=0;
+    jfPaintVideoWindow();
+    jfDiscardVideoStarts(state);
+    if(ahead!==undefined&&state===jfCoverVirtualState&&state.settle&&!state.mounted.has(ahead)){
+      for(const entry of state.rows[ahead].entries.slice(0,6))jfStartVideoImage(state,entry,'low');
+    }
+  });
 }
 window.addEventListener('scroll',jfScheduleVideoWindow,{passive:true});
 

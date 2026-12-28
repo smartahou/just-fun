@@ -1258,11 +1258,12 @@ grid.addEventListener('pointerover',event=>{
   const cover=event.target.closest('#grid .jfCoverTile .coverWrap[data-feed-key]');
   if(!cover || cover===jfHoverItem)return;
   jfStopHoverPreview();
-  const key=cover.dataset.feedKey,item=allItems.find(x=>x.key===key);
-  if(!item || !item.mediaUrl)return;
+  const key=cover.dataset.feedKey;
   const token=jfHoverToken;jfHoverItem=cover;
   jfHoverTimer=setTimeout(()=>{
     if(token!==jfHoverToken || !cover.isConnected || !cover.matches(':hover') || libraryMode!=='video' || document.querySelector('.feedOverlay.open'))return;
+    const item=allItems.find(x=>x.key===key);
+    if(!item?.mediaUrl)return;
     const video=document.createElement('video');
     video.className='jfHoverPreview';video.muted=true;video.defaultMuted=true;
     video.setAttribute('muted','');video.playsInline=true;video.setAttribute('playsinline','');

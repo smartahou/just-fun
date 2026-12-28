@@ -10,7 +10,9 @@ https://github.com/user-attachments/assets/783f078f-68bd-406c-877d-fa8b89fae601
 
 58 秒 · [1080p 原片](assets/demo/just-fun-trailer.mp4) · [720p 轻量版](assets/demo/just-fun-preview.mp4) · [用宣传片开发和测试](assets/demo/README.md)
 
-**当前版本：v7.241.0 / Current version: v7.241.0** · 持续迭代 / Actively evolving
+**当前版本：v7.242.0 / Current version: v7.242.0** · 持续迭代 / Actively evolving
+
+**v7.242 · 视频封面跟手**　大幅拖动滚动条时，先请求当前屏的封面。连续匀速拖动时，提前加载下一处中心行的少量封面，停下后恢复完整玻璃效果。[验证记录](GOVERNANCE-CHECKPOINT-v7.242.md)。
 
 **v7.241 · 视频列表快滚**　快速拖动滚动条时，先加载眼前的封面，停下后再预载附近几行。正常滚动会保留还在屏内的卡片。[验证记录](GOVERNANCE-CHECKPOINT-v7.241.md)。
 

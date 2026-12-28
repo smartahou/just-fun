@@ -28,19 +28,31 @@ html[data-jf-glass] #folderTiles .unifiedFolderTile>.folderEntry:hover{
   box-shadow:var(--jf-media-edge),inset 0 0 19px #b6ebff4a!important;
 }
 
+/* Avoid sampling the moving backdrop for each badge. The existing tints
+   keep the text legible until the full material returns at the landing. */
+#grid.jfVideoJump{
+  --jf-poster-base:#101d32;
+  --jf-poster-tint:#142341e0;
+  --jf-poster-shadow:none;
+  --jf-poster-blur:none;
+  --jf-media-blur:none;
+  --jf-media-edge:inset 0 0 0 1px #d7efff40;
+}
+#grid.jfVideoJump .jfCoverTile{transition:none}
+
 /* The caption and its optional details follow the size of their contents. */
 html[data-jf-glass] #grid .jfCoverTile .coverWrap{
-  background:var(--jf-media-glass),#09132a!important;
+  background:var(--jf-poster-base,var(--jf-media-glass),#09132a)!important;
 }
 html[data-jf-glass] #grid .jfCoverTile .empty{background:transparent;color:#c2d5f0}
 html[data-jf-glass] #grid .jfCoverTile .coverWrap>.jfCoverInfo,
 html[data-jf-glass] #grid .jfCoverTile .jfCoverDetails,
 html[data-jf-glass] #grid .jfCoverTile .badges .badge,
 html[data-jf-glass] #grid .jfCoverTile:is(:hover,:focus-within)>.jfPrefActions{
-  background:
+  background:var(--jf-poster-tint,
     radial-gradient(110px 46px at var(--jf-shine-x,22%) -12px,rgb(228 247 255 / calc(.322 * (1 - var(--jf-shine-return,0)))),transparent),
     radial-gradient(110px 46px at 22% -12px,rgb(228 247 255 / calc(.322 * var(--jf-shine-return,0))),transparent),
-    var(--jf-media-glass)!important;
+    var(--jf-media-glass))!important;
   -webkit-backdrop-filter:var(--jf-media-blur)!important;backdrop-filter:var(--jf-media-blur)!important;
   border-radius:18px!important;border-color:transparent!important;
   box-shadow:var(--jf-media-edge)!important;

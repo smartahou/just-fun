@@ -9,6 +9,65 @@ from playwright.sync_api import sync_playwright
 from isolated import BUILD, launch, stop
 
 
+def fast_landing(page):
+    # The application receives scroll before its animation frame. Record the
+    # frame boundary independently, then check real HTTP resource start times.
+    sample = page.evaluate("""async()=>{
+        performance.clearResourceTimings();
+        performance.setResourceTimingBufferSize(2000);
+        let boundary;
+        addEventListener('scroll',()=>requestAnimationFrame(()=>{boundary=performance.now()}),
+                         {capture:true,once:true});
+        await jump(extent*.63);
+        window.landing=visible();
+        const tile=landing[0].closest('.mediaTile');
+        const active=getComputedStyle(tile.querySelector('.badge')).backdropFilter;
+        const action=tile.querySelector('.jfMediaOpen');
+        action.focus({preventScroll:true});
+        return {boundary,active,count:landing.length,
+            controls:!!tile.querySelector('[data-media-more]')&&tile.querySelectorAll('.ratingStar').length===5};
+    }""")
+    page.wait_for_function("ready() && getComputedStyle(landing[0].parentElement.querySelector('.badge')).backdropFilter!=='none'")
+    result = page.evaluate("""boundary=>{
+        const starts=landing.map(img=>performance.getEntriesByName(img.src,'resource'));
+        return {early:starts.filter(entries=>entries.length&&entries[0].startTime<=boundary).length,
+                duplicate:starts.some(entries=>entries.length>1),
+                stable:landing.every(img=>img.isConnected)&&landing[0].closest('.mediaTile').contains(document.activeElement)};
+    }""", sample['boundary'])
+    print('landing', sample, result, flush=True)
+    assert sample['active']=='none' and sample['controls'], sample
+    assert result['stable'] and not result['duplicate'], result
+    assert result['early'] == sample['count'], result
+    page.evaluate("document.activeElement.blur()")
+
+
+def steady_drag(page):
+    # Warm the first landing so predicting the third does not depend on
+    # disk speed. The next two landings still use distinct, cold HTTP URLs.
+    page.evaluate("()=>jump(extent*.68)")
+    page.wait_for_function("ready()")
+    page.evaluate("()=>jump(extent*.63)")
+    page.wait_for_function("ready() && !document.querySelector('#grid.jfVideoJump')")
+    cutoff = page.evaluate("""async()=>{
+        performance.clearResourceTimings();
+        await jump(extent*.68);
+        await new Promise(requestAnimationFrame);
+        await jump(extent*.73);
+        await new Promise(requestAnimationFrame);
+        const cutoff=performance.now();
+        await jump(extent*.78);
+        return cutoff;
+    }""")
+    page.wait_for_function('ready()')
+    warmed, copies = page.evaluate("""cutoff=>{
+        const loads=visible().map(img=>performance.getEntriesByName(img.src,'resource'));
+        return [loads.filter(group=>group.some(e=>e.startTime<cutoff)).length,
+                loads.some(group=>group.length>1)];
+    }""", cutoff)
+    print('steady drag, already started', warmed, flush=True)
+    assert 0 < warmed <= 6 and not copies
+
+
 def exercise(page, origin):
     errors = []
     page.on('pageerror', lambda e: errors.append(str(e)))
@@ -84,21 +143,27 @@ def exercise(page, origin):
         action.blur();
         return kept;
     }"""), 'a page step discarded keyboard focus'
+    fast_landing(page)
+    steady_drag(page)
     # Hold a cold landing open. The user should see a poster surface until
     # delivery, and a second jump must drop these now-obsolete image loads.
     cdp = page.context.new_cdp_session(page)
     cdp.send('Network.enable')
     cdp.send('Network.emulateNetworkConditions', dict(offline=False, latency=700,
                                                       downloadThroughput=-1, uploadThroughput=-1))
-    pending, cancelled = page.evaluate("""async()=>{
+    pending, no_prediction, cancelled = page.evaluate("""async()=>{
         await jump(extent*.81);
         const cold=visible();
         const pending=cold.length>0&&cold.every(img=>!img.complete&&getComputedStyle(img).backgroundImage!=='none');
+        await jump(extent*.84);
+        cold.push(...visible());
+        const noPrediction=jfCoverVirtualState.started.size===0;
         await jump(extent*.17);
-        return [pending,cold.every(img=>!img.isConnected&&!img.hasAttribute('src'))];
+        return [pending,noPrediction,cold.every(img=>!img.isConnected&&!img.hasAttribute('src'))];
     }""")
     cdp.detach()
     assert pending, 'bare tiles while waiting for cold covers'
+    assert no_prediction, 'speculative requests despite cold covers'
     assert cancelled, 'orphaned cold covers still loading'
     page.wait_for_function("ready() && visible().every(img=>getComputedStyle(img).backgroundImage==='none')")
     page.evaluate("""async()=>{
@@ -114,7 +179,7 @@ def exercise(page, origin):
     }""")
     page.evaluate("()=>{setUnifiedSelectMode(false);videoViewMode='text';render()}")
     page.wait_for_timeout(250)
-    assert page.evaluate("!covers().length && document.querySelectorAll('#grid .videoTextTile').length>0")
+    assert page.evaluate("!covers().length && !document.querySelector('#grid.jfVideoJump') && document.querySelectorAll('#grid .videoTextTile').length>0")
     assert not errors, errors
 
 

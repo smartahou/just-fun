@@ -331,12 +331,12 @@ body:has(.feedOverlay.open)>.studioHeader,body:has(.assetView.open)>.studioHeade
 
 /* v6.18 — full-bleed video posters; keep every original action on the image. */
 #grid:not(.videoTextGrid).grid {display:block!important;columns:245px!important;column-gap:12px!important;padding:16px 20px 90px!important;}
-#grid:not(.videoTextGrid) .jfCoverTile{display:block!important;break-inside:avoid!important;page-break-inside:avoid!important;margin:0 0 12px!important;max-width:none!important;width:100%!important;height:auto!important;min-width:0!important;padding:0!important;border:1px solid rgba(192,216,244,.29)!important;border-radius:17px!important;overflow:hidden!important;background:#080e17!important;box-shadow:0 11px 25px #0005!important;transform:none!important;}
+#grid:not(.videoTextGrid) .jfCoverTile{display:block!important;break-inside:avoid!important;page-break-inside:avoid!important;margin:0 0 12px!important;max-width:none!important;width:100%!important;height:auto!important;min-width:0!important;padding:0!important;border:1px solid rgba(192,216,244,.29)!important;border-radius:17px!important;overflow:hidden!important;background:#080e17!important;box-shadow:var(--jf-poster-shadow,0 11px 25px #0005)!important;transform:none!important;}
 #grid:not(.videoTextGrid) .jfCoverTile:hover{border-color:rgba(215,232,252,.67)!important;box-shadow:0 16px 37px #0008!important;}
 #grid .jfCoverTile .coverWrap{display:block!important;position:relative!important;width:100%!important;height:auto!important;aspect-ratio:var(--jf-video-ratio,9/16)!important;min-height:0!important;max-height:none!important;overflow:hidden!important;border-radius:0!important;margin:0!important;background:#070b12!important;}
 #grid .jfCoverTile .coverWrap>.cover{display:block!important;position:absolute!important;inset:0!important;width:100%!important;height:100%!important;object-fit:contain!important;object-position:center!important;transform:none!important;filter:none!important;}
 #grid .jfCoverTile .coverWrap>.badges{position:absolute!important;top:9px!important;left:10px!important;right:auto!important;bottom:auto!important;display:flex!important;gap:5px!important;z-index:3!important;pointer-events:none!important;}
-#grid .jfCoverTile .badges .badge{font-size:10px!important;line-height:1.3!important;padding:4px 6px!important;border-radius:6px!important;background:rgba(7,14,24,.7)!important;color:#eaf3ff!important;backdrop-filter:blur(12px)!important;}
+#grid .jfCoverTile .badges .badge{font-size:10px!important;line-height:1.3!important;padding:4px 6px!important;border-radius:6px!important;background:rgba(7,14,24,.7)!important;color:#eaf3ff!important;backdrop-filter:var(--jf-poster-blur,blur(12px))!important;}
 #grid .jfCoverTile .deleteBtn{display:none!important;}
 #grid .jfCoverTile .mediaTileCheck{z-index:6!important;}
 /* Audio explicitly flows across each row in sort order; column layout does not. */
