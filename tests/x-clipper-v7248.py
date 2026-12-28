@@ -16,6 +16,8 @@ flow = runpy.run_path(str(Path(__file__).with_name('clipper-flow-v7239.py')))
 SINGLE, MULTI, PRIVATE, NEIGHBOR, OFFLINE, PARTIAL = [str(1700000001234567890 + i) for i in range(6)]
 A, B, C, D, E, F, G, H, I = [str(1600000001234567890 + i) for i in range(9)]
 DETAIL, MISSING, ATTACHMENT = '1900123456789012345', '1900123456789012346', '1900123456789012311'
+LEGACY, PREVIEW_MEDIA = '1900123456789012347', '1900123456789012312'
+PREVIEW = f'https://platform.twitter.com/embed/Tweet.html?id={LEGACY}&dnt=true'
 CDN = 'https://video.twimg.com/ext_tw_video/'
 PRELUDE = r"""
 ;(function(){
@@ -119,6 +121,8 @@ def exercise(context, root, origin, library):
             if url == origin + '/api/reading/clip-video':
                 submitted.append(route.request.post_data_json)
             route.continue_()
+        elif url == PREVIEW:
+            route.fulfill(content_type='text/html; charset=utf-8', body=render(tweet(LEGACY, PREVIEW_MEDIA)))
         elif url.startswith(('https://x.com/demo/status/', 'https://twitter.com/demo/status/')):
             post = url.split('?')[0].split('/')[-1]
             route.fulfill(content_type='text/html; charset=utf-8', body=render(posts[post]))
@@ -135,7 +139,7 @@ def exercise(context, root, origin, library):
     def click(post, expected='✓', site='x.com'):
         source = context.new_page()
         suffix = '' if post in (DETAIL, MISSING) else '?s=20'
-        source.goto(f'https://{site}/demo/status/{post}{suffix}')
+        source.goto(PREVIEW if post == LEGACY else f'https://{site}/demo/status/{post}{suffix}')
         if post == DETAIL:
             assert source.locator('[role="article"] video').evaluate("""v=>{
                 const r=v.getBoundingClientRect();
@@ -151,9 +155,21 @@ def exercise(context, root, origin, library):
                 assert '打开公开预览' in content.splitlines() and '请打开含视频的原帖' not in content, content
             else:
                 assert '打开公开预览' not in content, content
+            if post == LEGACY:
+                assert '重启 Just Fun' in content and '抖音' not in content, content
             return content
         with patch.dict(action['trigger'].__globals__, popup_text=popup_text):
             return action['trigger'](source, worker, expected)
+
+    def wait_for_recovery(post, count):
+        app.wait_for_function("""([post, count])=>
+            allItems.filter(x=>x.sourceUrl?.endsWith("/"+post)).length===count
+        """, arg=[post, count], timeout=15000)
+        for _ in range(50):
+            if not worker.evaluate('queued()'):
+                return
+            app.wait_for_timeout(100)
+        raise AssertionError('video saved but still marked pending')
 
     requests = root / 'requests'
     requests.touch()
@@ -192,13 +208,8 @@ def exercise(context, root, origin, library):
     assert sorted(pending) == [f'x-{OFFLINE}-{m}' for m in (F, G)], pending
     app = context.new_page()
     app.goto(origin + '/')
-    app.wait_for_function('post=>allItems.filter(x=>x.sourceUrl?.endsWith("/"+post)).length===2',
-                          arg=OFFLINE, timeout=15000)
-    for _ in range(50):
-        if not worker.evaluate('queued()'):
-            break
-        app.wait_for_timeout(100)
-    assert not worker.evaluate('queued()') and len(list(library.glob('*.mp4'))) == 5
+    wait_for_recovery(OFFLINE, 2)
+    assert len(list(library.glob('*.mp4'))) == 5
     assert sorted(requests.read_text().splitlines()[-2:]) == [variant(F), variant(G)]
     print('PASS X offline batch queued separately and resumed on reopening')
 
@@ -246,6 +257,42 @@ def exercise(context, root, origin, library):
     assert sha(saved) == sha(root / 'fixture.mp4')
     assert '请打开含视频的原帖' not in missing, missing
     print('PASS X partially visible long post without permalink, misleading links and reply-only detail')
+
+    # Updating the ZIP on disk does not restart a running Douyin-only server.
+    # Its lookup can reject the X ID without receiving the URL or caption.
+    status = app.evaluate("async()=> (await fetch('/api/reading/clip-status')).json()")
+    clip_id = f'x-{LEGACY}-{PREVIEW_MEDIA}'
+    before = requests.read_text().splitlines()
+    submitted.clear()
+    probes = []
+
+    def old_receiver(route):
+        if route.request.url.endswith('/clip-status'):
+            return route.fulfill(json={'ok': True, 'library': status['library']})
+        if route.request.url.endswith('/clip-lookup'):
+            probes.append(route.request.post_data_json)
+        else:
+            submitted.append(route.request.post_data_json)
+        route.fulfill(status=400, json={'ok': False, 'error': '抖音作品编号无效'})
+
+    endpoint = origin + '/api/reading/clip-*'
+    app.route(endpoint, old_receiver)
+    assert '重启 Just Fun' in click(LEGACY, '…')
+    assert probes == [{'kind': 'video', 'id': clip_id}], probes
+    assert not submitted and requests.read_text().splitlines() == before
+    [pending] = worker.evaluate('queued().then(rows=>rows.map(([,row])=>row))')
+    assert pending['library'] == status['library'] and pending['clip']['id'] == clip_id
+    assert pending['clip']['urls'] == [variant(PREVIEW_MEDIA)]
+
+    app.unroute(endpoint, old_receiver)
+    assert status.get('xVideo') is True, status
+    app.reload()
+    wait_for_recovery(LEGACY, 1)
+    assert [c['id'] for c in submitted] == [clip_id], submitted
+    assert requests.read_text().splitlines() == before + [variant(PREVIEW_MEDIA)]
+    [saved] = library.glob(f'*{clip_id}*.mp4')
+    assert sha(saved) == sha(root / 'fixture.mp4')
+    print('PASS X preview queued before legacy import, restart guidance, same-library recovery once')
 
 
 if __name__ == '__main__':

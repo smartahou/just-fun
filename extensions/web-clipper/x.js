@@ -43,13 +43,23 @@ function readXPost(expectedUrl,hint=''){
     return {error:'restricted'};
   // A detail card may have no permalink of its own. Inspect only known
   // post props on the card and its players, never the whole document state.
-  function visitProps(nodes,visit){
+  function visitProps(nodes,visit,environments){
     const seen=new Set(),fibers=new Set();
+    const localDepth=160,limit=environments?800:localDepth;
+    function provider(p){
+      if(!environments||!p||environments.size>=4)return;
+      for(const env of [p,p.value,p.environment,p.value?.environment]){
+        if(typeof env?.getStore==='function')environments.add(env);
+        if(environments.size>=4)break;
+      }
+    }
     function walk(p,depth=0){
-      if(!p||typeof p!=='object'||seen.has(p)||depth>4||seen.size>500)return;
+      if(!p||typeof p!=='object'||seen.has(p)||depth>4||(depth>0&&seen.size>=500))return;
       seen.add(p);
+      provider(p);
       const result=p.tweetResult?.result||p.tweet_results?.result;
-      visit(p,p.tweet||result||(p.rest_id&&p.legacy||p.id_str&&p.extended_entities?p:null));
+      const postFields=(p.rest_id||p.id_str)&&(p.legacy||p.extended_entities||p.media_entities2||p.mediaDetails);
+      visit(p,p.tweet||result||(postFields?p:null));
       const children=Array.isArray(p.children)?p.children.slice(0,6):[p.children];
       for(const child of children)if(child?.props)walk(child.props,depth+1);
     }
@@ -58,9 +68,12 @@ function readXPost(expectedUrl,hint=''){
         if(key.startsWith('__reactProps$'))walk(node[key]);
         if(!key.startsWith('__reactFiber$'))continue;
         let f=node[key];
-        for(let i=0;f&&i<160&&!fibers.has(f);i++,f=f.return){
+        // The app-level Relay provider can sit far above the post. Keep
+        // looking for it independently of the local child/props budget.
+        for(let i=0;f&&i<limit&&!fibers.has(f);i++,f=f.return){
           fibers.add(f);
-          walk(f.memoizedProps);
+          if(i<localDepth)walk(f.memoizedProps);
+          else provider(f.memoizedProps);
         }
       }
     }
@@ -127,6 +140,7 @@ function readXPost(expectedUrl,hint=''){
   function fields(source){
     const one=o=>source&&typeof o?.__ref==='string'?source.get(o.__ref):o;
     function list(link,max){
+      link=one(link);
       if(source&&Array.isArray(link?.__refs))return link.__refs.slice(0,max).map(k=>source.get(k));
       return Array.isArray(link)?link.slice(0,max).map(one):[];
     }
@@ -177,7 +191,7 @@ function readXPost(expectedUrl,hint=''){
       if([value,tweet,t,user,legacy,one(user?.privacy)].some(restricted)){blocked=true;return;}
       if(bound.handle==='i'&&/^\w{1,15}$/.test(profile?.screen_name||''))bound.handle=profile.screen_name;
       author||=text(profile?.name);
-      title||=text(tweet.note_tweet?.note_tweet_results?.result?.text||t.full_text||t.text);
+      title||=text(tweet.note_tweet?.note_tweet_results?.result?.text||one(tweet.details)?.full_text||t.full_text||t.text);
       for(const link of [tweet.media_entities2,one(t.extended_entities)?.media,t.mediaDetails,t.media,one(t.entities)?.media]){
         for(const item of list(link,4))add(item);
       }
@@ -191,10 +205,7 @@ function readXPost(expectedUrl,hint=''){
       const items=p.mediaItems??p.media??p.video??p.source;
       if(items)direct.inspect({id_str:p.tweetId,user:p.user,media:Array.isArray(items)?items:[items]});
     }else if(numeric(p.tweetId)&&(p.media||p.video||p.mediaItems))mismatch=true;
-    for(const env of [p,p.value,p.environment,p.value?.environment]){
-      if(typeof env?.getStore==='function'&&environments.size<4)environments.add(env);
-    }
-  });
+  },environments);
   for(const env of environments){
     try{
       const source=env.getStore().getSource();

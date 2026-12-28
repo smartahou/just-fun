@@ -144,7 +144,11 @@ def exercise_x_web(page):
       const records=new Map();
       const environment={getStore:()=>({getSource:()=>({get:k=>records.get(k)})})};
       let fiber={memoizedProps:{value:{environment}}};
-      for(let i=0;i<48;i++)fiber={return:fiber,memoizedProps:{}};
+      // The provider lives above a deep app shell, beyond the budget
+      // used for ordinary post props. Intermediate props also contain
+      // unrelated children, which can consume that budget even sooner.
+      for(let i=0;i<320;i++)fiber={return:fiber,memoizedProps:{children:[
+        {props:{label:'a'}},{props:{label:'b'}},{props:{label:'c'}}]}};
       for(const article of document.querySelectorAll('article'))article.__reactFiber$test=fiber;
       window.focal={rest_id:id,legacy:{entities:{}},core:ref('core'),media_entities2:refs('main')};
       window.privacy={protected:false};
@@ -157,7 +161,8 @@ def exercise_x_web(page):
       // Only the MP4 variants carry the focal attachment ID. The smaller
       // rendition deliberately has a higher bitrate and is listed first.
       records.set('main',{type:'video',video_info:ref('info')});
-      records.set('info',{variants:refs('low','high')});
+      records.set('info',{variants:ref('qualities')});
+      records.set('qualities',refs('low','high'));
       records.set('low',{content_type:'video/mp4',bitrate:2100000,url:low});
       records.set('high',{content_type:'video/mp4',bitrate:400000,url:high});
       for(const [post,media] of [['222','43'],['333','44']]){
@@ -203,11 +208,60 @@ def exercise_x_web(page):
     print('PASS X-web focal article, timeline wrapper, quoted media exclusion and Relay bindings')
 
 
+def exercise_x_post_fields(page):
+    page.route('**/*', lambda r: r.fulfill(content_type='text/html', body="""<!doctype html>
+      <article><a aria-hidden="true" href="/river/status/123"></a>
+        <video width="220" height="110" src="blob:https://x.com/focal"></video>
+      </article>""") if r.request.resource_type == 'document' else r.abort())
+    page.goto(URL)
+    page.add_script_tag(path=str(Path(__file__).resolve().parents[1] / 'extensions/web-clipper/x.js'))
+    page.evaluate("""tweet=>{
+      const video=document.querySelector('video');
+      const data={rest_id:tweet.rest_id,core:tweet.core,
+        details:{full_text:tweet.legacy.full_text},
+        media_entities2:tweet.legacy.extended_entities.media};
+      window.props=video.__reactFiber$test={memoizedProps:data};
+      window.capture=()=>jfXClips(location.href,readXPost(location.href));
+    }""", TWEET)
+    result = page.evaluate('capture()')
+    assert result.get('total') == 1, result
+    [clip] = result['clips']
+    assert clip['id'] == 'x-123-42' and clip['title'] == '镜头一' and clip['urls'] == [HIGH], clip
+    assert page.evaluate("""()=>{
+      const post=props.memoizedProps;
+      post.id_str=post.rest_id;
+      delete post.rest_id;
+      const result=capture();
+      post.rest_id=post.id_str;
+      delete post.id_str;
+      return result;
+    }""").get('clips') == [clip]
+    # Child props on the surrounding card must not starve the player.
+    assert page.evaluate("""()=>{
+      let fiber={};
+      for(let i=0;i<150;i++)fiber={return:fiber,memoizedProps:{
+        children:Array.from({length:5},()=>({props:{}}))}};
+      document.querySelector('article').__reactFiber$test=fiber;
+      return capture();
+    }""").get('clips') == [clip]
+    assert page.evaluate("""()=>{
+      props.memoizedProps.core.user_results.result.privacy.protected=true;
+      return capture();
+    }""").get('error') == 'restricted'
+    assert not page.evaluate("""()=>{
+      props.memoizedProps.core.user_results.result.privacy.protected=false;
+      props.memoizedProps.rest_id='222';
+      return capture();
+    }""").get('clips')
+    print('PASS X post with direct media_entities2 props, no legacy, protected author and wrong post')
+
+
 if __name__ == '__main__':
     with sync_playwright() as p:
         browser = p.chromium.launch(channel='chromium')
         try:
             exercise(browser.new_page())
             exercise_x_web(browser.new_page())
+            exercise_x_post_fields(browser.new_page())
         finally:
             browser.close()

@@ -54,12 +54,23 @@ function setup(){
       if(action==='probe')return answer({quick:true});
       if(action==='clip-status'){
         state.started=true;await statusGate;
-        return answer({ok:true,library:'a'.repeat(24)});
+        return answer({ok:true,library:(state.library||'a').repeat(24),xVideo:state.xVideo});
       }
-      if(action==='clip-lookup')return answer({ok:true,existing:!!state.existing});
+      if(action==='clip-lookup'){
+        if(body.id?.startsWith('x-')){
+          assert.deepEqual(Object.keys(body).sort(),['id','kind']);
+          state.xChecks=(state.xChecks||0)+1;
+          if(state.oldApp)return answer({status:400,error:'抖音作品编号无效'});
+        }
+        return answer({ok:true,existing:!!state.existing});
+      }
       if(action==='import-web'){submitted.push('article');return answer({ok:true,id:'b'.repeat(16)});}
       if(action==='saved')return answer({ok:true});
       if(action==='clip-video'){
+        if(state.oldApp&&body.id.startsWith('x-')){
+          state.rejected=(state.rejected||0)+1;
+          return answer({status:400,error:'抖音作品编号无效'});
+        }
         if(state.busy)return answer({status:429});
         (state.widths??=[]).push(body.width);
         submitted.push(body.id);
@@ -153,6 +164,55 @@ async function xVideos(){
   assert.equal(labels[1],'!','the last outbox slot cannot hold three videos');
   assert.equal((await worker.queued()).length,11,'reject the whole batch before queueing');
 }
+async function xOlderReceiver(){
+  const {worker,pages,state,titles,labels,submitted,complete,collect}=setup();
+  const tab=pages[1]={id:1,incognito:true,url:'https://x.com/river/status/124'};
+  const click=()=>worker.sendArticle(tab);
+  const ids=['x-124-55','x-124-56','x-124-57'];
+  ids.forEach(id=>complete.add(id));
+  state.online=state.oldApp=true;
+  await click();
+  assert.match(titles[1],/重启 Just Fun/);
+  assert.doesNotMatch(titles[1],/抖音|待导入/);
+  assert.equal(labels[1],'!');
+  assert.equal(state.writes,undefined);
+  assert.equal(state.rejected,undefined,'never send video URLs to a known legacy receiver');
+  tab.incognito=false;
+  await click();
+  assert.match(titles[1],/已加入待导入.*重启 Just Fun/);
+  assert.equal(labels[1],'…');
+  assert.equal((await worker.queued()).length,3);
+  assert.equal(state.xChecks,2,'one compatibility check per batch');
+  await worker.flush();
+  assert.equal((await worker.queued()).length,3,'an alarm must not drop old-server clips');
+  // Legacy receivers still accept articles and Douyin videos.
+  complete.add('888');
+  await collect(2,'888');await collect(3);
+  assert.deepEqual(submitted,['888','article']);
+  state.oldApp=false;
+  state.xVideo=true;
+  state.library='b';
+  await worker.flush();
+  assert.equal((await worker.queued()).length,3,'keep the original library binding');
+  state.library='a';
+  await worker.flush();
+  assert.equal((await worker.queued()).length,0);
+  assert.deepEqual(submitted.slice(2).sort(),ids);
+  assert.equal(state.xChecks,3,'new servers declare X support');
+  assert.equal(labels[1],'✓');
+  // A receiver can restart with an older version between status and POST.
+  state.oldApp=true;
+  await click();
+  assert.equal(state.rejected,3);
+  assert.match(titles[1],/已加入待导入.*重启 Just Fun/);
+  assert.equal((await worker.queued()).length,3);
+  state.oldApp=false;
+  state.xVideo=undefined; // 7.248 and 7.249 accept X IDs without announcing support
+  await worker.flush();
+  assert.equal((await worker.queued()).length,0);
+  assert.equal(state.xChecks,4);
+  assert.equal(labels[1],'✓');
+}
 async function swipe(){
   const {state,submitted,pages,complete,collect,pause}=setup();
   state.online=true;pause();
@@ -240,7 +300,7 @@ async function backlog(){
   assert.equal((await worker.queued()).length,0);
 }
 (async()=>{
-  for(const test of [incognitoMenu,videoMenu,xVideos,swipe,duplicates,offlineDuplicates,qualityUpgrade,backlog]){
+  for(const test of [incognitoMenu,videoMenu,xVideos,xOlderReceiver,swipe,duplicates,offlineDuplicates,qualityUpgrade,backlog]){
     try{await test();console.log('PASS',test.name);}
     catch(error){console.error('FAIL',test.name,error);process.exitCode=1;}
   }

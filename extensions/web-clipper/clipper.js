@@ -154,6 +154,8 @@ const latest=new Map();
 // Only display the final checkmark after every attachment has settled.
 // The queue and receiver still own one independent job per video.
 const batches=new Map();
+const xPending='已加入待导入 · 请重启 Just Fun，10 分钟内打开原媒体库即可自动导入';
+const xRestart='请重启 Just Fun · 当前运行版本不支持 X 视频，重启后再点重试';
 function batchStatus(batch,id,state,title){
   const {items,total}=batch;
   items.set(id,{state,title});
@@ -163,6 +165,9 @@ function batchStatus(batch,id,state,title){
   const error=results.find(r=>r.state==='error');
   if(items.size<batch.count||results.some(r=>r.state==='busy'))
     return ['busy','正在导入 '+saved+'/'+total+' 个视频','…','#155783'];
+  if(!saved&&results.every(r=>r.title===xRestart))return ['error',xRestart,'!','#a73734'];
+  if(queued&&results.some(r=>r.title===xPending)&&!error&&batch.count===total)
+    return ['queued',xPending,'…','#885711'];
   if(error||batch.count<total)
     return ['error','已收录 '+saved+'/'+total+' 个视频 · '+(error?.title||'部分视频缺少公开 MP4'),'!','#a73734'];
   if(queued)return ['queued','已加入待导入 · '+queued+' 个视频','…','#885711'];
@@ -197,7 +202,7 @@ async function paint({tabId,fingerprint,request},source,text,title,color,work){
     if(latest.has(tabId)&&latest.get(tabId)!==request)return;
     if(!tab.url||await digest(tab.url)!==fingerprint)
       return notifyPanel(request,'error','页面已切换 · 请在当前页重试');
-    if(source.video&&source.clip){
+    if(source.video&&source.clip&&title!==xPending&&title!==xRestart){
       const {width,height,qualityShortEdge}=source.clip;
       if(width&&height)title+=' · '+width+'×'+height;
       else if(qualityShortEdge)title+=' · '+qualityShortEdge+'p';
@@ -241,9 +246,10 @@ async function receivers(preview=false,privateSource=false){
       const target={id,windowId,origin,documentId:probe.documentId};
       if(!preview){
         if(!probe.result.quick)continue;
-        const {library}=await call(target,'clip-status');
+        const {library,xVideo}=await call(target,'clip-status');
         if(!/^[0-9a-f]{24}$/.test(library))continue;
         target.library=library;
+        target.xVideo=xVideo;
       }
       const key=preview?origin:new URL(origin).port+':'+target.library;
       if(!matches.has(key))matches.set(key,target);
@@ -283,6 +289,12 @@ async function videoResult(target,key,item,restarted=false){
       result=await check();
     }
     if(result.status!==404||restarted)return result;
+  }
+  if(item.clip.id?.startsWith('x-')&&target.xVideo!==true){
+    // 7.248 and 7.249 understand X IDs but do not advertise support.
+    // Probe by ID alone, once per receiver discovery (including retries).
+    const check=await (target.xLookup??=call(target,'clip-lookup',{kind:'video',id:item.clip.id}));
+    if(!check.ok)return check;
   }
   const start=await call(target,'clip-video',item.clip);
   if(!start.job)return start;
@@ -335,6 +347,13 @@ async function deliver(key,item,target,mode){
       delete item.job;
       await session.set({[key]:item});
       result=await videoResult(target,key,item);
+    }
+    // An old process may still be serving this library after an update.
+    // Keep the outbox item bound to that library. Private saves never queue.
+    if(video&&clip.id?.startsWith('x-')&&result.status===400&&result.error==='抖音作品编号无效'){
+      if(!key)return problem(item,xRestart);
+      await wakeLater();
+      return await badge(item,'…',xPending,'#885711');
     }
     if(result.status===429||result.status===409&&/正在导入|已切换/.test(result.error)){
       if(!key)return problem(item,'暂时无法保存 · '+(result.error||'请稍后重试'));
