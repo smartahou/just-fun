@@ -124,6 +124,8 @@ def trigger(source, worker, expected='✓', retry=False):
         source.wait_for_timeout(100)
     assert granted == source.url and clicks == [source.url] and badge == expected, state
     content = popup_text(source, worker, retry)
+    if '?modal_id=' in source.url and '未识别到当前视频' in content:
+        assert '打开作品详情' in content and '重试' in content, content
     if '/video/' in source.url:
         assert '打开作品详情' not in content, content
         if '不允许下载' in content:
@@ -230,7 +232,7 @@ def exercise_detail(context, root, origin, library):
     observe_actions(worker)
     site = 'https://www.douyin.com'
     detail = site + '/aweme/v1/web/aweme/detail/?aweme_id='
-    allowed, denied, missing, invalid, stale = [str(7390102030405060720 + i) for i in range(5)]
+    public, denied, missing, invalid, stale = [str(7390102030405060720 + i) for i in range(5)]
     seen = set()
 
     def intercept(route):
@@ -243,7 +245,8 @@ def exercise_detail(context, root, origin, library):
               <script>
               fetch('/aweme/v1/web/aweme/detail/?aweme_id='+location.pathname.split('/').pop())
                 .then(r=>r.json()).then(({aweme_detail:w})=>{
-                  const awemeInfo={awemeId:w.aweme_id,desc:w.desc,download:{allowDownload:w.video_control.allow_download},
+                  const awemeInfo={awemeId:w.aweme_id,desc:w.desc,...w.visibility,
+                    download:{allowDownload:w.video_control.allow_download,url:'https://v3-web.douyinvod.com/unrelated'},
                     authenticationToken:'not-for-export',video:{bitRateList:w.video.bit_rate.map(s=>({
                       bitRate:s.bit_rate,playAddr:s.play_addr.url_list.map(src=>({src})),playerAccessKey:'private'
                     }))}};
@@ -259,11 +262,16 @@ def exercise_detail(context, root, origin, library):
                 return
             seen.add(item)
             high = [] if item == invalid else [CDN + 'high-a', CDN + 'high-b']
+            if item == public:
+                # The second highest-tier address is tried first but returns 403.
+                high = [CDN + 'high-b', CDN + 'unavailable']
             variants = [{'bit_rate': rate, 'play_addr': {'url_list': addresses}}
                         for rate, addresses in [(900, [CDN + 'low']), (11000, high), (1800, [CDN + 'medium'])]]
             route.fulfill(json={'aweme_detail': {
-                'aweme_id': allowed if item == stale else item, 'desc': '春日样片',
-                'video_control': {'allow_download': item != denied},
+                'aweme_id': public if item == stale else item, 'desc': '春日样片',
+                'visibility': {'isPrivate': False, 'isFriendLimit': False,
+                               'status': {'privateStatus': 0, 'isProhibited': False}} if item == public else {},
+                'video_control': {'allow_download': item not in (public, denied)},
                 'video': {'bit_rate': [] if item == missing else variants}}})
         else:
             route.abort()
@@ -290,13 +298,31 @@ def exercise_detail(context, root, origin, library):
     assert (root / 'requests').read_text().splitlines() == before
     assert not worker.evaluate('queued()')
     with app.expect_request('**/api/reading/clip-video') as saved:
-        assert '已存入媒体库' in run(allowed, '✓')
+        assert '已存入媒体库' in run(public, '✓')
     payload = saved.value.post_data_json
-    assert payload['id'] == allowed and payload['bitrate'] == 11000 and payload['urls'] == [CDN + 'high-b', CDN + 'high-a'], payload
+    assert payload['id'] == public and payload['bitrate'] == 11000 and payload['urls'] == [CDN + 'unavailable', CDN + 'high-b'], payload
     assert 'private' not in str(payload) and 'not-for-export' not in str(payload)
-    assert (root / 'requests').read_text().splitlines() == before + [CDN + 'high-b']
-    [movie] = library.glob('*' + allowed + '*.mp4')
+    assert (root / 'requests').read_text().splitlines() == before + [CDN + 'unavailable', CDN + 'high-b']
+    [movie] = library.glob('*' + public + '*.mp4')
     assert sha(movie) == sha(root / 'fixture.mp4')
+    # A valid file alone does not prove it can be played. Open this exact
+    # import through its library card and wait for decoded frames on /media.
+    app.bring_to_front()
+    item = app.wait_for_function("""name => allItems.find(row =>
+        row.kind === 'video' && row.originalName === name)""", arg=movie.name, timeout=15000).json_value()
+    app.locator(f'#grid [data-media-key="{item["key"]}"] .jfMediaOpen').press('Enter')
+    playback = app.wait_for_function("""url => {
+        const video = getCurrentFeedVideo();
+        if (!video || video.currentSrc !== url) return;
+        if (video.error) throw Error(video.error.message);
+        const stats = video.getVideoPlaybackQuality();
+        const frames = stats.totalVideoFrames - stats.droppedVideoFrames;
+        if (video.currentTime >= 0.25 && frames >= 2)
+            return {width:video.videoWidth, height:video.videoHeight, duration:video.duration,
+                    time:video.currentTime, frames};
+    }""", arg=origin + '/media/' + item['key'], timeout=12000).json_value()
+    assert (playback['width'], playback['height']) == (160, 284) and abs(playback['duration'] - 1) < 0.05, playback
+    print('PASS imported library card playback', playback)
     print('PASS rendered player, empty repeated detail, denied, missing, invalid, stale and highest MP4')
 
 
@@ -334,10 +360,32 @@ def exercise_private(context, root, origin, library):
         if route.request.url in (modal, detail, direct):
             item = direct_id if route.request.url == direct else work
             metadata = {**VIDEO, 'aweme_id': item}
-            background = ('<div data-e2e="feed-active-video" data-aweme-id="111"><video></video></div>'
-                          if route.request.url == modal else '')
+            if route.request.url == modal:
+                # The selected item lives on the feed component, without
+                # a player-container or a serialized video list.
+                route.fulfill(content_type='text/html', body="""
+                  <div data-e2e="feed-active-video" data-e2e-vid="111"><video></video></div>
+                  <div data-e2e="modal-video-container">
+                    <div data-e2e="feed-active-video"><video></video></div>
+                    <div><video></video></div>
+                  </div>
+                  <script>
+                    const id = new URL(location.href).searchParams.get('modal_id');
+                    for (const card of document.querySelectorAll('[data-e2e="feed-active-video"]')) {
+                      const awemeId = card.dataset.e2eVid ||= id;
+                      const current = awemeId === id;
+                      const item = {awemeId, download:{allowDownload:false}, isPrivate:false, isFriendLimit:false,
+                        status:{isProhibited:false,privateStatus:0},
+                        video:{bitRateList:[{bitRate:current ? 11000 : 75000,
+                          playAddr:[{src:'https://v3-web.douyinvod.com/'+(current?'high-b':'background')}]}]}};
+                      let fiber = {memoizedProps:{item}};
+                      for(let i=0;i<6;i++)fiber={return:fiber};
+                      card.__reactFiber$fixture = fiber;
+                    }
+                  </script>""")
+                return
             route.fulfill(content_type='text/html', body=(
-                f'{background}<div data-e2e="video-detail" data-aweme-id="{item}"><video></video></div>'
+                f'<div data-e2e="video-detail" data-aweme-id="{item}"><video></video></div>'
                 f'<script type="application/json">{json.dumps(metadata)}</script>'))
         elif route.request.url.startswith((origin + '/', 'chrome-extension://')):
             route.continue_()
@@ -362,6 +410,12 @@ def exercise_private(context, root, origin, library):
     app = context.new_page()
     app.goto(origin + '/')
     app.wait_for_function("document.documentElement.dataset.jfQuickClip==='1' && !document.body.classList.contains('jfBooting')")
+    # A cold modal can lose its player during initialization. Offer the
+    # right work's detail page instead of collecting the background feed.
+    cold = open_source(modal)
+    cold.evaluate("document.querySelectorAll('video').forEach(v => v.remove())")
+    assert '未识别到当前视频' in trigger(cold, worker, '!')
+    assert not list(library.glob('*' + work + '*.mp4'))
     source = open_source(modal)
     with app.expect_request('**/api/reading/clip-video') as saved:
         assert '最高码率视频已存入媒体库' in trigger(source, worker)
@@ -393,7 +447,8 @@ if __name__ == '__main__':
         library = root / 'library'
         library.mkdir()
         subprocess.run(['ffmpeg', '-loglevel', 'error', '-nostdin', '-f', 'lavfi', '-i',
-                        'testsrc2=size=160x284:rate=8:duration=1', '-an', '-c:v', 'mpeg4',
+                        'testsrc2=size=160x284:rate=8:duration=1', '-an', '-c:v', 'libvpx-vp9',
+                        '-deadline', 'realtime', '-speed', '8',
                         str(root / 'fixture.mp4')], check=True, timeout=20)
         # Same local-only HTTPS transport as the end-to-end clipper regression.
         prelude = runpy.run_path(str(Path(__file__).with_name('clipper-flow-v7239.py')))['PRELUDE']

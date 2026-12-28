@@ -2,6 +2,9 @@
 // the catalog, status responses, logs, or filenames.
 const jfVideoJobs=new Map();
 const JF_VIDEO_MAX=512*1024*1024;
+// A nearly complete transfer can still reset. Leave room for a full retry
+// at the same bitrate without increasing the maximum file on disk.
+const JF_VIDEO_TRANSFER_MAX=2*JF_VIDEO_MAX;
 class JfVideoImportError extends Error {}
 
 function jfVideoId(id){
@@ -113,6 +116,11 @@ async function jfVideoCheckMp4(handle,length){
 }
 
 async function jfVideoDownload(url,handle,progress,signal,budget){
+  function checkSize(fileBytes,transferLeft){
+    if(!Number.isSafeInteger(fileBytes)||fileBytes<0)throw new JfVideoImportError('视频长度无效');
+    if(fileBytes>JF_VIDEO_MAX)throw new JfVideoImportError('单个视频超过 512 MiB');
+    if(transferLeft<0)throw new JfVideoImportError('视频累计下载量超过 1024 MiB');
+  }
   for(let hop=0;hop<=4;hop++){
     signal.throwIfAborted();
     let firstResponse,timedOut=false;
@@ -146,12 +154,24 @@ async function jfVideoDownload(url,handle,progress,signal,budget){
          (headers['content-encoding']||'identity').toLowerCase()!=='identity')
         throw new JfVideoImportError('直链没有返回 MP4 视频');
       const size=Number(headers['content-length']||0);
-      if(!Number.isSafeInteger(size)||size<0||size>budget.left)throw new JfVideoImportError('视频下载量超过 512 MB');
-      progress.total=size;
+      checkSize(size,budget.left-size);
       for await(const chunk of response){
         signal.throwIfAborted();
+        if(size&&!progress.total){
+          // Keep the stream's error handler attached during the volume
+          // check. Reserve the remaining bytes of the other active job.
+          const volume=await fs.promises.statfs(CACHE_DIR).catch(()=>null);
+          if(volume&&volume.bsize>0&&volume.bavail>=0){
+            let free=volume.bsize*volume.bavail;
+            for(const {progress:other} of jfVideoJobs.values()){
+              if(other!==progress&&other.stage==='downloading')free-=Math.max(0,other.total-other.bytes);
+            }
+            if(size>free)throw Object.assign(new Error('Insufficient disk space'),{code:'ENOSPC'});
+          }
+          progress.total=size;
+        }
         budget.left-=chunk.length;
-        if(budget.left<0)throw new JfVideoImportError('视频下载量超过 512 MB');
+        checkSize(progress.bytes+chunk.length,budget.left);
         let at=0;
         while(at<chunk.length){
           const {bytesWritten}=await handle.write(chunk,at,chunk.length-at,progress.bytes);
@@ -208,7 +228,7 @@ function jfVideoPublish(tmp,stat,{id,author,title}){
 }
 
 async function jfVideoRun(task,sources,progress){
-  const signal=AbortSignal.timeout(180000),budget={left:JF_VIDEO_MAX};
+  const signal=AbortSignal.timeout(600000),budget={left:JF_VIDEO_TRANSFER_MAX};
   const tmp=path.join(CACHE_DIR,'.video-'+crypto.randomBytes(16).toString('hex')+'.part');
   let handle,owned;
   try{

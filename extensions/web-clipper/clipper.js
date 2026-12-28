@@ -443,8 +443,10 @@ async function sendArticle(tab,mode='save',selected=false,request=crypto.randomU
     if(payload?.error==='disabled')return problem({...source,disabled:true},'此作品不允许下载');
     const detail=video&&/^\/video\/\d+\/?$/.test(page.pathname);
     const reason=detail&&payload?.error==='quality'?payload.reason:payload?.error;
-    return fail(reason||(video?'video':'select'),
-      video&&!detail&&['quality','verification'].includes(reason)?payload.id:'');
+    // A modal can show its shell before the active player mounts. Offer
+    // the exact work, without guessing from the feed behind the dialog.
+    const work=reason==='video'?id:['quality','verification'].includes(reason)?payload.id:'';
+    return fail(reason||(video?'video':'select'),video&&!detail?work:'');
   }
   const {clip}=payload;
   if(selected&&!clip.selection)return fail('select');

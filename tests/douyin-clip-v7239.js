@@ -54,10 +54,10 @@ async function capture(url,{expected=url,videos=[player()],json=[],login=false,d
   });
   return JSON.parse(JSON.stringify(await inject(expected,includeIdentity,rendered)));
 }
-function project(workData,expected=id){
-  const container=node({},{
+function project(workData,expected=id,feedId=''){
+  const container=node(feedId?{'data-e2e':'feed-active-video','data-e2e-vid':feedId}:{},{
     closest:()=>null,querySelector:()=>node(),
-    __reactFiber$test:{return:{memoizedProps:{awemeInfo:workData}}}
+    __reactFiber$test:{return:{memoizedProps:feedId?{item:workData}:{awemeInfo:workData}}}
   });
   const run=vm.runInNewContext('('+worker.readDouyinPlayer.toString()+')',{
     location:{origin:host},document:{querySelectorAll:()=>[container]},innerWidth:1280,innerHeight:800
@@ -165,6 +165,42 @@ async function test(){
   const otherAddress=project({...mounted,video:{bitRateList:[{bitRate:780,
     playAddr:{urlList:[{url:cdn(2)}, {url:cdn(3)}]}}]}});
   assert.deepEqual((await capture(work,{rendered:otherAddress})).clip?.urls,[cdn(3),cdn(2)]);
+  // A disabled download button can coexist with a public MP4 player.
+  // Only that visible work's playback addresses are candidates.
+  const publicWork={awemeId:id,isPrivate:false,isFriendLimit:false,
+    status:{privateStatus:0,isProhibited:false},download:{allowDownload:false,url:cdn(98)},
+    video:{bitRateList:[
+      {bitRate:500,playAddr:[{src:cdn(1)}]},
+      {bitRate:960517,playAddr:[{src:cdn(11)},{src:cdn(26)}]},
+      {bitRate:801,playAddr:[{src:cdn(4)}]}]}};
+  const active=project(publicWork);
+  const modalItem=project(publicWork,id,id);
+  assert.deepEqual(modalItem,active);
+  assert.equal(project(publicWork,id,other).error,'changed');
+  assert.deepEqual((await capture(overlay,{rendered:modalItem,videos:[behind,player({active:true,vid:id})]})).clip?.urls,[cdn(26),cdn(11)]);
+  const current=await capture(work,{rendered:active,includeIdentity:true});
+  assert.deepEqual(current.clip?.urls,[cdn(26),cdn(11)],'collect highest public playback tier even when the download button is absent');
+  assert.equal(current.clip.bitrate,960517);
+  assert(!JSON.stringify(active).includes(cdn(98)));
+  assert.deepEqual((await capture(modal,{rendered:active,json:[JSON.stringify({...details,
+    video_control:{allow_download:false}})]})).clip?.urls,[cdn(26),cdn(11)]);
+  assert.deepEqual((await capture(work,{rendered:project({...publicWork,download:{}})})).clip?.urls,[cdn(26),cdn(11)]);
+  for(const change of [{isPrivate:true},{isFriendLimit:true},{status:{privateStatus:1}},
+    {status:{privateStatus:0,isProhibited:true}},{status:{}},{isPrivate:undefined},{isFriendLimit:undefined},
+    {download:{allowDownload:false,prevent:true}},{isPaid:true},{downloadDisabled:true},
+    {status:{...publicWork.status,isDelete:true}},{video:{isDrm:true}},{video:{isEncrypted:true}}]){
+    const invalid=project({...publicWork,...change});
+    assert(!invalid.video);
+    assert(!(await capture(work,{rendered:invalid})).clip);
+  }
+  for(const flags of [{status:{is_private:true}},{video_control:{prevent_download:true}},
+    {status:{is_friend_limit:true}},{is_paid:true},{is_secret:true},{status:{allow_download:false}}]){
+    const response=await capture(work,{rendered:active,json:[JSON.stringify({...details,...flags})]});
+    assert.deepEqual(response,{error:'restricted'});
+  }
+  assert.deepEqual(await capture(work,{rendered:active,videos:[]}),{error:'video'});
+  assert.deepEqual(await capture(work,{rendered:active,login:true}),{error:'restricted'});
+  assert.deepEqual(await capture(work,{rendered:active,videos:[player({drm:true})]}),{error:'restricted'});
   const deniedPlayer=project({...mounted,download:{allowDownload:false}});
   assert(!deniedPlayer.video);
   assert.deepEqual(await capture(work,{rendered:deniedPlayer,includeIdentity:true}),{error:'disabled'});

@@ -19,36 +19,48 @@ function jfDouyinPage(value){
 // and let the isolated reader check the document, work and CDN again.
 function readDouyinPlayer(expectedId){
   if(!['https://www.douyin.com','https://douyin.com'].includes(location.origin))return;
-  const candidates=document.querySelectorAll('[data-e2e="player-container"]');
+  const candidates=document.querySelectorAll('[data-e2e="player-container"],[data-e2e="feed-active-video"][data-e2e-vid]');
   let mismatch=false;
   for(const node of candidates){
     if(!node.querySelector('video')||node.closest('[hidden],[inert],[aria-hidden="true"]'))continue;
     const rect=node.getBoundingClientRect();
     if(!rect.width||!rect.height||rect.bottom<=0||rect.right<=0||rect.top>=innerHeight||rect.left>=innerWidth)continue;
     if(!expectedId&&!node.closest('[data-e2e="feed-active-video"]'))continue;
+    // A selected feed card (including jingxuan modals) owns item, while
+    // standalone players own awemeInfo. Never use a neighboring item.
+    const feed=node.getAttribute('data-e2e')==='feed-active-video';
+    const cardId=feed&&node.getAttribute('data-e2e-vid');
+    if(feed&&expectedId&&cardId!==expectedId){mismatch=true;continue;}
     const key=Object.keys(node).find(k=>k.startsWith('__reactFiber$'));
     if(!key)continue;
     let fiber=node[key];
     for(let i=0;fiber&&i<12;i++,fiber=fiber.return){
-      const work=fiber.memoizedProps?.awemeInfo;
+      const work=feed?fiber.memoizedProps?.item:fiber.memoizedProps?.awemeInfo;
       if(!work||typeof work.awemeId!=='string'||!/^\d{1,24}$/.test(work.awemeId))continue;
-      if(expectedId&&work.awemeId!==expectedId){mismatch=true;break;}
-      const result={awemeId:work.awemeId};
+      if((expectedId&&work.awemeId!==expectedId)||(feed&&work.awemeId!==cardId)){mismatch=true;break;}
+      // The site's dedicated download action and its public playback
+      // renditions are separate. Never read download.url or download.urlList.
+      const publicPlayback=work.isPrivate===false&&work.isFriendLimit===false&&
+        work.status?.isProhibited===false&&work.status?.privateStatus===0;
+      const result={awemeId:work.awemeId,publicPlayback};
       const yes=x=>x===true||x===1||x==='1'||x==='true';
       const no=x=>x===false||x===0||x==='0'||x==='false';
       const allowed=work.download?.allowDownload;
-      if(no(allowed))return {...result,download:{allowDownload:false}};
+      if(!publicPlayback&&no(allowed))return {...result,download:{allowDownload:false}};
       // Reject conflicting flags before discarding the rest of the object.
-      const restricted=o=>o&&([o.allow_download,o.allowDownload,o.can_download,o.canDownload].some(no)||
+      const restricted=(o,button=false)=>o&&(
+        (!(button&&publicPlayback)&&[o.allow_download,o.allowDownload].some(no))||
+        [o.can_download,o.canDownload].some(no)||
         [o.private,o.is_private,o.isPrivate,o.is_secret,o.isSecret,o.prevent_download,o.preventDownload,
           o.download_disabled,o.downloadDisabled,o.is_drm,o.isDrm,o.encrypted,o.is_encrypted,o.isEncrypted,
-          o.isFriendLimit,o.isProhibited].some(yes)||o.private_status>0||o.privateStatus>0||o.drm_info||o.drmInfo);
+          o.isFriendLimit,o.is_friend_limit,o.isProhibited,o.is_prohibited,o.isDelete,o.is_delete,
+          o.isPaid,o.is_paid].some(yes)||o.private_status>0||o.privateStatus>0||o.drm_info||o.drmInfo);
       const blocked={...result,error:'restricted'};
-      if(yes(work.download?.prevent)||[work,work.status,work.download,work.video,work.videoControl,
-        work.video_control,work.awemeControl,work.aweme_control].some(restricted))
+      if(yes(work.download?.prevent)||[work,work.status,work.video,work.awemeControl,work.aweme_control].some(o=>restricted(o))||
+        [work.download,work.videoControl,work.video_control].some(o=>restricted(o,true)))
         return blocked;
       const list=work.video?.bitRateList;
-      if(allowed!==true||!Array.isArray(list)||list.length>64)return result;
+      if((!publicPlayback&&allowed!==true)||!Array.isArray(list)||list.length>64)return result;
       const bitRateList=[];
       for(const stream of list){
         if(restricted(stream)||restricted(stream?.playAddr))return blocked;
@@ -68,7 +80,7 @@ function readDouyinPlayer(expectedId){
         bitRateList.push({bitRate,playAddr});
       }
       const text=x=>typeof x==='string'?x.slice(0,512):'';
-      return {...result,download:{allowDownload:true},video:{bitRateList},
+      return {...result,download:{allowDownload:allowed===true},video:{bitRateList},
         desc:text(work.desc),author:{nickname:text(work.authorInfo?.nickname)}};
     }
   }
@@ -159,7 +171,9 @@ async function readDouyin(expectedUrl,includeIdentity=false,rendered=null){
   if(start.error)return start;
   const {video,root,id}=start;
   if(rendered&&rendered.awemeId!==id)return {error:'changed'};
-  if(rendered?.download?.allowDownload===false)
+  const publicPlayback=rendered?.publicPlayback===true;
+  if(publicPlayback&&!video)return {error:'video'};
+  if(!publicPlayback&&rendered?.download?.allowDownload===false)
     return {error:includeIdentity?'disabled':'restricted'};
 
   // Work IDs are frequently larger than Number.MAX_SAFE_INTEGER.
@@ -259,11 +273,13 @@ async function readDouyin(expectedUrl,includeIdentity=false,rendered=null){
   let details=records();
   const yes=x=>x===true||x===1||x==='1'||x==='true';
   const no=x=>x===false||x===0||x==='0'||x==='false';
-  function restricted(data){
-    return data&&([data.allow_download,data.allowDownload,data.can_download,data.canDownload].some(no)||
+  function restricted(data,button=false){
+    return data&&((!(button&&publicPlayback)&&[data.allow_download,data.allowDownload].some(no))||
+      [data.can_download,data.canDownload].some(no)||
       [data.private,data.is_private,data.isPrivate,data.is_secret,data.isSecret,data.prevent_download,data.preventDownload,
         data.download_disabled,data.downloadDisabled,data.is_drm,data.isDrm,data.encrypted,data.is_encrypted,data.isEncrypted].some(yes)||
-      [data.isFriendLimit,data.isProhibited].some(yes)||Number(data.private_status??data.privateStatus)>0||data.drm_info||data.drmInfo);
+      [data.isFriendLimit,data.is_friend_limit,data.isProhibited,data.is_prohibited,data.isDelete,data.is_delete,
+        data.isPaid,data.is_paid].some(yes)||data.private_status>0||data.privateStatus>0||data.drm_info||data.drmInfo);
   }
   function variants(v){
     return [v?.bit_rate,v?.bitRate,v?.bitRateList,v?.bit_rate_list].filter(Array.isArray).flat();
@@ -288,11 +304,12 @@ async function readDouyin(expectedUrl,includeIdentity=false,rendered=null){
   const streamBlocked=stream=>restricted(stream)||addresses(stream).some(addr=>visitAddress(addr));
   function blocked(entry){
     const v=entry.video;
-    return [entry,entry.status,entry.download,entry.video_control,entry.videoControl,entry.aweme_control,entry.awemeControl].some(restricted)||
+    return [entry,entry.status,entry.aweme_control,entry.awemeControl].some(o=>restricted(o))||
+      [entry.download,entry.video_control,entry.videoControl].some(o=>restricted(o,true))||yes(entry.download?.prevent)||
       streamBlocked(v)||variants(v).some(streamBlocked);
   }
   if(rendered&&(rendered.error==='restricted'||blocked(rendered)))return {error:'restricted'};
-  if(rendered?.download?.allowDownload===true)details.push(rendered);
+  if(publicPlayback||rendered?.download?.allowDownload===true)details.push(rendered);
   if(details.some(blocked))return {error:'restricted'};
   const url=detailUrl();
   // A feed can have just a work ID and a blob player. Read the matching

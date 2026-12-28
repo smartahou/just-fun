@@ -29,7 +29,7 @@ PRELUDE = r"""
     setImmediate(()=>{
       const file=path.join(__dirname,'fixture.mp4');
       const res=fs.createReadStream(file);
-      res.statusCode=url.pathname==='/high-b'?200:404;
+      res.statusCode=url.pathname==='/high-b'?200:url.pathname==='/unavailable'?403:404;
       res.headers={'content-type':'video/mp4','content-length':String(fs.statSync(file).size)};
       receive(res);
     });

@@ -26,7 +26,7 @@ function movie(handler='vide',codec='avc1',external=false,wrongOffset=false){
 }
 const id='7390102030405060708',cdn='https://v3-web.douyinvod.com/example.mp4?signature=NEVER_SAVE';
 const body=(n=id,urls=[cdn])=>({id:n,url:'https://www.douyin.com/video/'+n,urls,author:'测试作者',title:'视频样例'});
-async function trial(hash,run){
+async function trial(hash,run,fileLimit){
   const root=fs.mkdtempSync(path.join(os.tmpdir(),'jf-architecture-test-douyin-'));
   const cache=path.join(root,'.test-cache'),main=path.join(cache,'data.json');
   const requests=[],responses=[],lookups=[];
@@ -86,7 +86,11 @@ async function trial(hash,run){
   };
   try{
     fs.mkdirSync(cache);
-    read(sources.join('\n'));
+    // Scale down the file limit in this isolated VM only. Keep the actual
+    // transfer accounting, temporary file and publication code intact.
+    const source=sources.join('\n');
+    read(fileLimit?source.replace('const JF_VIDEO_MAX=512*1024*1024;',`const JF_VIDEO_MAX=${fileLimit};`):source);
+    if(fileLimit)assert.equal(read('JF_VIDEO_MAX'),fileLimit);
     c.scanAll=async()=>{};
     if(hash)c.vaultUnlock('test-only');
     c.loadCatalogAfterUnlock();
@@ -98,10 +102,10 @@ async function trial(hash,run){
 }
 async function interruptions({c,read,root,cache,requests,responses,lookups,wait}){
   const fallback='https://v5-web.douyinvod.com/backup';
-  // Compress the clock rather than waiting three minutes for a stalled DNS
+  // Compress the clock rather than waiting ten minutes for a stalled DNS
   // answer. Keep the per-attempt wait shorter than the overall task budget.
   c.setTimeout=(fn,ms)=>setTimeout(fn,ms===20000?30:ms);
-  c.AbortSignal={timeout(ms){assert.equal(ms,180000);return AbortSignal.timeout(500);}};
+  c.AbortSignal={timeout(ms){assert.equal(ms,600000);return AbortSignal.timeout(500);}};
   responses.push({data:movie()});
   const result=await wait(c.jfVideoImport(body('100',['https://stalled.douyinvod.com/video',fallback])).job);
   assert.equal(lookups[0],'stalled.douyinvod.com');
@@ -133,13 +137,88 @@ async function interruptions({c,read,root,cache,requests,responses,lookups,wait}
   const reset=await wait(c.jfVideoImport(body('103')).job);
   assert.equal(reset.stage,'failed');
   assert.match(reset.error,/中断/);
-  c.AbortSignal={timeout(ms){assert.equal(ms,180000);return AbortSignal.timeout(10);}};
+  c.AbortSignal={timeout(ms){assert.equal(ms,600000);return AbortSignal.timeout(10);}};
   const sent=requests.length;
   const expired=await wait(c.jfVideoImport(body('104',['https://stalled.douyinvod.com/wait',fallback])).job);
   assert.equal(expired.stage,'failed');
   assert.match(expired.error,/超时/);
   assert.equal(requests.length,sent,'do not start a fallback after the whole job expires');
   assert.equal(read('catalog.items.length'),3);
+}
+async function diskSpace({c,cache,requests,responses,wait}){
+  const data=movie(),size=data.length,headers={'content-length':String(size)};
+  let free=size-1;
+  Object.defineProperty(c.fs,'promises',{value:{...fs.promises,statfs:async dir=>{
+    assert.equal(dir,cache);
+    if(free===null)throw Error('volume does not report free space');
+    return {bsize:1,bavail:free};
+  }}});
+  const refused=async id=>{
+    const start=requests.length;
+    responses.push({headers,data},{headers,data});
+    const result=await wait(c.jfVideoImport(body(id,[cdn,cdn+'2'])).job);
+    assert.equal(result.stage,'failed');
+    assert.match(result.error,/磁盘空间不足/);
+    assert.equal(result.bytes,0);
+    assert.equal(requests.length,start+1,'a second CDN cannot fix a full disk');
+    responses.pop();
+  };
+  await refused('301');
+  // Leave the first file partially written. The second would fit on its
+  // own but would exhaust the volume if both transfers proceeded.
+  free=size;
+  let release;
+  const pending=new Promise(resolve=>{release=resolve;});
+  async function* delayed(){yield data.subarray(0,10);await pending;yield data.subarray(10);}
+  responses.push({headers,chunks:delayed()});
+  const first=c.jfVideoImport(body('302')).job;
+  try{
+    for(let i=0;i<200&&!c.jfVideoImportStatus(first).bytes;i++)await new Promise(r=>setTimeout(r,5));
+    assert.equal(c.jfVideoImportStatus(first).bytes,10);
+    await refused('303');
+  }finally{release();}
+  assert.equal((await wait(first)).stage,'done');
+  free=null;
+  responses.push({headers,data});
+  assert.equal((await wait(c.jfVideoImport(body('304')).job)).stage,'done');
+}
+async function transferLimits({c,read,root,requests,responses,wait}){
+  const bytes=movie(),size=bytes.length;
+  const urls=[cdn,cdn+'2',cdn+'3',cdn+'4'];
+  const complete={data:bytes,headers:{'content-length':String(size)}};
+  async function* interrupted(n){
+    yield bytes.subarray(0,n);
+    throw Object.assign(Error('reset'),{code:'ECONNRESET'});
+  }
+  const run=async (id,...parts)=>{
+    const start=requests.length,alternatives=urls.slice(0,parts.length);
+    responses.push(...parts);
+    const result=await wait(c.jfVideoImport(body(id,alternatives)).job);
+    assert.deepEqual(requests.slice(start),alternatives);
+    return result;
+  };
+
+  // A near-complete first attempt must allow one full same-tier retry.
+  const retry=await run('201',{chunks:interrupted(size-1)},complete);
+  assert.equal(retry.stage,'done',retry.error);
+  assert.equal(retry.bytes,size);
+  const item=read('catalog.items.find(row=>row.douyinId==="201")');
+  assert.deepEqual(fs.readFileSync(path.join(root,item.managedName)),bytes);
+  const exact=await run('202',{chunks:interrupted(size-1)},{chunks:interrupted(1)},complete);
+  assert.equal(exact.stage,'done',exact.error);
+  for(const over of [{headers:{'content-length':String(size+1)}},{chunks:[bytes,Buffer.of(0)]}]){
+    const single=await run('203',over);
+    assert.equal(single.stage,'failed');
+    assert.match(single.error,/单个.*512 MiB/);
+    assert(single.bytes<=size);
+  }
+  for(const over of [complete,{chunks:[bytes.subarray(0,2),bytes.subarray(2)]}]){
+    const total=await run('204',{chunks:interrupted(size-1)},{chunks:interrupted(size-1)},over);
+    assert.equal(total.stage,'failed');
+    assert.match(total.error,/累计.*1024 MiB/);
+    assert(total.bytes<=2,'do not write past the remaining transfer budget');
+  }
+  assert.equal(read('catalog.items.length'),2);
 }
 async function success(ctx){
   const {c,read,root,cache,requests,responses,lookups,wait}=ctx;
@@ -231,6 +310,8 @@ async function failures({c,read,root,requests,responses,wait}){
   await trial(false,success);
   await trial(true,success);
   await trial(false,failures);
+  await trial(false,diskSpace);
+  await trial(false,transferLimits,movie().length);
   await trial(false,interruptions);
   console.log('PASS Douyin public MP4: HTTPS/DNS, deadlines, interrupted transfer fallback, stream limits, video validation, deduplication, original/Hash publication and rollback');
 })().catch(error=>{console.error(error);process.exitCode=1;});
