@@ -169,6 +169,7 @@ jobs:
           node tests/clipper-queue-v7240.js
           node tests/douyin-clip-v7239.js
           node tests/video-import-v7239.js
+          node tests/x-video-proxy-v7251.js
           python tests/web-quick-v7239.py
           python tests/clipper-flow-v7239.py
           python tests/clipper-action-v7240.py

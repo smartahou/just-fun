@@ -93,6 +93,8 @@ async function trial(hash,run,fileLimit){
     // transfer accounting, temporary file and publication code intact.
     const source=sources.join('\n');
     read(fileLimit?source.replace('const JF_VIDEO_MAX=512*1024*1024;',`const JF_VIDEO_MAX=${fileLimit};`):source);
+    // Proxy selection is covered below without reading the user's registry.
+    c.jfVideoSystemProxy=async()=>null;
     if(fileLimit)assert.equal(read('JF_VIDEO_MAX'),fileLimit);
     c.scanAll=async()=>{};
     if(hash)c.vaultUnlock('test-only');
@@ -102,6 +104,33 @@ async function trial(hash,run,fileLimit){
     assert.equal(responses.length,0);
     assert(!fs.readdirSync(cache).some(name=>name.endsWith('.part')));
   }finally{fs.rmSync(root,{recursive:true,force:true});}
+}
+async function proxySettings({c,wait,responses}){
+  const choose=(server,except='',enable='0x1')=>{
+    const raw='    ProxyEnable    REG_DWORD    '+enable+'\r\n'+
+      '    ProxyServer    REG_SZ    '+server+'\r\n    ProxyOverride   REG_SZ    '+except+'\r\n';
+    const value=c.jfVideoProxySettings(raw);
+    return value&&{...value};
+  };
+  const local='127.0.0.1:17890';
+  assert.deepEqual(choose(local,'<local>;192.168.*;127.*'),{host:'127.0.0.1',port:17890});
+  assert.deepEqual(choose('http=localhost:1;https=http://localhost:3128;socks=localhost:2'),
+    {host:'127.0.0.1',port:3128});
+  assert.deepEqual(choose('HTTPS=[::1]:8080'),{host:'::1',port:8080});
+  for(const rule of ['*','*.twimg.com','VIDEO.twimg.com','https://video.twimg.com:443','foo.com;video.*'])
+    assert.equal(choose(local,rule),null,rule);
+  assert.equal(choose(local,'','0x0'),null);
+  for(const invalid of ['','https://'+local,'socks5://'+local,'socks='+local,'http='+local,
+    'user@'+local,'127.0.0.1.example:8888','localhost:0','localhost:65536','192.168.0.99:8080',
+    'https=other.test:8888;http='+local,'127.0.0.1:443/foo','127.0.0.1:88?dest=other'])
+    assert.equal(choose(invalid),null);
+  let reads=0;
+  c.jfVideoSystemProxy=async()=>{reads++;return null;};
+  responses.push({data:movie()},{data:sized([720,1280])});
+  assert.equal((await wait(c.jfVideoImport(body()).job)).stage,'done');
+  assert.equal(reads,0,'no Windows proxy lookup for Douyin');
+  assert.equal((await wait(c.jfVideoImport(xVideo()).job)).stage,'done');
+  assert.equal(reads,1);
 }
 async function interruptions({c,read,root,cache,requests,responses,lookups,wait}){
   const fallback='https://v5-web.douyinvod.com/backup';
@@ -496,6 +525,7 @@ async function failures({c,read,root,requests,responses,wait}){
   assert.equal(fs.readFileSync(collision,'utf8'),'unrelated');
 }
 (async()=>{
+  await trial(false,proxySettings);
   await trial(false,xGuards);
   await trial(false,xImport);
   await trial(true,xImport);

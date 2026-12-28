@@ -163,24 +163,94 @@ async function jfVideoCheckMp4(handle,length){
   return video;
 }
 
+// A browser may be using the Windows user's local HTTP proxy while
+// node:https goes direct. Read only Proxy* settings, only for X videos.
+// Never accept a proxy endpoint from an import, a redirect or page data.
+function jfVideoProxySettings(raw){
+  const settings={};
+  for(const line of raw.split(/\r?\n/)){
+    const row=/^\s*(ProxyEnable|ProxyOverride|ProxyServer)\s+REG_(?:DWORD|SZ)\s+(.+?)\s*$/i.exec(line);
+    if(row)settings[row[1].toLowerCase()]=row[2];
+  }
+  if(Number(settings.proxyenable)!==1||!settings.proxyserver)return null;
+  const host='video.twimg.com';
+  for(let rule of (settings.proxyoverride||'').toLowerCase().split(';')){
+    rule=rule.trim().replace(/^https:\/\//,'').replace(/:443$/,'');
+    if(!rule||!/^[a-z0-9.*?-]+$/.test(rule))continue;
+    const pattern=rule.replace(/\./g,'\\.').replace(/\*+/g,'.*').replace(/\?/g,'.');
+    if(new RegExp('^'+pattern+'$').test(host))return null;
+  }
+  let value=settings.proxyserver;
+  if(value.includes('='))value=/(?:^|;)\s*https\s*=\s*([^;]+)/i.exec(value)?.[1]||'';
+  const proxy=/^(?:http:\/\/)?(127\.0\.0\.1|localhost|\[::1\]):(\d{1,5})$/i.exec(value.trim());
+  if(!proxy||Number(proxy[2])<1||Number(proxy[2])>65535)return null;
+  return {host:proxy[1]==='[::1]'?'::1':'127.0.0.1',port:Number(proxy[2])};
+}
+
+async function jfVideoSystemProxy(){
+  if(process.platform!=='win32'||!process.env.SystemRoot)return null;
+  const reg=path.join(process.env.SystemRoot,'System32','reg.exe');
+  const key='HKCU\\Software\\Microsoft\\Windows\\CurrentVersion\\Internet Settings';
+  return new Promise(resolve=>{
+    require('node:child_process').execFile(reg,['query',key,'/v','Proxy*'],
+      {windowsHide:true,timeout:1500,maxBuffer:65536},(err,out)=>resolve(err?null:jfVideoProxySettings(out)));
+  });
+}
+
+// CONNECT receives only a validated public IP and port. TLS and the HTTP
+// Host inside the tunnel still identify the original video CDN.
+function jfVideoTunnel(proxy,signal,done){
+  const host='video.twimg.com';
+  jfWebLookup(host,{all:true},(error,answers)=>{
+    if(error||signal.aborted)return done(error||signal.reason);
+    const ip=answers.find(a=>a.family===4)||answers[0];
+    const address=(ip.family===6?'['+ip.address+']':ip.address)+':443';
+    const tunnel=require('node:http').request({
+      host:proxy.host,port:proxy.port,agent:false,signal,
+      method:'CONNECT',path:address,headers:{Host:address}
+    });
+    const fail=()=>done(signal.aborted?signal.reason:new JfVideoImportError('无法连接系统代理，请检查代理设置'));
+    tunnel.once('error',fail);
+    tunnel.once('connect',(response,socket,head)=>{
+      tunnel.off('error',fail);
+      if(signal.aborted||response.statusCode!==200||head.length){
+        socket.destroy();
+        return fail();
+      }
+      done(null,require('node:tls').connect({socket,servername:host,rejectUnauthorized:true}));
+    });
+    tunnel.end();
+  });
+}
+
 async function jfVideoDownload(url,handle,progress,signal,budget,source){
   function checkSize(fileBytes,transferLeft){
     if(!Number.isSafeInteger(fileBytes)||fileBytes<0)throw new JfVideoImportError('视频长度无效');
     if(fileBytes>JF_VIDEO_MAX)throw new JfVideoImportError('单个视频超过 512 MiB');
     if(transferLeft<0)throw new JfVideoImportError('视频累计下载量超过 1024 MiB');
   }
+  const proxy=source.mediaId?await jfVideoSystemProxy():null;
   for(let hop=0;hop<=4;hop++){
     signal.throwIfAborted();
     let firstResponse,timedOut=false;
+    const connecting=proxy?new AbortController():null;
     const response=await new Promise((resolve,reject)=>{
+      const route=proxy?{
+        // Supplying createConnection bypasses the HTTPS agent's port defaults.
+        defaultPort:443,port:443,
+        createConnection(_options,done){
+          jfVideoTunnel(proxy,AbortSignal.any([signal,connecting.signal]),done);
+        }
+      }:{agent:false,lookup:jfWebLookup};
       const req=require('node:https').get(url,{
-        agent:false,lookup:jfWebLookup,signal,rejectUnauthorized:true,
+        ...route,signal,rejectUnauthorized:true,
         headers:{Accept:'video/mp4, application/octet-stream','Accept-Encoding':'identity','User-Agent':'Just-Fun/1.0'}
       },resolve);
       const timeout=()=>{
         if(timedOut)return;
         timedOut=true;
-        const error=new JfVideoImportError('视频下载超时，请重试');
+        const error=new JfVideoImportError(source.mediaId&&!progress.bytes?
+          '连接 X 视频源超时，请检查网络与系统代理':'视频下载超时，请重试');
         req.destroy(error);
         reject(error);
       };
@@ -189,7 +259,10 @@ async function jfVideoDownload(url,handle,progress,signal,budget,source){
       // Bound this hop so a silent host cannot consume all fallback time.
       firstResponse=setTimeout(timeout,20000);
       req.setTimeout(20000,timeout);
-    }).finally(()=>clearTimeout(firstResponse));
+    }).finally(()=>{
+      clearTimeout(firstResponse);
+      connecting?.abort();
+    });
     try{
       const {statusCode:status,headers}=response;
       if([301,302,303,307,308].includes(status)&&headers.location){
