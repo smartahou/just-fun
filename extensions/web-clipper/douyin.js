@@ -15,17 +15,19 @@ function jfDouyinPage(value){
 // chrome.scripting serializes this function alone into the isolated world.
 // A previously loaded public detail request can only be reused on this
 // origin for this exact work. Its URL never leaves the injected function.
-async function readDouyin(expectedUrl){
+async function readDouyin(expectedUrl,includeIdentity=false){
   if(location.href!==expectedUrl)return {error:'changed'};
   const page=new URL(location.href);
   if(page.protocol!=='https:'||page.port||page.username||page.password||
      !['www.douyin.com','douyin.com'].includes(page.hostname))return {error:'unsupported'};
+  const verifying=(title=document.title)=>/^(?:验证码中间页|安全验证|人机验证|访问验证)(?:\s*[-·|]\s*抖音)?$/.test(title.trim());
+  if(verifying())return {error:'verification'};
   const valid=id=>typeof id==='string'&&/^\d{1,24}$/.test(id);
   const path=page.pathname.match(/^\/video\/(\d{1,24})\/?$/)?.[1];
   const modal=page.searchParams.getAll('modal_id');
   if(modal.length&&(modal.length!==1||!valid(modal[0])||path&&path!==modal[0]))return {error:'unsupported'};
   const expected=modal[0]||path;
-  if(!expected&&!/^\/(?:recommend\/?)?$/.test(page.pathname))return {error:'unsupported'};
+  if(!expected&&!/^\/(?:(?:recommend|jingxuan|follow|discover)\/?)?$/.test(page.pathname))return {error:'unsupported'};
 
   function visible(el){
     const r=el.getBoundingClientRect();
@@ -41,8 +43,9 @@ async function readDouyin(expectedUrl){
   if([...document.querySelectorAll(login)].some(visible))return {error:'restricted'};
   function player(video){
     const scope=video.closest('[data-e2e="feed-active-video"],[data-e2e="feed-item"],[data-e2e="video-detail"],[data-e2e="aweme-detail"]');
-    const owner=video.closest('[data-aweme-id],[data-item-id]')||video.closest('[data-video-id]');
-    let id=owner?.getAttribute('data-aweme-id')||owner?.getAttribute('data-item-id')||owner?.getAttribute('data-video-id');
+    const owner=video.closest('[data-aweme-id],[data-item-id],[data-e2e-vid]')||video.closest('[data-video-id]');
+    let id=owner?.getAttribute('data-aweme-id')||owner?.getAttribute('data-item-id')||
+      owner?.getAttribute('data-e2e-vid')||owner?.getAttribute('data-video-id');
     if(!valid(id))id='';
     const root=scope||owner||video.parentElement;
     if(!id&&root&&root!==document.body){
@@ -58,8 +61,18 @@ async function readDouyin(expectedUrl){
     }
     return {video,id,root,active:scope?.getAttribute('data-e2e')==='feed-active-video'};
   }
+  const blockedOwner='[data-private="true"],[data-private="1"],[data-allow-download="false"],[data-allow-download="0"],'+
+    '[data-download-disabled="true"],[data-download-disabled="1"],[data-drm="true"]';
+  const blockedControl='[data-e2e="video-download"][disabled],[title*="禁止下载"],[aria-label*="禁止下载"]';
   function identify(){
-    const players=[...document.querySelectorAll('video')].filter(visible).map(player);
+    const all=[...document.querySelectorAll('video')];
+    // A direct work page can publish its metadata before mounting a player.
+    // Never use this path to ignore a hidden, mismatched or locked player.
+    if(path&&!all.length){
+      if(document.querySelector(blockedOwner+','+blockedControl))return {error:'restricted'};
+      return {id:path,bound:path,single:true};
+    }
+    const players=all.filter(visible).map(player);
     const active=players.filter(p=>p.active);
     const pool=active.length?active:players;
     const matches=expected?pool.filter(p=>p.id===expected):pool;
@@ -68,9 +81,7 @@ async function readDouyin(expectedUrl){
     if(!chosen||!expected&&!chosen.id)return {error:'video'};
     const {video,root}=chosen,id=expected||chosen.id;
     if(video.mediaKeys||video.controlsList?.contains('nodownload')||
-       video.closest('[data-private="true"],[data-private="1"],[data-allow-download="false"],[data-allow-download="0"],'+
-         '[data-download-disabled="true"],[data-download-disabled="1"],[data-drm="true"]')||
-       root?.querySelector('[data-e2e="video-download"][disabled],[title*="禁止下载"],[aria-label*="禁止下载"]'))return {error:'restricted'};
+       video.closest(blockedOwner)||root?.querySelector(blockedControl))return {error:'restricted'};
     // SPA feeds can recycle a video element before updating its work ID.
     // Keep these values here solely for identity checks, never for download.
     return {video,root,id,single:players.length===1,bound:chosen.id,
@@ -83,7 +94,7 @@ async function readDouyin(expectedUrl){
 
   // Work IDs are frequently larger than Number.MAX_SAFE_INTEGER.
   function parse(raw){
-    return JSON.parse(raw.replace(/("(?:aweme_id|awemeId|itemId|id)"\s*:\s*)(\d{16,24})(?=\s*[,}])/g,'$1"$2"'));
+    return JSON.parse(raw.replace(/("(?:aweme_id|awemeId|item_id|itemId|id)"\s*:\s*)(\d{16,24})(?=\s*[,}])/g,'$1"$2"'));
   }
   function detailUrl(){
     const resources=globalThis.performance?.getEntriesByType?.('resource')||[];
@@ -97,7 +108,7 @@ async function readDouyin(expectedUrl){
       }catch{}
     }
   }
-  async function publicDetail(url){
+  async function publicDetail(url,html){
     const controller=new AbortController(),timer=setTimeout(()=>controller.abort(),5000);
     try{
       const response=await fetch(url,{method:'GET',mode:'same-origin',credentials:'omit',cache:'no-store',
@@ -114,25 +125,47 @@ async function readDouyin(expectedUrl){
         if(bytes>limit)return;
         raw+=decoder.decode(value,{stream:true});
       }
-      const result=parse(raw+decoder.decode());
+      raw+=decoder.decode();
+      if(html){
+        if(!/^text\/html\b/i.test(response.headers.get('Content-Type')||''))return;
+        // Keep the public page inert. Never attach this template, run its
+        // scripts or load its images. Only read matching, literal metadata.
+        const template=document.createElement('template');
+        template.innerHTML=raw;
+        const fragment=template.content;
+        if(verifying(fragment.querySelector('title')?.textContent||''))return {error:'verification'};
+        if(fragment.querySelector([login,blockedOwner,blockedControl,'video[controlslist~="nodownload"]'].join(',')))
+          return {error:'restricted'};
+        return {details:records(fragment)};
+      }
+      const result=parse(raw);
       if(/登录|无权|私密|禁止下载|不可下载|仅自己|仅好友|login required|forbidden/i.test(result?.status_msg||result?.message||''))return {error:'restricted'};
       const record=result?.aweme_detail??result?.awemeDetail;
       if(!record)return;
       if(String(record.aweme_id??record.awemeId)!==id)return {error:'changed'};
-      return {record};
+      return {details:[record]};
     }catch{}finally{clearTimeout(timer);controller.abort();}
   }
 
   // Public hydration data may hold a real URL even when the media element
   // plays a local blob. Parse inert JSON only, with bounded work and no eval.
   const inspected=new WeakMap();
-  function records(){
+  function records(container=document){
     const found=[];
     let budget=4*1024*1024,nodes=40000;
-    for(const script of document.querySelectorAll('script#RENDER_DATA,script#__NEXT_DATA__,script[type="application/json"]')){
+    const scripts='script#RENDER_DATA,script#__NEXT_DATA__,script[type="application/json"],'+
+      'script:not([src]):not([type]),script:not([src])[type="text/javascript"]';
+    for(const script of container.querySelectorAll(scripts)){
       if(!nodes||budget<=0)break;
       let raw=script.textContent.trim();
       if(!raw||raw.length>budget)continue;
+      if(script.type!=='application/json'&&script.id!=='RENDER_DATA'&&script.id!=='__NEXT_DATA__'){
+        // Only a single named assignment with a strict JSON right-hand side.
+        // No script execution, page globals, or access to application state.
+        const match=/^window\.(?:_ROUTER_DATA|_SSR_HYDRATED_DATA)\s*=\s*/.exec(raw);
+        if(!match)continue;
+        raw=raw.slice(match[0].length).replace(/;$/,'').trim();
+      }
       budget-=raw.length;
       if(inspected.get(script)===raw)continue;
       inspected.set(script,raw);
@@ -141,8 +174,9 @@ async function readDouyin(expectedUrl){
         const stack=[parse(raw)];
         while(stack.length&&nodes>0){
           const row=stack.pop();nodes--;
-          const key=row.aweme_id??row.awemeId??row.itemId??row.id;
-          if(String(key)===id&&(row.video||row.aweme_id||row.awemeId||row.itemId||row.status))found.push(row);
+          if(!row||typeof row!=='object')continue;
+          const key=row.aweme_id??row.awemeId??row.item_id??row.itemId??row.id;
+          if(String(key)===id&&(row.video||row.aweme_id||row.awemeId||row.item_id||row.itemId||row.status))found.push(row);
           for(const value of Object.values(row)){
             if(stack.length>=nodes)break;
             if(value&&typeof value==='object')stack.push(value);
@@ -157,23 +191,45 @@ async function readDouyin(expectedUrl){
   const no=x=>x===false||x===0||x==='0'||x==='false';
   function restricted(data){
     return data&&([data.allow_download,data.allowDownload,data.can_download,data.canDownload].some(no)||
-      [data.private,data.is_private,data.isPrivate,data.is_secret,data.prevent_download,data.download_disabled,
-        data.is_drm,data.isDrm,data.encrypted,data.is_encrypted].some(yes)||
+      [data.private,data.is_private,data.isPrivate,data.is_secret,data.isSecret,data.prevent_download,data.preventDownload,
+        data.download_disabled,data.downloadDisabled,data.is_drm,data.isDrm,data.encrypted,data.is_encrypted,data.isEncrypted].some(yes)||
       Number(data.private_status??data.privateStatus)>0||data.drm_info||data.drmInfo);
   }
   function variants(v){
-    return [v?.bit_rate,v?.bitRate,v?.bitRateList].filter(Array.isArray).flat();
+    return [v?.bit_rate,v?.bitRate,v?.bitRateList,v?.bit_rate_list].filter(Array.isArray).flat();
   }
+  // Address lists may contain strings or {src}/{url} records. Walk exactly
+  // the same fields for restrictions and for highest-rendition URL selection.
+  function visitAddress(addr,onUrl,depth=0){
+    if(!addr||depth>4)return false;
+    if(typeof addr==='string'){onUrl?.(addr);return false;}
+    if(typeof addr!=='object')return false;
+    if(restricted(addr))return true;
+    if(onUrl&&expired(addr.url_expire??addr.urlExpire))return false;
+    const next=value=>visitAddress(value,onUrl,depth+1);
+    if(Array.isArray(addr)){
+      // The existing quality rule prefers the second URL in each list.
+      if(addr.length>1&&next(addr[1]))return true;
+      return addr.some((value,index)=>index!==1&&next(value));
+    }
+    return [addr.url_list,addr.urlList,addr.srcList,addr.src,addr.url].some(next);
+  }
+  const addresses=stream=>[stream?.play_addr,stream?.playAddr,stream?.playApi];
+  const streamBlocked=stream=>restricted(stream)||addresses(stream).some(addr=>visitAddress(addr));
   function blocked(entry){
     const v=entry.video;
-    if([entry,entry.status,entry.video_control,entry.videoControl,entry.aweme_control,v,v?.play_addr,v?.playAddr].some(restricted))return true;
-    return variants(v).some(stream=>stream&&[stream,stream.play_addr,stream.playAddr].some(restricted));
+    return [entry,entry.status,entry.video_control,entry.videoControl,entry.aweme_control,entry.awemeControl].some(restricted)||
+      streamBlocked(v)||variants(v).some(streamBlocked);
   }
   if(details.some(blocked))return {error:'restricted'};
   const url=detailUrl();
-  if(url){
-    const result=await publicDetail(url);
+  // A feed can have just a work ID and a blob player. Read the matching
+  // public page once, only when there is no detail request or bitrate list.
+  const needPage=!url&&!path&&!details.some(entry=>variants(entry.video).length);
+  if(url||needPage){
+    const result=await publicDetail(url||page.origin+'/video/'+id,needPage);
     if(location.href!==expectedUrl)return {error:'changed'};
+    if(verifying())return {error:'verification'};
     if([...document.querySelectorAll(login)].some(visible))return {error:'restricted'};
     const now=identify();
     if(now.error==='restricted')return now;
@@ -181,15 +237,12 @@ async function readDouyin(expectedUrl){
        start.bound&&now.bound!==start.bound||start.source&&now.source!==start.source||
        start.declared&&now.declared!==start.declared||
        start.poster&&now.poster&&now.poster!==start.poster)return {error:'changed'};
+    if(needPage&&includeIdentity===true&&result?.error==='verification')return {error:'verification',id};
     if(result?.error)return result;
     // A restriction or another rendition may have arrived during the GET.
-    const updates=records();
+    const updates=[...(result?.details||[]),...records()];
     if(updates.some(blocked))return {error:'restricted'};
     if(updates.length)details=updates.concat(details);
-    if(result?.record){
-      if(blocked(result.record))return {error:'restricted'};
-      details.unshift(result.record);
-    }
   }
   // Select the maximum before validating its URLs. A broken high-quality
   // variant must never silently fall back to a lower rendition or DOM src.
@@ -205,7 +258,9 @@ async function readDouyin(expectedUrl){
       streams.push(stream);
     }
   }
-  if(!bitrate)return {error:'quality'};
+  if(!video&&!details.some(entry=>entry.video))return {error:'video'};
+  const quality=()=>includeIdentity===true?{error:'quality',id}:{error:'quality'};
+  if(!bitrate)return quality();
   const urls=new Set();
   // Only explicit Unix times are unambiguous. A short TTL is not a date.
   const now=Date.now();
@@ -227,16 +282,9 @@ async function readDouyin(expectedUrl){
       if(url.href.length<=4096)urls.add(url.href);
     }catch{}
   }
-  for(const stream of streams){
-    const addr=stream.play_addr||stream.playAddr;
-    if(expired(addr?.url_expire??addr?.urlExpire))continue;
-    const list=addr?.url_list||addr?.urlList;
-    if(!Array.isArray(list))continue;
-    add(list[1]);
-    list.forEach(add);
-  }
+  for(const stream of streams)for(const addr of addresses(stream))visitAddress(addr,add);
   if(location.href!==expectedUrl)return {error:'changed'};
-  if(!urls.size)return {error:'quality'};
+  if(!urls.size)return quality();
   function clean(value,n){
     if(typeof value!=='string'||/(?:msToken|a_bogus|x-bogus|authorization|session_?id|cookie|access_token)\s*[:=]/i.test(value))return '';
     return Array.from(value.replace(/https?:\/\/\S+/gi,'').replace(/[\s\u0000-\u001f]+/g,' ').trim()).slice(0,n).join('');

@@ -41,7 +41,8 @@ PRELUDE = r"""
 
 def exercise(context, root, origin, library):
     worker = context.service_workers[0] if context.service_workers else context.wait_for_event('serviceworker')
-    assert worker.evaluate('chrome.contextMenus.onClicked.hasListeners() && chrome.action.onClicked.hasListeners()')
+    assert worker.evaluate('chrome.contextMenus.onClicked.hasListeners() && chrome.runtime.onMessage.hasListeners() && !!chrome.runtime.getManifest().action.default_popup')
+    alias = origin.replace('127.0.0.1', 'localhost')
     bad, details = [], []
     feed = site + "/recommend"
     swipe = []
@@ -62,7 +63,7 @@ def exercise(context, root, origin, library):
         elif addr == origin + '/api/reading/clip-status' and swipe:
             source.locator('[data-aweme-id]').evaluate("(node,id)=>node.dataset.awemeId=id", swipe.pop())
             route.continue_()
-        elif addr.startswith((origin + '/', 'chrome-extension://')):
+        elif addr.startswith((origin + '/', alias + '/', 'chrome-extension://')):
             route.continue_()
         elif addr.startswith(story):
             route.fulfill(content_type='text/html; charset=utf-8',
@@ -98,10 +99,10 @@ def exercise(context, root, origin, library):
         if os.getenv('JF_CLIP_SCREENSHOTS'):
             page.screenshot(path=str(Path(os.environ['JF_CLIP_SCREENSHOTS']) / (name + '.png')))
 
-    def local():
+    def local(address=origin):
         app = context.new_page()
         app.on('pageerror', lambda e: bad.append(str(e)))
-        app.goto(origin + '/')
+        app.goto(address + '/')
         app.wait_for_function("document.documentElement.dataset.jfQuickClip==='1' && !document.body.classList.contains('jfBooting')")
         return app
 
@@ -207,6 +208,20 @@ def exercise(context, root, origin, library):
     assert source.locator('[data-aweme-id]').get_attribute('data-aweme-id') == '444444442'
     assert any('444444441' in p.name for p in library.glob('*.mp4'))
     assert not any('444444442' in p.name for p in library.glob('*.mp4'))
+    assert not bad, bad
+
+    # Reopening the same library in another tab must still deliver exactly once,
+    # including when a bookmark uses localhost instead of the launcher's IP.
+    imports = []
+    context.on('request', lambda r: imports.append(r.url) if r.url.endswith('/api/reading/import-web') else None)
+    for index, address in enumerate((origin, alias), 1):
+        second = local(address)
+        source.goto(story + 'duplicate-tab-' + str(index))
+        status = collect()
+        assert status[0] == '✓' and status[2:] == [0, True], (address, status)
+        assert len(imports) == index, imports
+        assert len(list(library.rglob('*.epub'))) == 4 + index
+        second.close()
     assert not bad, bad
 
     # Reject accidental cross-origin submissions, including lookups.

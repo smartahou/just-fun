@@ -20,8 +20,8 @@ function node(attrs={},extra={}){
     querySelector:()=>null,querySelectorAll:()=>[],...extra
   };
 }
-function player({key,active,hidden,source=direct,alternates=[],link,locked,drm,author,title}={}){
-  const root=node({'data-e2e':active?'feed-active-video':'video-detail','data-aweme-id':key},{
+function player({key,vid,active,hidden,source=direct,alternates=[],link,locked,drm,author,title}={}){
+  const root=node({'data-e2e':active?'feed-active-video':'video-detail','data-aweme-id':key,'data-e2e-vid':vid},{
     hidden,
     querySelectorAll:selector=>selector.startsWith('a[')&&link?[{href:link}]:[],
     querySelector:selector=>selector.includes('user-info')&&author?{textContent:author}:
@@ -30,16 +30,17 @@ function player({key,active,hidden,source=direct,alternates=[],link,locked,drm,a
   return node({},{
     parentElement:root,currentSrc:source,mediaKeys:drm?{}:null,
     controlsList:{contains:name=>!!locked&&name==='nodownload'},
-    closest:selector=>selector.includes('feed-active-video')||selector.includes('data-aweme-id')&&key?root:null,
+    closest:selector=>selector.includes('feed-active-video')||selector.includes('data-aweme-id')&&key||
+      selector.includes('data-e2e-vid')&&vid?root:null,
     querySelectorAll:selector=>selector==='source[src]'?alternates.map(src=>({src})):[]
   });
 }
-async function capture(url,{expected=url,videos=[player()],json=[],login=false,title='示例作品 - 抖音',resources=[],request}={}){
+async function capture(url,{expected=url,videos=[player()],json=[],login=false,disabled=false,title='示例作品 - 抖音',resources=[],request,includeIdentity=false}={}){
   const document={
-    title,body:node(),querySelector:()=>null,
+    title,body:node(),querySelector:selector=>disabled&&selector.includes('video-download')?node():null,
     querySelectorAll:selector=>{
       if(selector==='video')return videos;
-      if(selector.startsWith('script'))return json.map(textContent=>({textContent}));
+      if(selector.startsWith('script'))return json.map(value=>typeof value==='string'?{type:'application/json',textContent:value}:value);
       if(selector.includes('login-mask'))return login?[node()]:[];
       return [];
     }
@@ -51,7 +52,7 @@ async function capture(url,{expected=url,videos=[player()],json=[],login=false,t
     performance:{getEntriesByType:kind=>kind==='resource'?resources.map(name=>({name})):[]},
     getComputedStyle:()=>({display:'block',visibility:'visible',opacity:'1'})
   });
-  return JSON.parse(JSON.stringify(await inject(expected)));
+  return JSON.parse(JSON.stringify(await inject(expected,includeIdentity)));
 }
 async function test(){
   assert.equal(parse(work+'/'),id);
@@ -76,6 +77,15 @@ async function test(){
   assert.deepEqual(await capture(host+'/recommend',{videos:[player()]}),{error:'video'});
   const feed=await capture(host+'/',{json:sample,videos:[player({key:other}),player({active:true,link:work})]});
   assert.equal(feed.clip.url,work);
+  for(const path of ['/jingxuan','/follow/','/discover','/recommend']){
+    const opts={videos:[player({active:true,vid:id})],includeIdentity:true};
+    assert.deepEqual(await capture(host+path,opts),{error:'quality',id},path);
+    assert.equal((await capture(host+path,{...opts,json:sample})).clip.id,id);
+    assert.deepEqual(await capture(host+path,{...opts,videos:[player(),player()]}),{error:'video'});
+  }
+  assert.deepEqual(await capture(host+'/captcha',{title:'验证码中间页',includeIdentity:true}),{error:'verification'});
+  assert.deepEqual(await capture(work,{videos:[player({vid:other})],includeIdentity:true}),{error:'changed'});
+  assert.deepEqual(await capture(work,{videos:[player({key:id,locked:true})],includeIdentity:true}),{error:'restricted'});
   assert.equal((await capture(work,{json:sample})).clip.title,'示例作品');
   console.log('PASS work URLs, precise modal selection, stale pages, unambiguous feed only');
 
@@ -98,6 +108,37 @@ async function test(){
   assert.deepEqual(await capture(work,{videos:[blob],json:[JSON.stringify({...details,aweme_id:other})]}),{error:'quality'});
   const camel={awemeId:id,video:{bitRateList:[{bitRate:1,playAddr:{urlList:[cdn(1)]}}]}};
   assert.deepEqual((await capture(work,{videos:[blob],json:[JSON.stringify(camel)]})).clip.urls,[cdn(1)]);
+  const inline=(name,payload,tail=';')=>({type:'',textContent:'window.'+name+' = '+payload+tail});
+  const route=JSON.stringify({loaderData:{details:{item_list:[details]}}});
+  for(const name of ['_ROUTER_DATA','_SSR_HYDRATED_DATA']){
+    const json=[inline(name,route)];
+    assert.equal((await capture(work,{json})).clip.bitrate,800);
+    assert.equal((await capture(work,{json,videos:[]})).clip.id,id);
+    assert.deepEqual(await capture(work,{json,videos:[],disabled:true}),{error:'restricted'});
+    assert.deepEqual(await capture(work,{json,videos:[player({hidden:true,locked:true})]}),{error:'video'});
+    assert.deepEqual(await capture(modal,{json,videos:[]}),{error:'video'});
+  }
+  for(const script of [inline('other',route),inline('_ROUTER_DATA',route,';alert(1);'),inline('_ROUTER_DATA','makeData()')]){
+    assert.deepEqual(await capture(work,{json:[script]}),{error:'quality'});
+  }
+  const arrayStream={item_id:id,video:{bit_rate_list:[{bitRate:1400,playAddr:[{src:cdn(3)},{url:cdn(4)}]}]}};
+  const arrayData=JSON.stringify(arrayStream).replace('"'+id+'"',id);
+  assert.deepEqual((await capture(work,{json:[arrayData,...sample]})).clip.urls,[cdn(4),cdn(3)]);
+  const directList=(list)=>capture(work,{json:[...sample,JSON.stringify({awemeId:id,
+    video:{bitRateList:[{bitRate:1200,playAddr:list}]}})],includeIdentity:true});
+  assert.deepEqual((await directList([cdn(1),cdn(2)])).clip.urls,[cdn(2),cdn(1)]);
+  assert.deepEqual(await directList([{src:cdn(8),isDrm:true}]),{error:'restricted'});
+  assert.deepEqual(await directList([{src:cdn(8),downloadDisabled:true}]),{error:'restricted'});
+  assert.deepEqual(await directList(['https://example.test/invalid']),{error:'quality',id});
+  const expiredSrc={src:cdn(6),urlExpire:Date.now()-5000};
+  assert.deepEqual((await directList([expiredSrc,cdn(7)])).clip.urls,[cdn(7)]);
+  assert.deepEqual(await directList([expiredSrc]),{error:'quality',id});
+  const playApi={itemId:id,video:{bitRateList:[{bitRate:1000,playApi:{srcList:[cdn(1),cdn(3)]}}]}};
+  assert.deepEqual((await capture(work,{json:[JSON.stringify(playApi)]})).clip.urls,[cdn(3),cdn(1)]);
+  const denied=JSON.stringify({...details,videoControl:{allowDownload:false}});
+  assert.deepEqual(await capture(work,{videos:[],json:[inline('_ROUTER_DATA',denied)],includeIdentity:true}),{error:'restricted'});
+  assert.deepEqual(await capture(work,{videos:[],json:[route.replaceAll(id,other)],includeIdentity:true}),{error:'video'});
+  console.log('PASS active feeds, route JSON, no-player detail, nested addresses, identity hints and verification');
   const mixed={...details,video:{...details.video,bitRateList:[{bitRate:1200,playAddr:{urlList:[cdn(12)]}}]}};
   assert.deepEqual((await capture(work,{json:[JSON.stringify(mixed)]})).clip.urls,[cdn(12)]);
   const past=Date.now()-60000;

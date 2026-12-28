@@ -1,0 +1,51 @@
+'use strict';
+const heading=document.getElementById('title'),detail=document.getElementById('detail');
+const retry=document.getElementById('retry'),openWork=document.getElementById('open');
+const paths={
+  busy:'M21 12a9 9 0 1 1-9-9',
+  saved:'m4 12 5 5L20 6',
+  queued:'M21 12a9 9 0 1 1-18 0 9 9 0 1 1 18 0M12 7v5l3 2',
+  error:'M12 5v9m0 4v.5',
+  guide:'M6 20V5a2 2 0 0 1 2-2h8a2 2 0 0 1 2 2v15l-6-4z'
+};
+let request,timer;
+function show(state,title,description,work){
+  clearTimeout(timer);
+  document.body.dataset.state=state;
+  document.querySelector('#symbol path').setAttribute('d',paths[state]);
+  heading.textContent=title;
+  detail.textContent=description;
+  detail.hidden=!description;
+  retry.hidden=state!=='error';
+  openWork.hidden=!/^\d{1,24}$/.test(work||'');
+  openWork.onclick=()=>chrome.tabs.create({url:'https://www.douyin.com/video/'+work});
+  if(state==='busy'){
+    timer=setTimeout(()=>show('error','还没收到结果','请查看待导入，或确认本机 Just Fun 已打开。'),65000);
+  }
+}
+chrome.runtime.onMessage.addListener(message=>{
+  if(!request||message.request!==request||!Object.hasOwn(paths,message.state))return;
+  const [title,...parts]=message.title.split(' · ');
+  const progress=/^\d+%$/.test(message.text)?' '+message.text:'';
+  show(message.state,title+progress,parts.join(' · '),message.work);
+});
+async function capture(){
+  request=crypto.randomUUID();
+  show('busy','正在识别当前页','');
+  const [tab]=await chrome.tabs.query({active:true,currentWindow:true});
+  const page=tab?.url&&new URL(tab.url);
+  if(!page||tab.incognito||!['http:','https:'].includes(page.protocol)||['127.0.0.1','localhost'].includes(page.hostname)){
+    show('guide','一键收藏到本机','打开文章或抖音作品，再点图标。选中文字可只收藏选段。请在同一浏览器打开 Just Fun。');
+    return;
+  }
+  const video=['www.douyin.com','douyin.com'].includes(page.hostname);
+  document.getElementById('kind').textContent=video?'抖音视频':'网页收藏';
+  show('busy',video?'正在识别抖音作品':'正在提取文章或选段',video?'仅保存最高码率视频':'保存到本机书架');
+  const started=await chrome.runtime.sendMessage({capture:true,tabId:tab.id,request});
+  if(!started)show('error','无法读取当前页','请刷新网页并允许扩展访问当前页。');
+}
+function start(){
+  capture().catch(()=>show('error','扩展连接中断','请在扩展管理页重新加载 Just Fun。'));
+}
+retry.onclick=start;
+start();

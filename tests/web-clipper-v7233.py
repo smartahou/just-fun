@@ -51,7 +51,7 @@ def fixture(root, origin):
     folder = root / 'extension'
     with ZipFile(BytesIO(data)) as archive:
         assert sorted(archive.namelist()) == ['clipper.js', 'douyin.js', 'help.html', 'help.js', 'icon128.png',
-                                              'icon32.png', 'manifest.json']
+                                              'icon32.png', 'manifest.json', 'popup.html', 'popup.js']
         archive.extractall(folder)
     for file in folder.iterdir():
         source = ROOT / 'extensions/web-clipper' / file.name
@@ -78,7 +78,7 @@ def select_excerpt(source):
 
 def exercise(context, origin, lib):
     worker = context.service_workers[0] if context.service_workers else context.wait_for_event('serviceworker', timeout=12000)
-    assert worker.evaluate("chrome.action.onClicked.hasListeners()")
+    assert worker.evaluate("chrome.runtime.onMessage.hasListeners() && !!chrome.runtime.getManifest().action.default_popup")
     unexpected = []
 
     def route(request):

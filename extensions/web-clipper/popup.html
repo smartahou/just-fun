@@ -1,0 +1,59 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <title>Just Fun · 一键收藏</title>
+  <style>
+    :root{color-scheme:light dark;--bg:#f7fafc;--ink:#152839;--soft:#50657a;--line:#25446022;--tint:#1762ae;--ok:#087657;--warn:#a54516;--shine:#c9e6ff99;--surface:#ffffff90}
+    @media(prefers-color-scheme:dark){
+      :root{--bg:#101a28;--ink:#f6f9ff;--soft:#bfd0e1;--line:#cef0ff28;--tint:#9fceff;--ok:#86e6cc;--warn:#ffc08f;--shine:#314f7480;--surface:#e6f3ff10}
+    }
+    *{box-sizing:border-box}
+    body{width:336px;margin:0;padding:16px 18px 18px;background:radial-gradient(110% 110% at 0 0,var(--shine),transparent 90%),var(--bg);color:var(--ink);font:13px/1.55 system-ui,"Microsoft YaHei",sans-serif}
+    header,main,footer,button,header a{display:flex;align-items:center;gap:8px}
+    header{padding-bottom:13px;border-bottom:1px solid var(--line)}
+    strong{font-size:15px;letter-spacing:.01em}
+    #kind{color:var(--soft);font-size:12px}
+    header a{margin-left:auto;gap:5px;text-decoration:none;color:var(--soft);font-size:12px;border-radius:7px;padding:5px 6px}
+    svg{width:18px;height:18px;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
+    main{gap:12px;align-items:flex-start;padding:18px 0 2px}
+    #symbol{flex:none;display:grid;place-items:center;width:38px;height:38px;color:var(--tint);background:var(--surface);border:1px solid var(--line);border-radius:50%}
+    #symbol svg{width:21px;height:21px}
+    [data-state=saved] #symbol{color:var(--ok)}
+    [data-state=error] #symbol,[data-state=queued] #symbol{color:var(--warn)}
+    [data-state=busy] #symbol svg{animation:spin 1s linear infinite}
+    @keyframes spin{to{transform:rotate(360deg)}}
+    h1,p{margin:0;overflow-wrap:anywhere}
+    h1{font-size:15px;font-weight:640;line-height:1.45}
+    p{margin-top:4px;color:var(--soft);text-wrap:pretty}
+    footer{justify-content:flex-end}
+    button{font:inherit;font-weight:550;color:var(--tint);background:var(--surface);cursor:pointer;padding:7px 14px;margin-top:14px;border:1px solid var(--line);border-radius:20px}
+    [hidden]{display:none}
+    :is(a,button):hover{background:var(--line)}
+    :focus-visible{outline:2px solid var(--tint);outline-offset:2px}
+    @media(prefers-reduced-motion:reduce){[data-state=busy] #symbol svg{animation:none}}
+  </style>
+</head>
+<body data-state="busy">
+  <header>
+    <img src="icon32.png" width="27" height="27" alt="">
+    <strong>Just Fun</strong><span id="kind">一键收藏</span>
+    <a href="help.html#pending" target="_blank" rel="noopener" title="查看或重试待导入的内容">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 13 6 5h12l3 8v6H3zM3 13h5l2 3h4l2-3h5"/></svg>待导入
+    </a>
+  </header>
+  <main>
+    <span id="symbol" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M21 12a9 9 0 1 1-9-9"/></svg></span>
+    <div role="status" aria-atomic="true">
+      <h1 id="title">正在识别当前页</h1>
+      <p id="detail">文章、选段或抖音视频</p>
+    </div>
+  </main>
+  <footer>
+    <button id="open" hidden>打开作品详情</button>
+    <button id="retry" hidden>重试</button>
+  </footer>
+  <script src="popup.js"></script>
+</body>
+</html>

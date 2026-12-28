@@ -165,25 +165,33 @@ function subscribe(item,{tabId,fingerprint,request}){
     item.followers.push(recipient);
   }
 }
-function badge(source,text,title,color='#196958'){
-  return Promise.all([source,...(source.followers||[])].map(tab=>paint(tab,source,text,title,color)));
+// The action panel may close at any time. Only send display text and the
+// public work number, never the source URL, captured article or CDN links.
+function notifyPanel(request,state,title,text='',work=''){
+  chrome.runtime.sendMessage?.({request,state,title,text,work}).catch(()=>{});
 }
-async function paint({tabId,fingerprint,request},source,text,title,color){
+function badge(source,text,title,color='#196958',work=''){
+  return Promise.all([source,...(source.followers||[])].map(tab=>paint(tab,source,text,title,color,work)));
+}
+async function paint({tabId,fingerprint,request},source,text,title,color,work){
   try{
     const tab=await chrome.tabs.get(tabId);
     // No badges from an old page after navigation, including SPA swipes.
-    if(!tab.url||await digest(tab.url)!==fingerprint||
-       latest.has(tabId)&&latest.get(tabId)!==request)return;
+    if(latest.has(tabId)&&latest.get(tabId)!==request)return;
+    if(!tab.url||await digest(tab.url)!==fingerprint)
+      return notifyPanel(request,'error','页面已切换 · 请在当前页重试');
     if(source.video&&source.clip){
       if(source.clip.bitrate)title+=' · '+Math.round(source.clip.bitrate/1000)+' kbps';
       if(source.clip.title)title+=' · '+source.clip.title.slice(0,48);
     }
+    const state=text==='✓'?'saved':text==='!'?'error':color==='#885711'?'queued':'busy';
+    if(text)notifyPanel(request,state,title,text,work);
     await Promise.all([chrome.action.setBadgeBackgroundColor({tabId,color}),
       chrome.action.setTitle({tabId,title}),chrome.action.setBadgeText({tabId,text})]);
   }catch{} // The source tab may have closed while the import continued.
 }
-function problem(source,title){
-  return badge(source,'!',title,'#a73734');
+function problem(source,title,work){
+  return badge(source,'!',title,'#a73734',work);
 }
 async function call(target,action,value){
   const {id:tabId,documentId,origin,library}=target;
@@ -195,7 +203,10 @@ async function call(target,action,value){
 }
 async function receivers(preview=false){
   const tabs=await chrome.tabs.query({url:['http://127.0.0.1/*','http://localhost/*']});
-  const matches=[];
+  // A reopened app can leave the old tab connected to the same server.
+  // Keep one live document per receiver, preferring the most recent.
+  const matches=new Map();
+  tabs.sort((a,b)=>(b.lastAccessed||0)-(a.lastAccessed||0));
   for(const {id,windowId,url,incognito,discarded,status} of tabs){
     if(incognito||discarded||status!=='complete'||new URL(url).pathname!=='/')continue;
     try{
@@ -209,10 +220,11 @@ async function receivers(preview=false){
         if(!/^[0-9a-f]{24}$/.test(library))continue;
         target.library=library;
       }
-      matches.push(target);
+      const key=preview?origin:new URL(origin).port+':'+target.library;
+      if(!matches.has(key))matches.set(key,target);
     }catch{} // Closed, locked, or a stale tab whose server has stopped.
   }
-  return matches;
+  return [...matches.values()];
 }
 async function reveal(target,action,value){
   const result=await call(target,action,value);
@@ -233,7 +245,7 @@ async function queued(){
 }
 async function later(item){
   await wakeLater();
-  await badge(item,'…','待导入 · 请打开对应的本机 Just Fun，右键扩展可管理','#885711');
+  await badge(item,'…','已加入待导入 · 在同一浏览器打开对应的本机 Just Fun，将自动重试。','#885711');
 }
 async function videoResult(target,key,item,restarted=false){
   if(item.job){
@@ -359,31 +371,31 @@ async function enqueue(item,target,mode){
   return schedule(key,item,target,mode);
 }
 
-async function sendArticle(tab,mode='save',selected=false){
+async function sendArticle(tab,mode='save',selected=false,request=crypto.randomUUID()){
   if(!tab?.id||tab.incognito||!/^https?:\/\//i.test(tab.url||''))return help('unsupported');
   const page=new URL(tab.url);
   const video=['www.douyin.com','douyin.com'].includes(page.hostname);
   const preview=mode==='preview';
   const id=video&&jfDouyinPage(tab.url);
   const capture=()=>chrome.scripting.executeScript({
-    target:{tabId:tab.id},func:video?readDouyin:readArticle,args:[tab.url]
+    target:{tabId:tab.id},func:video?readDouyin:readArticle,args:video?[tab.url,true]:[tab.url]
   }).then(rows=>rows[0]?.result,()=>({error:'unsupported'}));
   // Freeze a selection or identify the feed item at click time. Probing a
   // sleeping reader first can capture the next work at the very same URL.
   const early=!id&&!preview&&(!video||mode==='save')?capture():null;
-  const request=crypto.randomUUID();
   if(!preview)latest.set(tab.id,request);
   const source={tabId:tab.id,fingerprint:await digest(tab.url),request};
-  const fail=reason=>mode!=='save'?help(reason):problem(source,{
+  const fail=(reason,work)=>mode!=='save'?help(reason):problem(source,{
     quality:'未找到最高码率视频 · 请等作品加载完成，或打开作品详情页重试',
-    video:'未识别到当前视频 · 请打开作品详情页',
+    video:'未识别到当前视频 · 请打开单条作品，开始播放后重试',
     restricted:'此作品受限制或不允许下载',
+    verification:'抖音需要验证 · 请在原页完成验证，播放作品后再试',
     private:'请先退出输入框或编辑区',
     size:'正文过长，请选中所需段落',
-    select:'请选择至少 24 个非空白正文字符',
+    select:'没找到可收藏的正文 · 请选中至少 24 个非空白正文字符，再点扩展图标',
     multiple:'打开了多个书房，请只保留要接收的本机页面',
-    unsupported:'此页面暂不支持收藏'
-  }[reason]||'页面已变化，请重试');
+    unsupported:video?'暂时无法读取作品 · 请打开抖音作品详情页并允许扩展访问当前页':'此页面暂不支持收藏'
+  }[reason]||'页面已变化，请重试',work);
   if(video&&mode!=='save')return fail('unsupported');
   if(!preview)await badge(source,'…',video?'正在查找最高码率视频':'正在采集正文','#155783');
   const matches=await receivers(preview);
@@ -399,7 +411,8 @@ async function sendArticle(tab,mode='save',selected=false){
     }
   }
   const payload=await (early||capture());
-  if(!payload?.clip)return fail(payload?.error||'select');
+  if(!payload?.clip)return fail(payload?.error||(video?'video':'select'),
+    video&&['quality','verification'].includes(payload?.error)?payload.id:'');
   const {clip}=payload;
   if(selected&&!clip.selection)return fail('select');
   if(preview)return reveal(target,'preview',clip);
@@ -419,15 +432,17 @@ async function sendArticle(tab,mode='save',selected=false){
 function collect(tab,mode,selected=false){
   return sendArticle(tab,mode,selected).catch(()=>help('changed'));
 }
-chrome.action.onClicked.addListener(tab=>collect(tab,'save'));
 chrome.runtime.onInstalled.addListener(()=>{
   chrome.contextMenus.removeAll(()=>{
+    chrome.contextMenus.create({id:'douyin',title:'保存最高码率视频到 Just Fun',contexts:['page','video','link','image'],
+      documentUrlPatterns:['https://www.douyin.com/*','https://douyin.com/*']});
     for(const [id,title] of [['read','在 Just Fun 沉浸阅读'],['preview','预览后收藏']])
       chrome.contextMenus.create({id,title,contexts:['page','selection'],documentUrlPatterns:['http://*/*','https://*/*']});
     chrome.contextMenus.create({id:'pending',title:'管理待导入',contexts:['action']});
   });
 });
 chrome.contextMenus.onClicked.addListener((info,tab)=>{
+  if(info.menuItemId==='douyin')return collect(tab,'save');
   if(info.menuItemId==='pending')return help('pending');
   if(['read','preview'].includes(info.menuItemId))return collect(tab,info.menuItemId,!!info.selectionText);
 });
@@ -442,6 +457,20 @@ chrome.tabs.onUpdated.addListener((tabId,change,tab)=>{
   if(change.status==='complete'&&/^http:\/\/(?:127\.0\.0\.1|localhost)(?::\d+)?\/(?:[?#]|$)/.test(tab.url||''))void flush();
 });
 chrome.runtime.onMessage.addListener((message,sender,reply)=>{
+  if(sender.url===chrome.runtime.getURL('popup.html')&&message.capture){
+    const {tabId,request}=message;
+    // An action popup has no sender tab. Do not accept requests from a
+    // copy of popup.html opened as a normal tab or a navigated source.
+    if(sender.tab||!Number.isInteger(tabId)||typeof request!=='string')return;
+    chrome.tabs.get(tabId).then(tab=>{
+      if(!tab.active||tab.incognito||!/^https?:\/\//i.test(tab.url||'')){
+        reply(false);return;
+      }
+      reply(true);
+      return sendArticle(tab,'save',false,request);
+    }).catch(()=>notifyPanel(request,'error','无法完成收藏 · 请刷新原页后重试'));
+    return true;
+  }
   if(sender.url?.split('#')[0]!==chrome.runtime.getURL('help.html'))return;
   (async()=>{
     if(message.retry)void flush().then(()=>chrome.runtime.sendMessage({refreshed:true}).catch(()=>{}));

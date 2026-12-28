@@ -14,6 +14,7 @@ async function until(test){
 }
 function setup(){
   const events={addListener(){}},state={},labels={},pages={},store={},submitted=[],complete=new Set();
+  const menus=new Map(),installed={addListener(fn){this.install=fn;}},menu={addListener(fn){this.click=fn;}};
   let statusGate=Promise.resolve();
   const chrome={
     storage:{session:{
@@ -21,7 +22,9 @@ function setup(){
       set:async values=>Object.assign(store,structuredClone(values)),
       remove:async key=>{delete store[key];},getBytesInUse:async()=>0
     }},
-    runtime:{onInstalled:events,onMessage:events},contextMenus:{onClicked:events},
+    runtime:{onInstalled:installed,onMessage:events},contextMenus:{
+      onClicked:menu,removeAll(done){menus.clear();done();},create(row){menus.set(row.id,row);}
+    },
     action:{onClicked:events,setBadgeText:async({tabId,text})=>{labels[tabId]=text;},
       setBadgeBackgroundColor:async()=>{},setTitle:async()=>{}},
     alarms:{onAlarm:events,get:async()=>true},
@@ -61,7 +64,19 @@ function setup(){
     const tab=pages[tabId]={id:tabId,url,work};
     return worker.sendArticle({...tab},'save');
   }
-  return {worker,state,submitted,pages,labels,complete,collect,pause:()=>{statusGate=new Promise(r=>{state.resume=r;});}};
+  installed.install();
+  return {worker,state,submitted,pages,labels,complete,collect,menus,menu,pause:()=>{statusGate=new Promise(r=>{state.resume=r;});}};
+}
+async function videoMenu(){
+  const {menus,menu,pages,state,complete,submitted,labels}=setup();
+  const item=menus.get('douyin');
+  assert(item.contexts.includes('video')&&item.contexts.includes('page'));
+  assert.deepEqual([...item.documentUrlPatterns],['https://www.douyin.com/*','https://douyin.com/*']);
+  const tab=pages[1]={id:1,url:'https://www.douyin.com/recommend',work:'42'};
+  state.online=true;complete.add('42');
+  await menu.click({menuItemId:item.id},tab);
+  assert.deepEqual(submitted,['42']);
+  assert.equal(labels[1],'✓');
 }
 async function swipe(){
   const {state,submitted,pages,complete,collect,pause}=setup();
@@ -126,7 +141,7 @@ async function backlog(){
   assert.equal((await worker.queued()).length,0);
 }
 (async()=>{
-  for(const test of [swipe,duplicates,offlineDuplicates,backlog]){
+  for(const test of [videoMenu,swipe,duplicates,offlineDuplicates,backlog]){
     try{await test();console.log('PASS',test.name);}
     catch(error){console.error('FAIL',test.name,error);process.exitCode=1;}
   }

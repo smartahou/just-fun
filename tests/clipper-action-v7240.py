@@ -18,7 +18,9 @@ from isolated import BUILD, launch, sha, stop, urlopen
 
 ARTICLE = 'https://article.test/spring'
 FEED = 'https://www.douyin.com/recommend'
+DISCOVER = 'https://www.douyin.com/jingxuan'
 WORK = '7390102030405060708'
+DISCOVER_ID = '7390102030405060709'
 CDN = 'https://v3-web.douyinvod.com/'
 VIDEO = {'aweme_id': WORK, 'desc': '春日样片', 'video': {'bit_rate': [
     {'bit_rate': rate, 'play_addr': {'url_list': [CDN + name]}}
@@ -35,7 +37,51 @@ def configure_shortcut(context):
     settings.close()
 
 
-def trigger(source, worker):
+def popup_text(source, worker, retry=False):
+    # A browser-action popup is a separate, short-lived Chromium target.
+    # Read the visible panel, then dismiss it before the next shortcut.
+    cdp = source.context.new_cdp_session(source)
+    url = worker.url.replace('clipper.js', 'popup.html')
+    try:
+        [popup] = [t for t in cdp.send('Target.getTargets')['targetInfos'] if t['url'] == url]
+        session = cdp.send('Target.attachToTarget', {'targetId': popup['targetId']})['sessionId']
+        replies = []
+        cdp.on('Target.receivedMessageFromTarget', lambda e: replies.append(json.loads(e['message'])))
+        for i in range(1, 161):
+            cdp.send('Target.sendMessageToTarget', {'sessionId': session, 'message': json.dumps({
+                'id': i, 'method': 'Runtime.evaluate', 'params': {
+                    'expression': "document.body.dataset.state!=='busy' && document.body.innerText"}})})
+            source.wait_for_timeout(50)
+            for row in replies:
+                if row.get('id') == 1000:
+                    assert 'exceptionDetails' not in row.get('result', {}), row
+                value = row.get('result', {}).get('result', {}).get('value')
+                if value:
+                    if retry:
+                        assert '打开作品详情' in value and '重试' in value and '最高码率' in value, value
+                        print('popup', value, flush=True)
+                        # The source finishes rendering while the panel stays
+                        # open. Retry must re-read this work and deliver once.
+                        source.evaluate("""video=>{
+                          const node=document.createElement('script');
+                          node.type='application/json';node.textContent=JSON.stringify(video);
+                          document.body.append(node);
+                        }""", VIDEO)
+                        cdp.send('Target.sendMessageToTarget', {'sessionId': session, 'message': json.dumps({
+                            'id': 1000, 'method': 'Runtime.evaluate',
+                            'params': {'expression': "document.getElementById('retry').click()"}})})
+                        replies.clear()
+                        retry = False
+                        break
+                    cdp.send('Target.closeTarget', {'targetId': popup['targetId']})
+                    source.wait_for_timeout(450)
+                    return value
+        raise AssertionError('no visible result in the action popup')
+    finally:
+        cdp.detach()
+
+
+def trigger(source, worker, expected='✓', retry=False):
     # No source host permissions. Navigation to the other origin must also
     # revoke the previous activeTab grant, even when reusing the same tab.
     tab_id, url = worker.evaluate("""async () => {
@@ -60,31 +106,51 @@ def trigger(source, worker):
         }""", tab_id)
         active, granted, badge, title, clicks, activated = state
         assert active and not activated, state
-        if badge in ('✓', '!') and clicks:
+        if clicks and (badge in ('!', '✓') or title.startswith('已加入待导入')):
             break
         source.wait_for_timeout(100)
-    assert granted == source.url and clicks == [source.url] and badge == '✓', state
+    assert granted == source.url and clicks == [source.url] and badge == expected, state
+    content = popup_text(source, worker, retry)
+    if retry:
+        assert worker.evaluate('observedClicks') == [source.url, source.url]
+        print('retry popup', content, flush=True)
+        assert '最高码率视频已存入媒体库' in content and '11 kbps' in content, content
+        return content
+    assert 'Just Fun' in content and title.split(' · ')[0] in content, (title, content)
+    print('popup', content, flush=True)
     return title
 
 
 def exercise(context, root, origin, library):
     worker = context.service_workers[0] if context.service_workers else context.wait_for_event('serviceworker')
-    assert worker.evaluate('chrome.action.onClicked.hasListeners()')
+    assert worker.evaluate("chrome.runtime.getManifest().action.default_popup === 'popup.html'")
     configure_shortcut(context)
-    unexpected = []
+    unexpected, public_requests = [], []
 
     def intercept(route):
         url = route.request.url
         if url.startswith((origin + '/', 'chrome-extension://')):
             route.continue_()
-        elif url == ARTICLE:
+        elif url in (ARTICLE, ARTICLE + '/offline'):
             route.fulfill(content_type='text/html; charset=utf-8', body=(
                 '<title>河畔的春天</title><article><p>河边的杨树长出了第一片叶子，'
                 '附近的居民带着孩子来散步。晚霞从桥的一端飘到了另一端。</p></article>'))
         elif url == FEED:
+            incomplete = {**VIDEO, 'video': {'bit_rate': [{'bit_rate': 11000}]}}
             route.fulfill(content_type='text/html; charset=utf-8', body=(
-                f'<div data-e2e="feed-active-video" data-aweme-id="{WORK}"><video></video></div>'
-                f'<script type="application/json">{json.dumps(VIDEO)}</script>'))
+                f'<div data-e2e="feed-active-video" data-e2e-vid="{WORK}"><video></video></div>'
+                f'<script>window._ROUTER_DATA = {json.dumps(incomplete)};</script>'))
+        elif url == ARTICLE + '/empty':
+            route.fulfill(content_type='text/html', body='<main>short</main>')
+        elif url == DISCOVER:
+            route.fulfill(content_type='text/html', body=(
+                f'<div data-e2e="feed-active-video" data-e2e-vid="{DISCOVER_ID}"><video></video></div>'))
+        elif url == 'https://www.douyin.com/video/' + DISCOVER_ID:
+            public_requests.append(route.request.headers)
+            data = {**VIDEO, 'aweme_id': DISCOVER_ID}
+            route.fulfill(content_type='text/html', body=(
+                '<img src="/not-requested"><script>throw Error("must not run")</script>'
+                f'<script type="application/json">{json.dumps(data)}</script>'))
         else:
             unexpected.append(url)
             route.abort()
@@ -100,7 +166,10 @@ def exercise(context, root, origin, library):
     worker.evaluate("""() => {
       globalThis.observedClicks = [];
       globalThis.activatedTabs = [];
-      chrome.action.onClicked.addListener(tab => observedClicks.push(tab.url));
+      chrome.runtime.onMessage.addListener((message,sender) => {
+        if(sender.url===chrome.runtime.getURL('popup.html') && message.capture)
+          chrome.tabs.get(message.tabId).then(tab => observedClicks.push(tab.url));
+      });
       chrome.tabs.onActivated.addListener(({tabId}) => activatedTabs.push(tabId));
     }""")
     with app.expect_request('**/api/reading/import-web') as saved:
@@ -114,12 +183,32 @@ def exercise(context, root, origin, library):
     source.goto(FEED)
     worker.evaluate('observedClicks.length = 0')
     with app.expect_request('**/api/reading/clip-video') as saved:
-        assert '最高码率视频已存入媒体库' in trigger(source, worker)
+        trigger(source, worker, '!', retry=True)
     payload = saved.value.post_data_json
     assert payload['id'] == WORK and payload['bitrate'] == 11000 and payload['urls'] == [CDN + 'high-b'], payload
     assert (root / 'requests').read_text().splitlines() == [CDN + 'high-b']
     [movie] = library.glob('*.mp4')
     assert sha(movie) == sha(root / 'fixture.mp4')
+    source.goto(ARTICLE + '/empty')
+    worker.evaluate('observedClicks.length = 0')
+    assert '24' in trigger(source, worker, '!')
+    # A feed can expose the work ID and no list of renditions. Only read
+    # metadata for that same public work, with no credentials or referrer.
+    context.add_cookies([dict(name='fixture', value='local', url=DISCOVER)])
+    source.goto(DISCOVER)
+    worker.evaluate('observedClicks.length = 0')
+    with app.expect_request('**/api/reading/clip-video') as saved:
+        assert '最高码率视频已存入媒体库' in trigger(source, worker)
+    [headers] = public_requests
+    assert 'cookie' not in headers and 'referer' not in headers
+    payload = saved.value.post_data_json
+    assert payload['id'] == DISCOVER_ID and payload['urls'] == [CDN + 'high-b'], payload
+    assert len(list(library.glob('*.mp4'))) == 2
+    app.close()
+    source.goto(ARTICLE + '/offline')
+    worker.evaluate('observedClicks.length = 0')
+    assert '同一浏览器' in trigger(source, worker, '…')
+    assert worker.evaluate('queued().then(items=>items.length)') == 1
     assert not unexpected, unexpected
 
 
