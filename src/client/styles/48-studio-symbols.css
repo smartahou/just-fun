@@ -2,9 +2,17 @@
    meaningful part of its drawing, once, when a precise pointer enters. */
 @media (prefers-reduced-motion:no-preference){
   .studioHeader .studioSort::before{
-    transition:transform .32s cubic-bezier(.22,.86,.25,1.09),opacity .16s;
+    transition:transform .32s var(--jf-symbol-ease),width .32s var(--jf-symbol-ease),opacity .16s;
   }
-  .studioSort [data-direction]::after,
+  .studioHeader .studioActions .studioSort>button{
+    transition:flex-grow .32s var(--jf-symbol-ease),color .18s,background-color .18s!important;
+  }
+  .jfSortCaption{transition:opacity .1s,translate .2s var(--jf-symbol-ease)}
+  /* Let the glass reach the caption before the words become visible. */
+  .studioSort .active .jfSortCaption{transition-delay:.16s,.06s}
+  .jfSortCaption [data-desc]{transition:translate .3s var(--jf-symbol-ease)}
+  .jfStarInk{transition:clip-path .32s var(--jf-symbol-ease)}
+  .studioSort :is(.jfHourHand,.jfMinuteHand){transition:rotate .44s var(--jf-symbol-ease)}
   #creatorToggle .creatorChevron{transition:transform .24s var(--jf-symbol-ease),opacity .15s}
   .studioSort [data-direction] svg{transition:translate .22s var(--jf-symbol-ease)}
   #videoViewToggle svg g{transform-origin:center;transition:opacity .16s,transform .24s var(--jf-symbol-ease)}
@@ -40,7 +48,7 @@
   #jfBooksRefresh:hover svg{animation:jfRefresh .52s var(--jf-symbol-ease)}
   #sortRatingBtn:hover svg{animation:jfOrbit var(--jf-symbol-time) var(--jf-symbol-ease)}
   #sortMtimeBtn:hover .jfMinuteHand{
-    transform-origin:12px 12px;animation:jfMinute .55s var(--jf-symbol-ease)
+    animation:jfMinute .55s var(--jf-symbol-ease)
   }
   #studioRailToggle:hover .jfRailSpine{animation:jfPeek var(--jf-symbol-time) var(--jf-symbol-ease)}
   #studioMediaRail button:hover .jfClap{

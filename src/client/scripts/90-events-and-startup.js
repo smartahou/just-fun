@@ -100,8 +100,14 @@ function updateSortButtons() {
     button.setAttribute('aria-pressed', String(mode === selected));
     if (mode !== 'preference') {
       const direction = mode === selected ? sortDirection : '';
+      if (button.dataset.direction === direction) continue;
       button.dataset.direction = direction;
-      button.title = button.getAttribute('aria-label') + (direction ? (direction === 'asc' ? ' · 升序' : ' · 降序') : '');
+      const words = button.querySelector('.jfSortCaption [data-desc]').dataset;
+      const current = words[direction || 'desc'] + '在前';
+      const next = words[direction === 'desc' ? 'asc' : 'desc'] + '在前';
+      const label = mode === 'rating' ? '按评分排序' : '按修改时间排序';
+      button.setAttribute('aria-label', direction ? label + '，' + current : label);
+      button.title = label + (direction ? ' · 再按一次，' + next : '，' + current);
     }
   }
 }

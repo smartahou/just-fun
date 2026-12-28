@@ -147,7 +147,7 @@ html[data-jf-glass] #audioDock:not(.isMinimized,[hidden]){
   #jfGlassToggle .jfDrop{transition:fill-opacity .26s}
   html[data-jf-glass] body::before{animation:jfGlassRise .44s var(--jf-ease)}
   html[data-jf-glass] .studioHeader .studioSort::before{
-    transition:transform .36s cubic-bezier(.28,.82,.27,1.12),scale .31s var(--jf-symbol-ease),opacity .16s;
+    transition:transform .36s cubic-bezier(.28,.82,.27,1.12),width .32s var(--jf-symbol-ease),scale .31s var(--jf-symbol-ease),opacity .16s;
   }
   html[data-jf-glass] .studioSort:has(button:active)::before{scale:1.12 .91}
   @keyframes jfGlassRise{from{opacity:.12;transform:scale(1.035)}}

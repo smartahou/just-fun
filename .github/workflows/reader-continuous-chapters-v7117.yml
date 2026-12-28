@@ -137,6 +137,7 @@ jobs:
       - name: Real Chromium - icon motion and stable controls
         run: |
           python tests/icon-motion-v7211.py
+          python tests/sort-caption-v7252.py
           python tests/liquid-glass-v7214.py
           python tests/video-cover-v7225.py
           python tests/reader-glass-v7223.py
