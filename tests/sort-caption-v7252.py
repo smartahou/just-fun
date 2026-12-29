@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Check sort captions against the real card order and the selected glass segment."""
+"""Check icon-only sort controls against card order, keyboard input and lens position."""
 from pathlib import Path
 import runpy
 import tempfile
@@ -9,27 +9,37 @@ from playwright.sync_api import expect, sync_playwright
 library = runpy.run_path(str(Path(__file__).with_name('library-preference-divider-v7209.py')))
 
 
-def check_lens(page, word, compact=False):
+def check_lens(group, direction=None):
     # Wait for the actual slide, including its pseudo-element, not a fixed delay.
-    result = page.locator('.studioSort').evaluate("""async group => {
-        const button = group.querySelector('.active');
-        const caption = button.querySelector('.jfSortCaption');
-        const pair = caption.firstElementChild;
+    result = group.evaluate("""async group => {
         await Promise.allSettled(group.getAnimations({subtree:true}).map(a => a.finished));
+        const button = group.querySelector('button.active[aria-pressed=true]');
         const rect = e => e.getBoundingClientRect();
         const lens = getComputedStyle(group, '::before');
-        const x = rect(group).left + parseFloat(lens.left) + new DOMMatrix(lens.transform).m41;
-        const first = Math.abs(rect(pair).top - rect(caption).top) < 1;
+        const dx = lens.transform === 'none' ? 0 : new DOMMatrix(lens.transform).m41;
+        const x = rect(group).left + parseFloat(lens.left) + dx;
+        const targets = [...group.querySelectorAll('button')].filter(b => rect(b).width);
+        // Read the bars in their rendered order, even if the mark flips as a unit.
+        const steps = button.querySelector('.jfSortSteps');
+        const bars = [...button.querySelectorAll('.jfSortSteps > *')].map(rect)
+            .sort((a,b) => a.top - b.top);
         return {
-            word:getComputedStyle(pair, first ? '::before' : '::after').content,
-            compact:!caption.lastElementChild.getClientRects().length,
-            fitted:rect(button.querySelector('svg')).right < rect(caption).left &&
-                rect(caption).right < rect(button).right && getComputedStyle(caption).opacity === '1',
+            text:group.innerText.trim(),
+            boxes:targets.map(b => [rect(b).left, rect(b).top, rect(b).width, rect(b).height]),
+            direction:button.dataset.direction || null,
+            widths:steps && getComputedStyle(steps).opacity === '1' ? bars.map(r => r.width) : [],
             aligned:Math.abs(x - rect(button).left) < 1 &&
                 Math.abs(parseFloat(lens.width) - rect(button).width) < 1
         };
     }""")
-    assert result == dict(word=f'"{word}"', compact=compact, fitted=True, aligned=True), result
+    assert not result['text'] and result['aligned'] and result['direction'] == direction, result
+    boxes = result['boxes']
+    assert all(abs(b[2] - boxes[0][2]) < 1 for b in boxes), result
+    if direction:
+        assert len(result['widths']) == 3, result
+        top, middle, bottom = result['widths']
+        assert (top > middle > bottom > 0 if direction == 'desc' else 0 < top < middle < bottom), result
+    return boxes
 
 
 def main():
@@ -49,50 +59,45 @@ def main():
             }""")
             group = page.locator('.studioSort')
             cards = page.locator('#grid [data-media-key]')
-            initial = group.bounding_box()
-            previous = None
-            for mode, word, other, order in [
-                ('Rating', '高分', '低分', [3,2,1,0]), ('Rating', '低分', '高分', [0,1,2,3]),
-                ('Mtime', '最新', '最早', [2,0,3,1]), ('Mtime', '最早', '最新', [1,3,0,2])
+            initial = check_lens(group)
+            for mode, direction, word, other, order in [
+                ('Rating', 'desc', '高分', '低分', [3,2,1,0]), ('Rating', 'asc', '低分', '高分', [0,1,2,3]),
+                ('Mtime', 'desc', '最新', '最早', [2,0,3,1]), ('Mtime', 'asc', '最早', '最新', [1,3,0,2])
             ]:
                 button = page.locator(f'#sort{mode}Btn')
-                if mode != previous:
+                if direction == 'desc':
                     button.click()
                 else:
                     page.keyboard.press('Space')
-                previous = mode
                 expect(button).to_be_focused()
                 expect(button).to_have_attribute('aria-pressed', 'true')
                 assert word + '在前' in button.get_attribute('aria-label')
                 assert other + '在前' in button.get_attribute('title')
-                check_lens(page, word)
-                assert group.bounding_box() == initial
+                assert check_lens(group, direction) == initial
                 library['expect_order'](cards, [keys[i] for i in order])
-            print('PASS captions, keyboard reversal, actual ratings and modification dates')
+            print('PASS icon directions, accessible names, keyboard reversal and actual card order')
 
             page.locator('#jfGlassToggle').click()
             page.emulate_media(reduced_motion='reduce')
             for w in [1440, 881, 768, 761, 760, 481, 480, 390, 320]:
                 page.set_viewport_size({'width':w, 'height':820})
-                compact = w <= 480 or 761 <= w <= 880
-                before = group.bounding_box()
-                check_lens(page, '最早', compact)
+                before = check_lens(group, 'asc')
                 page.locator('#sortRatingBtn').click()
-                check_lens(page, '高分', compact)
+                assert check_lens(group, 'desc') == before, w
                 page.locator('#sortMtimeBtn').dblclick()
-                check_lens(page, '最早', compact)
-                assert group.bounding_box() == before, w
+                assert check_lens(group, 'asc') == before, w
                 assert page.locator('.studioTools').bounding_box()['x'] >= 0, w
-            print('PASS glass, rapid reversal, stable header, compact captions and reduced motion')
+            print('PASS glass, rapid reversal, fixed equal targets, narrow header and reduced motion')
 
             for kind, word in [('audio', '高分'), ('video', '最早')]:
                 page.locator('#studioRailToggle').click()
                 page.locator(f'[data-media-kind="{kind}"]').click()
                 expect(group.locator('button:visible')).to_have_count(2 if kind == 'audio' else 3)
-                check_lens(page, word, True)
+                assert word + '在前' in group.locator('.active').get_attribute('aria-label')
+                before = check_lens(group, 'desc' if kind == 'audio' else 'asc')
                 if kind == 'audio':
                     page.locator('#sortMtimeBtn').click()
-                    check_lens(page, '最新', True)
+                    assert check_lens(group, 'desc') == before
             print('PASS independent audio and video order including the two-button lens')
         browser.close()
 

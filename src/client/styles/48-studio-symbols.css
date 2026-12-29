@@ -2,19 +2,16 @@
    meaningful part of its drawing, once, when a precise pointer enters. */
 @media (prefers-reduced-motion:no-preference){
   .studioHeader .studioSort::before{
-    transition:transform .32s var(--jf-symbol-ease),width .32s var(--jf-symbol-ease),opacity .16s;
+    transition:transform .32s var(--jf-symbol-ease),opacity .16s;
   }
-  .studioHeader .studioActions .studioSort>button{
-    transition:flex-grow .32s var(--jf-symbol-ease),color .18s,background-color .18s!important;
-  }
-  .jfSortCaption{transition:opacity .1s,translate .2s var(--jf-symbol-ease)}
-  /* Let the glass reach the caption before the words become visible. */
-  .studioSort .active .jfSortCaption{transition-delay:.16s,.06s}
-  .jfSortCaption [data-desc]{transition:translate .3s var(--jf-symbol-ease)}
+  .jfSortFace{transition:translate .24s var(--jf-symbol-ease),scale .24s var(--jf-symbol-ease)}
+  .jfSortSteps{transition:opacity .14s}
+  .jfSortSteps rect{transition:width .28s var(--jf-symbol-ease)}
+  #sortMtimeBtn circle{transition:stroke-dasharray .24s,stroke-dashoffset .24s}
   .jfStarInk{transition:clip-path .32s var(--jf-symbol-ease)}
   .studioSort :is(.jfHourHand,.jfMinuteHand){transition:rotate .44s var(--jf-symbol-ease)}
   #creatorToggle .creatorChevron{transition:transform .24s var(--jf-symbol-ease),opacity .15s}
-  .studioSort [data-direction] svg{transition:translate .22s var(--jf-symbol-ease)}
+  .studioSort [data-direction] svg{transition:scale .22s var(--jf-symbol-ease)}
   #videoViewToggle svg g{transform-origin:center;transition:opacity .16s,transform .24s var(--jf-symbol-ease)}
   #videoViewToggle[aria-pressed=true] .jfViewCover,
   #videoViewToggle[aria-pressed=false] .jfViewList{transform:scale(.66)}
@@ -46,9 +43,9 @@
   }
   #unifiedSelectTop:hover .jfTick{stroke-dasharray:1;animation:jfCheck var(--jf-symbol-time) var(--jf-symbol-ease)}
   #jfBooksRefresh:hover svg{animation:jfRefresh .52s var(--jf-symbol-ease)}
-  #sortRatingBtn:hover svg{animation:jfOrbit var(--jf-symbol-time) var(--jf-symbol-ease)}
+  #sortRatingBtn:hover .jfSortFace{animation:jfOrbit var(--jf-symbol-time) var(--jf-symbol-ease)}
   #sortMtimeBtn:hover .jfMinuteHand{
-    animation:jfMinute .55s var(--jf-symbol-ease)
+    animation:jfMinute var(--jf-symbol-time) var(--jf-symbol-ease)
   }
   #studioRailToggle:hover .jfRailSpine{animation:jfPeek var(--jf-symbol-time) var(--jf-symbol-ease)}
   #studioMediaRail button:hover .jfClap{
@@ -72,7 +69,7 @@
   @keyframes jfLetter{36%{transform:scaleX(.74)}68%{transform:scaleX(1.08)}}
   @keyframes jfCheck{from{stroke-dashoffset:1}to{stroke-dashoffset:0}}
   @keyframes jfRefresh{to{transform:rotate(180deg)}}
-  @keyframes jfMinute{75%{transform:rotate(373deg)}to{transform:rotate(360deg)}}
+  @keyframes jfMinute{40%{transform:rotate(24deg)}72%{transform:rotate(-5deg)}}
   @keyframes jfPeek{38%{transform:translateX(2.4px)}69%{transform:translateX(-.5px)}}
   @keyframes jfClap{25%{transform:rotate(-6deg)}56%{transform:rotate(12deg)}80%{transform:rotate(-2deg)}}
   @keyframes jfTurnLeaf{45%{transform:scaleX(.36) skewY(-9deg)}75%{transform:scaleX(1.05)}}

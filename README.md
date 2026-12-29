@@ -10,7 +10,9 @@ https://github.com/user-attachments/assets/783f078f-68bd-406c-877d-fa8b89fae601
 
 58 秒 · [1080p 原片](assets/demo/just-fun-trailer.mp4) · [720p 轻量版](assets/demo/just-fun-preview.mp4) · [用宣传片开发和测试](assets/demo/README.md)
 
-**当前版本：v7.252.0 / Current version: v7.252.0** · 持续迭代 / Actively evolving
+**当前版本：v7.253.0 / Current version: v7.253.0** · 持续迭代 / Actively evolving
+
+**v7.253 · 纯图标排序**　星星和时钟旁的三条线表示顺序。上长下短时，高分或最近修改的媒体排在前面。再点一次反转。悬停或用读屏可查看说明。[验证记录](GOVERNANCE-CHECKPOINT-v7.253.md)。
 
 **v7.252 · 视频和音频排序**　点星星，在「高分在前」和「低分在前」之间切换。点时钟，按文件修改时间切换「最新在前」和「最早在前」。窄屏保留前两个字，视频仍可点皇冠回到偏好排序。[验证记录](GOVERNANCE-CHECKPOINT-v7.252.md)。
 

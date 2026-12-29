@@ -102,12 +102,13 @@ function updateSortButtons() {
       const direction = mode === selected ? sortDirection : '';
       if (button.dataset.direction === direction) continue;
       button.dataset.direction = direction;
-      const words = button.querySelector('.jfSortCaption [data-desc]').dataset;
-      const current = words[direction || 'desc'] + '在前';
-      const next = words[direction === 'desc' ? 'asc' : 'desc'] + '在前';
-      const label = mode === 'rating' ? '按评分排序' : '按修改时间排序';
+      const [label, desc, asc] = mode === 'rating'
+        ? ['按评分排序', '高分在前', '低分在前']
+        : ['按修改时间排序', '最新在前', '最早在前'];
+      const current = direction === 'asc' ? asc : desc;
+      const next = direction === 'asc' ? desc : asc;
       button.setAttribute('aria-label', direction ? label + '，' + current : label);
-      button.title = label + (direction ? ' · 再按一次，' + next : '，' + current);
+      button.title = direction ? current + ' · 再按一次，' + next : label + ' · ' + desc;
     }
   }
 }
