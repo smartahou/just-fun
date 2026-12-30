@@ -906,12 +906,16 @@ function startServer() {
               return;
             }
 
-            jfCatalogPatch([[item,body.field,cleanText(body.value)]]);
+            let value=cleanText(body.value);
+            if(body.field==='creator'&&itemMediaKind(item)==='video'){
+              value=jfCreatorNames(value).join('、');
+            }
+            jfCatalogPatch([[item,body.field,value]]);
 
             sendJson(
               res,
               {
-                ok:true
+                ok:true,value
               }
             );
 
@@ -954,15 +958,20 @@ function startServer() {
               return;
             }
 
+            if(from.includes('、')||to.includes('、')){
+              sendJson(res,{ok:false,error:'统一改名每次只能修改一位作者'},400);
+              return;
+            }
             const changes=[];
             if(from!==to){
               for(const item of catalog.items){
-                if(cleanText(item.creator)===from)changes.push([item,'creator',to]);
+                const next=jfRenameCreator(item,from,to);
+                if(next!==item.creator)changes.push([item,'creator',next]);
               }
             }
             const changed=changes.length;
             if(changed){
-              const links={...catalog.creatorLinks};
+              const links=Object.assign(Object.create(null),catalog.creatorLinks);
               if(links[from]&&!links[to])links[to]=links[from];
               delete links[from];
               changes.push([catalog,'creatorLinks',links]);
@@ -992,6 +1001,10 @@ function startServer() {
 
             if (!creator) {
               sendJson(res, {ok:false,error:'作者名不能为空'}, 400);
+              return;
+            }
+            if(creator.includes('、')){
+              sendJson(res,{ok:false,error:'请为每位作者单独设置主页'},400);
               return;
             }
             if (link && !/^https?:\/\//i.test(link)) {
@@ -1370,6 +1383,7 @@ function startServer() {
             sendJson(res,{
               ok:true,
               cover:'/asset/'+encodeURIComponent(item.cover),
+              coverRatio:item.coverRatio,
               time:Number(item.coverTime)||0
             });
 

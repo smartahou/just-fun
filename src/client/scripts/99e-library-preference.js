@@ -74,7 +74,7 @@ async function jfPrefReload(kind,global=false){
   else await jfPrefBookTagCounts();
   if(kind!=='books'||global){
     const media=await jfFetchMediaCatalog();
-    if(Array.isArray(media.items))allItems=media.items;
+    if(Array.isArray(media.items))jfApplyMediaCatalog(media);
     if(kind!=='books')jfPrefRefresh(kind);
   }
 }

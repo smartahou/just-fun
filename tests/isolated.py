@@ -32,12 +32,13 @@ def make_fixture(path):
     ]
     for args in files:subprocess.run(args,stdout=subprocess.DEVNULL,stderr=subprocess.PIPE,check=True,timeout=20)
     return {str(p.relative_to(path)):sha(p) for p in path.rglob('*') if p.is_file()}
-def launch(script,lib,home,flags=(),password=None):
+def launch(script,lib,home,flags=(),password=None,*,screenshots=False):
     assert 'jf-architecture-test-' in str(lib), str(lib)
     home.mkdir(parents=True,exist_ok=True)
     port=free_port(); log=open(home/'server.log','ab',buffering=0)
     env=dict(os.environ,HOME=str(home),USERPROFILE=str(home),JUSTFUN_NO_OPEN='1')
-    cmd=['node',str(script),'--port='+str(port),'--no-screenshot',*flags]
+    cmd=['node',str(script),'--port='+str(port),*flags]
+    if not screenshots:cmd.append('--no-screenshot')
     proc=subprocess.Popen(cmd,stdin=subprocess.PIPE,stdout=log,stderr=subprocess.STDOUT,env=env,cwd=str(home),start_new_session=True)
     data=str(lib)+'\n';
     if password is not None: data+=password+'\n'+password+'\n'

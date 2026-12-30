@@ -546,6 +546,7 @@ function ingestSourceTree(scan){
           item.modifiedAt=new Date(stat.mtimeMs).toISOString();
           item.duration=0;item.durationText='';item.resolution='';
           item.width=0;item.height=0;item.codec='';item.cover='';item.coverTime=0;
+          jfClearManualCover(item);
           item.probeAttemptFingerprint='';item.coverAttemptFingerprint='';
           item.probeFailedFingerprint='';item.probeFailedAt=0;changed=true;
         }
@@ -901,6 +902,7 @@ async function writeCover(
     out + '.tmp.jpg';
 
   const indexed=Number.isSafeInteger(frameIndex)&&frameIndex>=0&&frameIndex<=120000;
+  const previousCover=item.cover;
   // Async capture: never block the HTTP loop while FFmpeg is decoding.
   // A stalled encoder must be killed, with the old cover left untouched.
   let succeeded=false;
@@ -935,6 +937,7 @@ async function writeCover(
   }
 
   if (
+    item.cover !== previousCover || // A newer upload won while FFmpeg was running.
     !succeeded ||
     !fs.existsSync(
       temp
@@ -962,6 +965,7 @@ async function writeCover(
   item.cover =
     rel;
 
+  jfClearManualCover(item);
   item.coverTime =
     t;
 
@@ -988,6 +992,48 @@ async function writeCover(
   };
 }
 
+function jfClearManualCover(item){
+  delete item.coverManual;
+  delete item.coverRatio;
+}
+
+// Read the stored poster, never the video. The browser normalizes orientation
+// on its JPEG canvas. Direct uploads may also supply PNG or WebP.
+function jfCoverImageRatio(bytes){
+  const ratio=(w,h)=>w&&h?w/h:0;
+  if(bytes.length>=24 && bytes.toString('hex',0,8)==='89504e470d0a1a0a' &&
+      bytes.toString('latin1',12,16)==='IHDR'){
+    return ratio(bytes.readUInt32BE(16),bytes.readUInt32BE(20));
+  }
+  if(bytes.length>=25 && bytes.toString('latin1',0,4)==='RIFF' && bytes.toString('latin1',8,12)==='WEBP'){
+    const chunk=bytes.toString('latin1',12,16);
+    if(chunk==='VP8X'&&bytes.length>=30)return ratio(1+bytes.readUIntLE(24,3),1+bytes.readUIntLE(27,3));
+    if(chunk==='VP8L'&&bytes[20]===0x2f){
+      const size=bytes.readUInt32LE(21);
+      return ratio(1+(size&0x3fff),1+((size>>>14)&0x3fff));
+    }
+    if(chunk==='VP8 '&&bytes.length>=30 && bytes.toString('hex',23,26)==='9d012a')
+      return ratio(bytes.readUInt16LE(26)&0x3fff,bytes.readUInt16LE(28)&0x3fff);
+    return 0;
+  }
+  if(bytes[0]!==0xff||bytes[1]!==0xd8)return 0;
+  // Skip JPEG metadata segments to the first start-of-frame marker.
+  let pos=2;
+  while(pos<bytes.length && bytes[pos]===0xff){
+    while(bytes[pos]===0xff)pos++;
+    const marker=bytes[pos++];
+    if(pos+2>bytes.length||marker===0xda||marker===0xd9)break;
+    const length=bytes.readUInt16BE(pos);
+    if(length<2)break;
+    if(marker>=0xc0&&marker<=0xcf&&![0xc4,0xc8,0xcc].includes(marker)){
+      if(length<8||pos+8>bytes.length)break;
+      return ratio(bytes.readUInt16BE(pos+5),bytes.readUInt16BE(pos+3));
+    }
+    pos+=length;
+  }
+  return 0;
+}
+
 // Manual cover upload for videos. FFmpeg frame capture fails for some
 // containers/HLS manifests, which used to leave the clip with no cover and no
 // way to set one. This stores a user-supplied image directly (no decoder
@@ -998,11 +1044,8 @@ function setCoverImage(item, dataUrl) {
   const bytes=Buffer.from(match[1].replace(/\s+/g,''),'base64');
   if(!bytes.length)throw new Error('图片内容为空');
   if(bytes.length>8*1024*1024)throw new Error('图片需小于 8MB');
-  let ok=false;
-  if(bytes.length>3&&bytes[0]===0xFF&&bytes[1]===0xD8&&bytes[2]===0xFF)ok=true;
-  else if(bytes.length>8&&bytes.subarray(0,8).equals(Buffer.from('89504e470d0a1a0a','hex')))ok=true;
-  else if(bytes.length>12&&bytes.subarray(0,4).toString('latin1')==='RIFF'&&bytes.subarray(8,12).toString('latin1')==='WEBP')ok=true;
-  if(!ok)throw new Error('图片内容无法识别');
+  const coverRatio=jfCoverImageRatio(bytes);
+  if(!coverRatio)throw new Error('图片内容无法识别');
   const rel='covers/'+makeExtensionlessCoverName(item.key);
   const out=path.join(ASSET_DIR,rel);
   fs.mkdirSync(path.dirname(out),{recursive:true});
@@ -1012,6 +1055,7 @@ function setCoverImage(item, dataUrl) {
   const old=coverFullPath(item);
   item.cover=rel;
   item.coverManual=true;
+  item.coverRatio=coverRatio;
   if(old&&old!==out){try{if(fs.existsSync(old))fs.unlinkSync(old);}catch{}}
   saveCatalog();
   return {rel,time:Number(item.coverTime)||0};
@@ -1044,10 +1088,29 @@ function jfRestorePhotoScanStatus(){
   }
 }
 
+// Old uploaded posters have no dimensions. Backfill them once, with one
+// bounded read at a time, outside startup and /api/data serialization.
+async function jfBackfillCoverRatios(items){
+  const buffer=Buffer.allocUnsafe(64*1024);
+  for(const item of items){
+    const rel=item.cover;
+    if(!rel||!item.coverManual||item.coverRatio!=null)continue;
+    let handle;
+    try{
+      handle=await fs.promises.open(coverFullPath(item),'r');
+      const {bytesRead}=await handle.read(buffer,0,buffer.length,0);
+      if(item.cover===rel)item.coverRatio=jfCoverImageRatio(buffer.subarray(0,bytesRead));
+    }catch{} // Transient read errors can retry on the next scan.
+    finally{if(handle)await handle.close().catch(()=>{});}
+  }
+}
+
 async function enrichCatalog(published=false) {
   const started =
     Date.now();
 
+  const legacyCovers=[];
+  let needsSave=false;
   const jobs =
     catalog.items.filter(
       item => {
@@ -1058,19 +1121,30 @@ async function enrichCatalog(published=false) {
           return false;
         }
 
-        if (itemMediaKind(item) !== 'video' || jfHlsChildKeys.has(item.key) ||
-            (jfHlsIsPlaylist(item)&&(!jfHlsReady(item)||!jfHlsServerPort)))
-          return false;
+        if (itemMediaKind(item) !== 'video' || jfHlsChildKeys.has(item.key)) return false;
 
         const cover=coverFullPath(item);
-        const freshProbe=probeDue(item);
         const missingCover=!item.cover||!cover||!fs.existsSync(cover);
+        if(item.coverManual){
+          if(missingCover){
+            jfClearManualCover(item);
+            item.cover='';
+            item.coverAttemptFingerprint='';
+            needsSave=true;
+          }else if(item.coverRatio==null)legacyCovers.push(item);
+        }
+        if(jfHlsIsPlaylist(item)&&(!jfHlsReady(item)||!jfHlsServerPort))return false;
+        const freshProbe=probeDue(item);
         const freshCover=!NO_SCREENSHOT && (REFRESH||missingCover) &&
           (REFRESH||!item.coverAttemptFingerprint||item.coverAttemptFingerprint!==item.fingerprint);
         return freshProbe || (freshCover && (item.duration>0||freshProbe||jfHlsReady(item)));
       }
     );
 
+  if(legacyCovers.length){
+    await jfBackfillCoverRatios(legacyCovers);
+    needsSave ||= legacyCovers.some(item=>item.coverRatio!=null);
+  }
   logStep(
     `缓存检查：共 ${catalog.items.length} 个媒体，视频需要处理 ${jobs.length}`
   );
@@ -1084,8 +1158,9 @@ async function enrichCatalog(published=false) {
       catalog.scanMessage = message;
       // A just-published media batch already invalidated /api/data. The
       // no-job status is transient; avoid writing the whole catalog twice.
-      if(!published)saveCatalog();
+      if(!published)needsSave=true;
     }
+    if(needsSave)saveCatalog();
     return;
   }
 
@@ -1140,7 +1215,7 @@ async function enrichCatalog(published=false) {
     // A manually uploaded cover stays put across rescans while its file exists;
     // only fall back to auto-capture once that file is gone.
     const manualCover = item.coverManual === true && !!item.cover && !!cover && fs.existsSync(cover);
-    if (item.coverManual && !manualCover) item.coverManual = false;
+    if (item.coverManual && !manualCover) jfClearManualCover(item);
     if (
       !manualCover &&
       !NO_SCREENSHOT &&

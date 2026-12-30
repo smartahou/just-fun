@@ -12,6 +12,82 @@ function jfMediaOpenButton(item){
     (mediaSelectMode?' aria-pressed="'+mediaSelectedKeys.has(item.key)+'"':'')+
     (item.kind==='audio'&&item.key===activeAudioKey?' aria-current="true"':'')+'></button>';
 }
+let jfCreatorLinks=new Map();
+const jfCreatorHint='多位作者用顿号「、」分隔';
+function jfCreatorHome(name){
+  const href=jfCreatorLinks.get(name);
+  return typeof href==='string'&&/^https?:\/\//i.test(href)?href:'';
+}
+function jfCreatorAnchor(name,css){
+  const href=jfCreatorHome(name);
+  if(!href)return '';
+  const label=esc('访问 '+name+' 的主页');
+  return '<a class="'+css+'" href="'+esc(href)+'" target="_blank" rel="noopener noreferrer" title="'+label+'" aria-label="'+label+'">↗</a>';
+}
+function jfCreatorMarkup(item,textMode=false){
+  const credit=String(item.creator||'').trim();
+  const names=jfCreatorNames(credit), label=names.join('、');
+  const title=esc((label?label+' · ':'')+'双击修改作者，'+jfCreatorHint);
+  let html='<span class="creatorText" data-key="'+esc(item.key)+'" title="'+title+'">'+esc(label)+'</span>';
+  if(!names.length)return html;
+  const multi=names.length>1;
+  if(!multi)html+=jfCreatorAnchor(label,'creatorLinkBtn');
+  if(!textMode||multi){
+    const action=multi?'作者主页 · '+names.length+' 人':'编辑 '+esc(label)+' 的主页';
+    html+='<button class="creatorLinkBtn creatorLinkCardEdit" type="button" data-creator="'+esc(multi?credit:label)+'" '+
+      (multi?'aria-haspopup="dialog" ':'')+'title="'+action+'" aria-label="'+action+'">'+studioIcon('link')+'</button>';
+  }
+  return html;
+}
+
+function jfOpenCreatorLinks(opener){
+  const credit=opener.dataset.creator;
+  const key=opener.closest('[data-media-key]')?.dataset.mediaKey;
+  const names=jfCreatorNames(credit);
+  if(names.length===1)return editCreatorLink(names[0]);
+  if(!names.length)return;
+  const {d,body}=jfPrefDialog('作者主页');
+  d.classList.add('jfCreatorHomes');
+  const close=d.querySelector('header button');
+  close.setAttribute('aria-label','关闭');
+  close.title='关闭';
+  close.textContent='×';
+  // A saved link can replace the card. Focus the tile first if its hover
+  // controls went back to display:none while the dialog was open.
+  d.addEventListener('close',()=>{
+    const tile=key&&document.querySelector('#grid [data-media-key="'+CSS.escape(key)+'"]');
+    const trigger=tile?.querySelector('.creatorLinkCardEdit');
+    if(!trigger||document.activeElement===trigger)return;
+    if(!trigger.offsetWidth)tile.focus({preventScroll:true});
+    trigger.focus({preventScroll:true});
+  });
+  for(const name of names){
+    const row=document.createElement('div');
+    const label=document.createElement('span');
+    label.textContent=name;
+    const edit=jfPrefButton('',async()=>{
+      edit.disabled=true;
+      try{await editCreatorLink(name);sync();}
+      finally{edit.disabled=false;edit.focus({preventScroll:true});}
+    });
+    edit.title='编辑 '+name+' 的主页';
+    edit.setAttribute('aria-label',edit.title);
+    edit.innerHTML=studioIcon('rename');
+    function sync(){
+      row.replaceChildren(label,edit);
+      label.insertAdjacentHTML('afterend',jfCreatorAnchor(name,'jfCreatorVisit'));
+    }
+    sync();
+    body.append(row);
+  }
+  // An old link for the group is not an individual's homepage.
+  if(jfCreatorHome(credit)){
+    const group=document.createElement('div');
+    group.innerHTML='<span>'+esc(credit)+'</span>'+jfCreatorAnchor(credit,'jfCreatorVisit');
+    body.append(group);
+  }
+}
+
 function videoTextCard(item){
   const key=esc(item.key), title=esc(item.displayName || item.title || '未命名');
   const author=String(item.creator||'').trim();
@@ -20,7 +96,7 @@ function videoTextCard(item){
     '<button type="button" class="mediaTileCheck" data-media-select="'+key+'" aria-label="选择视频">✓</button>'+
     '<div class="videoTextContent">'+
       '<div class="videoTextHeading"><span class="titleText" data-key="'+key+'" title="'+title+'">'+title+'</span>'+jfPrefRankMarkup('video',item)+'<button type="button" class="unifiedMore" aria-haspopup="menu" aria-expanded="false" data-media-more="'+key+'" aria-label="更多文件操作">'+studioIcon('more')+'</button></div>'+
-      (author?'<div class="videoTextAuthor"><span class="creatorText" data-key="'+key+'" title="双击编辑作者：'+esc(author)+'">'+esc(author)+'</span>'+(item.creatorLink?'<a class="creatorLinkBtn" target="_blank" rel="noopener noreferrer" href="'+esc(item.creatorLink)+'" aria-label="作者链接">↗</a>':'')+'</div>':'')+
+      (author?'<div class="videoTextAuthor">'+jfCreatorMarkup(item,true)+'</div>':'')+
       '<div class="videoTextMeta">'+meta+'</div>'+
       '<div class="videoTextFoot">'+jfRatingMarkup(item)+
       '<button type="button" class="iconBtn jfCardTagEdit" data-jf-edit-tags="'+key+'" title="编辑标签" aria-label="编辑标签">'+jfPrefTagIcon()+'</button>'+
@@ -30,14 +106,8 @@ function videoTextCard(item){
 function card(item, slot) {
   if(videoViewMode==='text') return videoTextCard(item);
 
-  // Preserved aspect ratio follows the physical frame orientation, never CSS stretching.
-  const dims = String(item.resolution || '').match(/(\d+)\s*[×xX]\s*(\d+)/);
-  let frameW = dims ? Number(dims[1]) : 0;
-  let frameH = dims ? Number(dims[2]) : 0;
-  const rotation = ((Number(item.rotation || 0) % 360) + 360) % 360;
-  if (rotation === 90 || rotation === 270) [frameW,frameH] = [frameH,frameW];
-  const orientation = frameW && frameH && frameW >= frameH ? 'landscape' : 'portrait';
-  const ratio = frameW && frameH ? Math.max(.52, Math.min(2.35,frameW/frameH)) : (orientation==='landscape'?16/9:9/16);
+  const ratio = jfVideoCoverRatio(item);
+  const orientation = ratio >= 1 ? 'landscape' : 'portrait';
   const author = String(item.creator || '').trim();
   const coverLoad = slot?.visible ? 'loading="eager" fetchpriority="high"' : 'loading="lazy"';
   // A fast jump may already have a real image in flight for this slot.
@@ -56,18 +126,14 @@ function card(item, slot) {
       </div>
       <div class="jfCoverInfo">
         <div class="jfCoverDetails">
-          <div class="creatorRow">
-            <span class="creatorText" data-key="${esc(item.key)}" title="双击修改作者">${esc(author)}</span>
-            ${item.creatorLink ? '<a class="creatorLinkBtn" href="' + esc(item.creatorLink) + '" target="_blank" rel="noopener noreferrer" title="访问作者链接" aria-label="访问作者链接">↗</a>' : ''}
-            ${author ? `<button class="creatorLinkBtn creatorLinkCardEdit" type="button" data-creator="${esc(author)}" title="编辑作者链接" aria-label="编辑作者链接">${studioIcon('link')}</button>` : ''}
-          </div>
+          <div class="creatorRow">${jfCreatorMarkup(item)}</div>
           ${Array.isArray(item.tags) ? item.tags.map(t=>`<button type="button" class="jfTagChip" data-jf-tag="${esc(t)}" title="搜索标签：${esc(t)}">${esc(t)}</button>`).join('') : ''}
         </div>
         <span class="titleText" data-key="${esc(item.key)}" title="双击修改名称">${esc(item.displayName || item.title || '未命名')}</span>
         <div class="actions">
           ${jfRatingMarkup(item)}
           <div class="iconActions">
-            <button class="creatorEditBtn" type="button" data-key="${esc(item.key)}" title="修改作者" aria-label="修改作者">${studioIcon(author ? 'rename' : 'addCreator')}</button>
+            <button class="creatorEditBtn" type="button" data-key="${esc(item.key)}" title="修改作者 · ${jfCreatorHint}" aria-label="修改作者">${studioIcon(author ? 'rename' : 'addCreator')}</button>
             <button type="button" class="iconBtn jfCardTagEdit" data-jf-edit-tags="${esc(item.key)}" title="编辑标签" aria-label="编辑标签">${jfPrefTagIcon()}</button>
             <button class="iconBtn multiBtn" type="button" data-key="${esc(item.key)}" title="多开" aria-label="多开">${studioIcon('multi')}</button>
             <button type="button" class="unifiedMore" aria-haspopup="menu" aria-expanded="false" data-media-more="${esc(item.key)}" title="更多文件操作" aria-label="更多文件操作">${studioIcon('more')}</button>
@@ -144,23 +210,12 @@ async function renameCreatorEverywhere(
       );
     }
 
-    allItems.forEach(
-      item => {
-        if (
-          String(
-            item.creator || ''
-          ).trim() === from
-        ) {
-          item.creator = to;
-        }
-      }
-    );
-
-    if (
-      selectedCreator === from
-    ) {
-      selectedCreator = to;
+    for(const item of allItems){
+      if(item.creator)item.creator=jfRenameCreator(item,from,to);
     }
+    if(jfCreatorLinks.has(from)&&!jfCreatorLinks.has(to))jfCreatorLinks.set(to,jfCreatorLinks.get(from));
+    jfCreatorLinks.delete(from);
+    if(selectedCreator===from)selectedCreator=to;
 
     renderCreatorTags();
     render();
@@ -195,9 +250,7 @@ async function editCreatorLink(creatorName) {
     return;
   }
 
-  const sample = allItems.find(item => String(item.creator || '').trim() === creator);
-  const current = sample ? String(sample.creatorLink || '') : '';
-  const entered = prompt('作者链接：\n留空可删除链接', current);
+  const entered = prompt('「'+creator+'」的主页，留空可删除', jfCreatorHome(creator));
   if (entered === null) return;
 
   const raw = String(entered).trim();
@@ -216,9 +269,8 @@ async function editCreatorLink(creatorName) {
     const data = await response.json();
     if (!response.ok || !data.ok) throw new Error(data.error || '保存失败');
 
-    allItems.forEach(item => {
-      if (String(item.creator || '').trim() === creator) item.creatorLink = link;
-    });
+    if(link)jfCreatorLinks.set(creator,link);
+    else jfCreatorLinks.delete(creator);
     renderCreatorTags();
     render();
   } catch (error) {
@@ -229,16 +281,11 @@ async function editCreatorLink(creatorName) {
 function renderCreatorTags() {
   const counts = new Map();
 
-  for (const item of allItems.filter(x => x.kind === 'video')) {
-    const creator =
-      String(item.creator || '').trim();
-
-    if (!creator) continue;
-
-    counts.set(
-      creator,
-      (counts.get(creator) || 0) + 1
-    );
+  let total=0;
+  for(const item of allItems){
+    if(item.kind!=='video')continue;
+    total++;
+    for(const name of jfCreatorNames(item.creator))counts.set(name,(counts.get(name)||0)+1);
   }
 
   if (
@@ -256,19 +303,21 @@ function renderCreatorTags() {
           a[0].localeCompare(b[0], 'zh-CN')
       );
 
-  document.querySelector('#creatorTags').innerHTML =
+  const panel=document.querySelector('#creatorTags');
+  const linkIcon=studioIcon('link');
+  panel.innerHTML =
     [
       '<button class="creatorTag ' +
         (!selectedCreator ? 'on' : '') +
-        '" data-creator="">全部 ' +
-        allItems.filter(x=>x.kind==='video').length +
+        '" aria-pressed="'+(!selectedCreator)+'" data-creator="">全部 ' +
+        total +
         '</button>',
       ...creators.map(
         ([name,count]) =>
           '<span class="creatorTagGroup">' +
             '<button class="creatorTag ' +
             (selectedCreator === name ? 'on' : '') +
-            '" data-creator="' +
+            '" aria-pressed="'+(selectedCreator===name)+'" data-creator="' +
             esc(name) +
             '" title="' +
             esc(name) +
@@ -284,60 +333,26 @@ function renderCreatorTags() {
             '" title="统一修改该作者名" aria-label="统一修改 ' +
             esc(name) +
             ' 的作者名">✎</button>' +
-            (allItems.some(item => String(item.creator || '').trim() === name && item.creatorLink)
-              ? '<a class="creatorLinkEdit" href="' + esc((allItems.find(item => String(item.creator || '').trim() === name && item.creatorLink) || {}).creatorLink || '') + '" target="_blank" rel="noopener noreferrer" title="访问作者链接">↗</a>'
-              : '') +
-            '<button class="creatorLinkEdit" type="button" data-creator-link-edit="' + esc(name) + '" title="编辑作者链接">🔗</button>' +
+            jfCreatorAnchor(name,'creatorLinkEdit') +
+            '<button class="creatorLinkEdit" type="button" data-creator-link-edit="' + esc(name) + '" title="编辑作者主页" aria-label="编辑 '+esc(name)+' 的主页">'+linkIcon+'</button>' +
           '</span>'
       )
     ].join('');
 
-  document
-    .querySelectorAll(
-      '.creatorTag'
-    )
-    .forEach(
-      button => {
-        button.addEventListener(
-          'click',
-          () => {
-            selectedCreator =
-              button.dataset.creator || '';
-
-            renderCreatorTags();
-            render();
-          }
-        );
-      }
-    );
-
-  document
-    .querySelectorAll(
-      '.creatorRename'
-    )
-    .forEach(
-      button => {
-        button.addEventListener(
-          'click',
-          event => {
-            event.preventDefault();
-            event.stopPropagation();
-
-            renameCreatorEverywhere(
-              button.dataset.creator || ''
-            );
-          }
-        );
-      }
-    );
-
-  document.querySelectorAll('[data-creator-link-edit]').forEach(button => {
-    button.addEventListener('click', event => {
-      event.preventDefault();
-      event.stopPropagation();
-      editCreatorLink(button.dataset.creatorLinkEdit || '');
-    });
-  });
+  panel.onclick=event=>{
+    const button=event.target.closest('button');
+    if(!button)return;
+    if(button.matches('.creatorRename'))return renameCreatorEverywhere(button.dataset.creator);
+    if(button.hasAttribute('data-creator-link-edit'))return editCreatorLink(button.dataset.creatorLinkEdit);
+    if(!button.matches('.creatorTag'))return;
+    const previous=panel.querySelector('.creatorTag.on');
+    previous?.classList.remove('on');
+    previous?.setAttribute('aria-pressed','false');
+    selectedCreator=button.dataset.creator;
+    button.classList.add('on');
+    button.setAttribute('aria-pressed','true');
+    render();
+  };
 
   const creatorToggleEl =
     document.querySelector('#creatorToggle');

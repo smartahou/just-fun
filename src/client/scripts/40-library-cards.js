@@ -86,6 +86,9 @@ const JF_VIDEO_WINDOW_THRESHOLD = 140;
 let jfCoverVirtualState = null;
 let jfCoverVirtualFrame = 0;
 function jfVideoCoverRatio(item){
+  // An uploaded poster has its own orientation, independent of player rotation.
+  if(item.cover&&Number.isFinite(item.coverRatio)&&item.coverRatio>0)
+    return Math.max(.52,Math.min(2.35,item.coverRatio));
   const dims=String(item.resolution||'').match(/(\d+)\s*[×xX]\s*(\d+)/);
   let w=dims?Number(dims[1]):0,h=dims?Number(dims[2]):0;
   const turn=((Number(item.rotation||0)%360)+360)%360;
@@ -458,8 +461,7 @@ function jfRenderLibraryView() {
           (!q || text.includes(q)) &&
           (
             !selectedCreator ||
-            item.creator ===
-              selectedCreator
+            jfCreatorNames(item.creator).includes(selectedCreator)
           )
         );
       }
@@ -519,6 +521,10 @@ function jfRenderLibraryView() {
 
 let catalogRequestInFlight = false;
 let jfBootIndexReady=false;
+function jfApplyMediaCatalog(data){
+  allItems=data.items||[];
+  jfCreatorLinks=new Map(Object.entries(data.creatorLinks||{}));
+}
 async function jfFetchMediaCatalog(stamp){
   const headers={Accept:'application/vnd.justfun.compact+json'};
   if(stamp)headers['If-None-Match']='"'+stamp+'"';
@@ -552,7 +558,7 @@ async function load() {
     if(!data)return;
     if (data.scanStatus === 'ready' || (data.items || []).length > 0) jfBootIndexReady = true;
 
-    allItems = data.items || [];
+    jfApplyMediaCatalog(data);
     allFolders = data.folders || [];
     // 外部移动或删除了旧目录时，回退到可用入口，避免刷新后空白。
     ensureMediaFolderExists();
@@ -654,6 +660,11 @@ function beginTextEdit(
   input.className =
     'inlineInput';
   input.setAttribute('aria-label',field==='creator'?'修改作者':'修改名称');
+  if(field==='creator'){
+    input.placeholder='张三、李四';
+    input.title=jfCreatorHint;
+    input.setAttribute('aria-description',jfCreatorHint);
+  }
 
   input.value =
     String(
@@ -710,8 +721,8 @@ function beginTextEdit(
           );
         }
 
-        item[field] =
-          value;
+        const current=allItems.find(x=>x.key===key);
+        if(current)current[field]=data.value??value;
       } catch (error) {
         alert(
           error.message ||
@@ -727,6 +738,7 @@ function beginTextEdit(
   input.addEventListener(
     'keydown',
     event => {
+      if(event.isComposing)return;
       if (
         event.key ===
         'Enter'
@@ -1020,6 +1032,16 @@ document.addEventListener('keydown',event=>{
 
 const coverStates = new Map();
 
+function jfUpdateVideoCover(key,result){
+  // The catalog can refresh while the picker or the frame dialog is open.
+  const item=allItems.find(x=>x.key===key);
+  if(!item)return;
+  item.cover=result.cover+'?v='+Date.now();
+  item.coverTime=result.time;
+  item.coverRatio=result.coverRatio;
+  return item;
+}
+
 function queueCover(input) {
   const key =
     input.dataset.key;
@@ -1133,24 +1155,11 @@ async function flushCover(key) {
       r.ok &&
       data.ok
     ) {
-      const card =
-        input &&
-        input.closest(
-          '.card'
-        );
-
-      const image =
-        card &&
-        card.querySelector(
-          '.cover'
-        );
-
-      if (image) {
-        image.src =
-          data.cover +
-          '?v=' +
-          Date.now();
-      }
+      const item=jfUpdateVideoCover(key,data);
+      const tile=input?.closest('.card');
+      const image=tile?.querySelector('.cover');
+      if(item && tile && Number(tile.style.getPropertyValue('--jf-video-ratio'))!==jfVideoCoverRatio(item))render();
+      else if(item && image)image.src=item.cover;
     }
   } finally {
     state.inFlight =

@@ -1015,7 +1015,7 @@ async function openShotStudio(item, sourceVideo) {
       if(action==='save')showStatus('✓ 第 '+(chosen+1)+' 帧已保存（原始分辨率），可以继续选图');
       else {
         showStatus('✓ 第 '+(chosen+1)+' 帧已设为封面（原始分辨率）');
-        item.coverTime=result.time;item.cover=result.cover+'?v='+Date.now();
+        jfUpdateVideoCover(item.key,result);
       }
       await load();
     }catch(error){showStatus('操作失败：'+error.message);}

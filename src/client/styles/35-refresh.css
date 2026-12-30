@@ -64,6 +64,8 @@ body > .studioHeader{
   -webkit-backdrop-filter:saturate(165%) blur(26px);backdrop-filter:saturate(165%) blur(26px);
   border-bottom:1px solid #ffffff0e!important;
 }
+#creatorPanel:not(.collapsed){top:100%}
+@media(max-width:760px){#creatorPanel:not(.collapsed){left:0;padding:6px 12px}}
 .studioTop{min-height:0!important;padding:0!important;gap:0}
 .studioBrandLogo{width:34px!important;height:34px!important}
 .studioWorkspace{flex:1;min-width:0;display:block;padding:0!important;margin:0!important}
@@ -378,6 +380,22 @@ body.studioHideVideoNames[data-studio-mode=video] #grid .jfCoverTile .titleText{
 #grid .jfCoverDetails .creatorRow:has(>.creatorText:empty:only-child){padding:0}
 #grid .jfCoverDetails .creatorText:empty{display:none}
 #grid .jfCoverDetails .inlineInput{width:170px;min-width:0;border-radius:12px}
+#grid .creatorRow:has(.inlineInput) .creatorLinkBtn{display:none!important}
+#creatorTags .creatorLinkEdit svg,#grid .videoTextAuthor .creatorLinkBtn svg,.jfCreatorHomes svg{width:16px;height:16px}
+.jfPrefDialog.jfCreatorHomes{width:min(360px,92vw);box-sizing:border-box}
+.jfPrefDialog.jfCreatorHomes header{
+  padding:0 0 8px;margin-bottom:8px;border-bottom:1px solid #ffffff21;
+  background:transparent;-webkit-backdrop-filter:none;backdrop-filter:none;
+}
+.jfPrefDialog.jfCreatorHomes header button{width:36px;height:36px;padding:0;font-size:22px;border-color:#ffffff38;border-radius:50%}
+.jfCreatorHomes .jfPrefDialogBody{gap:4px;grid-template-columns:minmax(0,1fr)}
+.jfCreatorHomes .jfPrefDialogBody>div{display:flex;align-items:center;gap:6px}
+.jfCreatorHomes .jfPrefDialogBody span{flex:1;min-width:0;overflow-wrap:anywhere}
+.jfCreatorHomes .jfPrefDialogBody :is(a,button){
+  display:grid;place-items:center;flex:none;box-sizing:border-box;width:40px;height:40px;
+  border:1px solid #ffffff38;background:#ffffff0d;border-radius:50%;padding:0;color:inherit;text-decoration:none;
+}
+.jfCreatorHomes .jfPrefDialogBody :is(a,button):is(:hover,:focus-visible){background:#ffffff24}
 #grid .jfCoverDetails .jfTagChip{
   flex:none;max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;
   background:none;color:#e8f4ff;border:0;border-radius:14px;padding:6px;

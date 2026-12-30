@@ -4,6 +4,7 @@ function itemPublic(item) {
   // 封面每次更新都会生成新的 hash 路径，路径本身已具备缓存失效能力。
   // 避免每次 /api/data 访问都对库中每个封面执行同步 statSync。
   const coverVersion = item.cover ? path.basename(item.cover) : '';
+  const author = String(item.creator || '').trim();
 
   const mediaUrl =
     `/media/${item.key}`;
@@ -32,9 +33,8 @@ function itemPublic(item) {
     tags:
       Array.isArray(item.tags) ? item.tags : [],
     creator:
-      item.creator || '',
-    creatorLink:
-      (catalog.creatorLinks && catalog.creatorLinks[String(item.creator || '').trim()]) || '',
+      author,
+    creatorLink: Object.hasOwn(catalog.creatorLinks||{},author) ? catalog.creatorLinks[author] : '',
     title:
       item.title || '',
     rating:
@@ -67,6 +67,7 @@ function itemPublic(item) {
       item.modifiedAt || '',
     coverTime:
       item.coverTime || 0,
+    coverRatio: item.coverManual && item.cover && item.coverRatio>0 ? item.coverRatio : undefined,
     cover:
       itemMediaKind(
         item
@@ -100,10 +101,20 @@ function itemPublic(item) {
 function jfPublicCatalogItems(req){
   const compact=req.headers.accept==='application/vnd.justfun.compact+json'&&catalog.items.length>1000;
   const items=[];
+  // Send each active homepage once, including people with no solo videos.
+  const creatorLinks=Object.create(null);
   let photoRows;
   for(const source of catalog.items){
     if(source.state!=='ready'||jfHlsChildKeys.has(source.key))continue;
     const item=itemPublic(source);
+    if(item.kind==='video' && item.creator){
+      if(item.creatorLink)creatorLinks[item.creator]=item.creatorLink;
+      if(item.creator.includes('、')){
+        for(const name of jfCreatorNames(item.creator)){
+          if(Object.hasOwn(catalog.creatorLinks,name))creatorLinks[name]=catalog.creatorLinks[name];
+        }
+      }
+    }
     if(!compact||!item.key||item.kind!=='image'||item.livePhoto||jfHlsIsPlaylist(source)){
       items.push(item);
       continue;
@@ -121,7 +132,7 @@ function jfPublicCatalogItems(req){
     }
     items.push(photoRows.fields.map(field=>item[field]));
   }
-  return photoRows?{items,photoRows}:{items};
+  return {items,creatorLinks,photoRows};
 }
 
 function sendJson(

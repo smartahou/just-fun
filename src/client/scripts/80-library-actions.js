@@ -420,8 +420,7 @@ async function jfApplyVideoCover(item,file){
     const response=await fetch('/api/set-cover-image',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({key:item.key,dataUrl})});
     const result=await response.json().catch(()=>({}));
     if(!response.ok||!result.ok)throw Error(result.error||'设置封面失败');
-    item.cover=result.cover+'?v='+Date.now();
-    item.coverManual=true;
+    jfUpdateVideoCover(item.key,result);
     jfRenderKeepScroll();
     unifiedToast('封面已更新');
   }catch(error){alert('设置封面失败：'+error.message);}
@@ -1345,7 +1344,7 @@ grid.addEventListener(
     if (creatorLinkEdit) {
       event.preventDefault();
       event.stopPropagation();
-      editCreatorLink(creatorLinkEdit.dataset.creator || '');
+      jfOpenCreatorLinks(creatorLinkEdit);
       return;
     }
 
