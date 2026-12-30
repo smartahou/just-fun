@@ -233,7 +233,7 @@ async function jfPrefDuel(kind){
         panel.classList.add('jfDuelPdf');
         jfPdfJsObserveCover(item,panel);
       }
-      else{const img=document.createElement('img');img.alt=title.textContent;img.src=kind==='books'?'/api/books/cover?id='+encodeURIComponent(item.id):item.mediaUrl||'/api/image-thumb/'+item.key;img.onerror=()=>img.remove();panel.append(img);}
+      else{const img=document.createElement('img');img.alt=title.textContent;img.src=kind==='books'?jfBookCoverUrl(item):item.mediaUrl||'/api/image-thumb/'+item.key;img.onerror=()=>img.remove();panel.append(img);}
       panel.append(title,jfPrefButton(i===0?'选 A':'选 B',()=>apply(i===0?1:0)));stage.append(panel);
     });
     const controls=document.createElement('div');controls.className='jfPrefControls';

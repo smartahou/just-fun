@@ -153,6 +153,11 @@ function startServer() {
             catch(error){sendJson(res,{ok:false,error:'扫描书籍失败：'+error.message},503);}
             return;
           }
+          if(url.pathname==='/api/books/previews' && req.method==='POST'){
+            try{sendJson(res,await jfBookPreviews(req));}
+            catch(error){sendJson(res,{ok:false,error:'封面缓存不可用'},error.status||400);}
+            return;
+          }
           if(url.pathname==='/api/books/delete' && req.method==='POST'){
             try{jfReadingCheckOrigin(req);const body=await parseBody(req);sendJson(res,await jfBookDelete(String(body.id||''),body));}
             catch(error){sendJson(res,{ok:false,error:error.message},error.status||500);}

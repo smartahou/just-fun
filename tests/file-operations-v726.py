@@ -23,7 +23,7 @@ def match(port,predicate):
   time.sleep(.2)
  raise AssertionError('Missing media')
 def indexed(lib,key):
- obj=json.loads((lib/'.douyin-nav-cache/data.json').read_text())
+ obj=json.loads((lib/'.just-fun-cache/data.json').read_text())
  return next(x for x in obj['items'] if x['key']==key)
 with tempfile.TemporaryDirectory(prefix='jf-architecture-test-move-delete-v726-') as td:
  for hashed in (False,True):

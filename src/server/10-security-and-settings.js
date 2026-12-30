@@ -1,11 +1,9 @@
 
 purgeRememberedLauncherDirectory();
 const RESTORE_MODE = args.includes('--restore');
-const restoreBackupPath = RESTORE_MODE ? readLibraryDirectory('请输入加密备份路径（输入隐藏）：') : '';
-const CACHE_DIR = path.join(
-  targetDir,
-  '.douyin-nav-cache'
-);
+let restoreBackupPath = RESTORE_MODE ? readLibraryDirectory('请输入加密备份路径（输入隐藏）：') : '';
+const CACHE_DIR = path.join(targetDir, '.just-fun-cache');
+const LEGACY_CACHE_DIR = path.join(targetDir, '.douyin-nav-cache');
 
 // 用户放置图片、漫画目录、音频组的入口；内部只使用无扩展名 hash 文件。
 const DATA_DIR = path.join(targetDir, 'data');
@@ -32,19 +30,19 @@ const DATA_FILE = path.join(
 // data.json. The lock lives in the library cache dir and records pid + host.
 // Same-host liveness is checked with process.kill(pid,0); a foreign-host lock
 // (folder shared over SMB) is treated as live for 12h to stay conservative.
-const INSTANCE_LOCK_FILE = path.join(CACHE_DIR, 'instance.lock');
+let instanceLockFile = path.join(CACHE_DIR, 'instance.lock');
 const INSTANCE_LOCK_FOREIGN_STALE_MS = 12 * 60 * 60 * 1000;
 let instanceLockOwned = false;
 function jfInstanceLockState() {
   let raw;
-  try { raw = fs.readFileSync(INSTANCE_LOCK_FILE, 'utf8'); }
+  try { raw = fs.readFileSync(instanceLockFile, 'utf8'); }
   catch (error) { return { exists:false }; }
   let info = null;
   try { info = JSON.parse(raw); } catch {}
   if (!info || !Number.isInteger(info.pid) || info.pid <= 0) {
     // A just-created lock may still be empty while its owner is writing it.
     let fresh = false;
-    try { fresh = Date.now() - fs.statSync(INSTANCE_LOCK_FILE).mtimeMs < 2000; } catch {}
+    try { fresh = Date.now() - fs.statSync(instanceLockFile).mtimeMs < 2000; } catch {}
     return { exists:true, info:null, fresh };
   }
   return { exists:true, info };
@@ -56,12 +54,15 @@ function jfInstanceLockIsLive(info) {
   try { process.kill(info.pid, 0); return true; }
   catch (error) { return error.code === 'EPERM'; }
 }
-function jfAcquireInstanceLock() {
-  fs.mkdirSync(CACHE_DIR, { recursive:true });
+function jfAcquireInstanceLock(directory=CACHE_DIR) {
+  if (instanceLockOwned) return; // Already acquired during an in-place upgrade.
+  // Do not recreate a missing legacy directory if another upgrader won.
+  if (directory===CACHE_DIR) fs.mkdirSync(directory, { recursive:true });
+  instanceLockFile=path.join(directory,'instance.lock');
   for (let attempt = 0; attempt < 5; attempt++) {
     let created = false;
     try {
-      const fd = fs.openSync(INSTANCE_LOCK_FILE, 'wx', 0o600);
+      const fd = fs.openSync(instanceLockFile, 'wx', 0o600);
       try { fs.writeSync(fd, JSON.stringify({ pid:process.pid, host:os.hostname(), startedAt:Date.now() })); }
       finally { fs.closeSync(fd); }
       created = true;
@@ -79,12 +80,12 @@ function jfAcquireInstanceLock() {
     }
     // Stale lock: move it aside atomically so two competing starters cannot
     // both "reuse" the same dead lock; the rename winner retries creation.
-    const stale = INSTANCE_LOCK_FILE + '.stale-' + process.pid + '-' + Date.now();
-    try { fs.renameSync(INSTANCE_LOCK_FILE, stale); }
+    const stale = instanceLockFile + '.stale-' + process.pid + '-' + Date.now();
+    try { fs.renameSync(instanceLockFile, stale); }
     catch (error) { if (error.code !== 'ENOENT') throw error; }
     try { fs.unlinkSync(stale); } catch {}
   }
-  throw new Error('无法获取媒体库写入锁，请稍后重试；若确认没有其他实例在运行，可删除 ' + INSTANCE_LOCK_FILE);
+  throw new Error('无法获取媒体库写入锁，请稍后重试；若确认没有其他实例在运行，可删除 ' + instanceLockFile);
 }
 function jfReleaseInstanceLock() {
   if (!instanceLockOwned) return;
@@ -92,12 +93,40 @@ function jfReleaseInstanceLock() {
   try {
     const state = jfInstanceLockState();
     if (state.info && state.info.pid === process.pid && state.info.host === os.hostname())
-      fs.unlinkSync(INSTANCE_LOCK_FILE);
+      fs.unlinkSync(instanceLockFile);
   } catch {}
 }
 process.on('exit', jfReleaseInstanceLock);
 process.on('SIGINT', jfReleaseInstanceLock);
 process.on('SIGTERM', jfReleaseInstanceLock);
+
+// Rename the whole tree in place before reading any settings. This also moves
+// the live writer lock. Vault bindings use paths relative to the cache root.
+function jfPrepareCacheDirectory(){
+  const inspect=dir=>{
+    const st=fs.lstatSync(dir,{throwIfNoEntry:false});
+    if(st&&(!st.isDirectory()||st.isSymbolicLink()))
+      throw Error('缓存路径不是普通目录，已停止启动。请检查 '+path.basename(dir)+' 是否为链接或文件。');
+    return st;
+  };
+  const legacy=inspect(LEGACY_CACHE_DIR);
+  const current=inspect(CACHE_DIR);
+  if(!legacy)return;
+  const conflict='同时检测到 .douyin-nav-cache 和 .just-fun-cache，已停止启动。请先备份两个目录并确认应保留的媒体库。';
+  if(current)throw Error(conflict);
+  jfAcquireInstanceLock(LEGACY_CACHE_DIR);
+  if(inspect(CACHE_DIR))throw Error(conflict);
+  try{fs.renameSync(LEGACY_CACHE_DIR,CACHE_DIR);}
+  catch(error){
+    throw Error('旧缓存目录改名失败（'+error.code+'），已停止启动。请关闭占用该目录的程序并检查写入权限。');
+  }
+  instanceLockFile=path.join(CACHE_DIR,'instance.lock');
+  if(restoreBackupPath){
+    const relative=path.relative(LEGACY_CACHE_DIR,restoreBackupPath);
+    if(!path.isAbsolute(relative)&&relative!=='..'&&!relative.startsWith('..'+path.sep))
+      restoreBackupPath=path.join(CACHE_DIR,relative);
+  }
+}
 
 // v7.24.2: retire only exact application-generated historical notice files.
 // Users may have edited or replaced this path; never remove unknown content or symlinks.
@@ -137,15 +166,21 @@ function readLibrarySettings() {
   }
   // Any pre-v6.21 cache (including a partially recovered legacy index) must be
   // treated as BOTH enabled, irrespective of flags passed today.
-  if (fs.existsSync(CACHE_DIR) && fs.readdirSync(CACHE_DIR).length > 0) {
+  if (fs.existsSync(CACHE_DIR) && fs.readdirSync(CACHE_DIR).some(name=>!instanceLockOwned||name!=='instance.lock')) {
     return { hashEnabled:true, passwordEnabled:true, legacy:true, persisted:false };
   }
   // Restoring a pre-v6.21 encrypted backup also restores the legacy security mode.
   if(RESTORE_MODE)return {hashEnabled:true,passwordEnabled:true,legacy:true,persisted:false};
   return {hashEnabled:REQUEST_HASH,passwordEnabled:REQUEST_PWD,legacy:false,persisted:false};
 }
-let librarySettings;
-try { librarySettings=readLibrarySettings(); }
+let librarySettings={hashEnabled:false,passwordEnabled:false};
+try {
+  // Neither read-only command selects a library. Never migrate the cwd.
+  if(!DOCTOR_MODE&&!BACKUPS_MODE){
+    jfPrepareCacheDirectory();
+    librarySettings=readLibrarySettings();
+  }
+}
 catch(error) { console.error(error.message); process.exit(1); }
 const HASH_ENABLED=librarySettings.hashEnabled;
 const PWD_ENABLED=librarySettings.passwordEnabled;

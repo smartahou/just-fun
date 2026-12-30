@@ -221,7 +221,7 @@ def main():
         (lib / 'fixture.txt').write_text('isolated fixture', encoding='utf-8')
         proc, port, log = launch(probe_server(root), lib, root / 'home')
         try:
-            assets = lib / '.douyin-nav-cache' / 'assets' / 'covers'
+            assets = lib / '.just-fun-cache' / 'assets' / 'covers'
             assets.mkdir(parents=True, exist_ok=True)
             check_abort(root, assets, port)
             for name, size in [('wide', '640x360'), ('portrait', '360x640')]:

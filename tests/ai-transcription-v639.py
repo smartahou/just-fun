@@ -44,7 +44,7 @@ with tempfile.TemporaryDirectory(prefix='jf-architecture-test-asr639-') as root:
         st,value=req(port,'/api/ai-transcript?key='+key);ck('Transcript initially empty',st==200 and value['data'] is None)
         # Create fixture via isolated API-independent transcript record; validate editor endpoints with real HTTP.
         document={'version':1,'sourceKey':key,'durationMs':3100,'segments':[{'startMs':200,'endMs':1400,'text':'初稿需修改'}], 'confirmed':False,'revision':1}
-        target=lib/'.douyin-nav-cache'/'ai-learning'/f'{key}.transcript.json';target.parent.mkdir(parents=True,exist_ok=True)
+        target=lib/'.just-fun-cache'/'ai-learning'/f'{key}.transcript.json';target.parent.mkdir(parents=True,exist_ok=True)
         target.write_text(json.dumps(document,ensure_ascii=False),encoding='utf8')
         st,value=req(port,'/api/ai-transcript?key='+key);ck('Transcript read via real HTTP',st==200 and value['data']['segments'][0]['text']=='初稿需修改')
         st,value=req(port,'/api/ai-transcript/save',method='POST',data={'key':key,'revision':1,'segments':[{'startMs':200,'endMs':1400,'text':'已校订'}]});ck('Save draft via HTTP',st==200 and value['data']['revision']==2 and not value['data']['confirmed'])

@@ -58,13 +58,13 @@ with tempfile.TemporaryDirectory(prefix='jf-architecture-test-v638-') as td:
         (dl/'notes (1).json').write_text(json.dumps({**notes,'sourceKey':'a'*16}),encoding='utf8')
         st,p=post(port,'/api/ai-learning/discover',{'key':key})
         ck('Auto discovery protects manually imported result',st==200 and p['result'].get('skipped')==True)
-        cache=media/'.douyin-nav-cache'/'ai-learning'/f'{key}.json'
+        cache=media/'.just-fun-cache'/'ai-learning'/f'{key}.json'
         cache.unlink() # Only isolated fixture: simulate a clean library with no prior manual import.
         st,p=post(port,'/api/ai-learning/discover',{'key':key})
         ck('Auto discovers matching Downloads JSON pair',st==200 and set(p['found'])=={'notes','outline'})
         st,p=get(port,'/api/ai-learning?key='+key)
         ck('Auto discovery selects matching document not another source',p['data']['notes']['segments'][0]['title']=='来自下载')
-        cache=media/'.douyin-nav-cache'/'ai-learning'/f'{key}.json'
+        cache=media/'.just-fun-cache'/'ai-learning'/f'{key}.json'
         ck('AI notes stored separately from media and catalog',cache.is_file())
         ck('Audio never modified',md(src)==original)
         stop(proc,log);proc=log=None

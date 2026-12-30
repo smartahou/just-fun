@@ -305,7 +305,7 @@ async function jfDeskLoadWorkspace(){
     const pref=jfDeskWorkspace.preferences||{};
     jfDeskPrefs={font:Math.max(13,Math.min(28,Number(pref.font)||18)),theme:pref.theme==='paper'?'paper':'dark',side:Number.isSafeInteger(pref.side)?Math.min(100,Math.max(6,pref.side)):22,family:jfReadFamilyMap[pref.family]?pref.family:'serif'};
     jfApplyTextReadingPrefs();
-    jfDeskMessage('已载入');jfDeskRenderNotes();void jfShelfLoadReferences().catch(()=>{});if(document.body.classList.contains('jfBooksMode'))jfBooksRender();}
+    jfDeskMessage('已载入');jfDeskRenderNotes();void jfShelfLoadReferences().catch(()=>{});if(document.body.classList.contains('jfBooksMode'))jfShelfRefreshProgress();}
   catch(e){jfDeskSaveFailed=true;jfDeskMessage(e.message,true);console.warn('笔记读取失败，已禁止覆盖原数据：',e.message);}
 }
 function jfDeskNoteBodySignature(note){

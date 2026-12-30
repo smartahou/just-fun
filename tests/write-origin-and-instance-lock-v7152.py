@@ -55,12 +55,13 @@ def main():
         assert r.returncode!=0,'second instance was not refused'
         assert '另一个' in out,'refusal message missing: '+out[-300:]
       finally:stop(proc,log)
-      lock=lib/'.douyin-nav-cache'/'instance.lock'
-      # 4. Windows terminate() is a hard kill (no SIGTERM handler runs), so a
-      #    stale lock is expected here; the next start must take it over.
-      #    (Graceful releases are covered by the SIGINT/shutdown paths and by
-      #    the corrupt-lock takeover below.)
-      assert lock.exists(),'terminated instance unexpectedly removed its lock'
+      lock=lib/'.just-fun-cache'/'instance.lock'
+      # Windows terminate() is a hard kill. On POSIX the SIGTERM handler
+      # releases the lock. Step 5 also forces a stale lock on both platforms.
+      if os.name=='nt':
+        assert lock.exists(),'hard termination unexpectedly removed its lock'
+      else:
+        assert not lock.exists(),'SIGTERM failed to release the library lock'
       proc,port,log=launch(ROOT/'dist/douyin.js',lib,temp/'home3')
       api_wait(port)
       info=json.loads(lock.read_text())

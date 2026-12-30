@@ -1347,7 +1347,56 @@ function jfPdfJsCoverScope(id){
 function jfPdfJsCoverKey(book){
   return [jfPdfJsCacheId,book.id,book.size,book.modified].join(':');
 }
+// Coalesce a visible row into one library request. A legacy IndexedDB
+// thumbnail is promoted when seen on its old origin. New previews have one
+// durable owner regardless of the browser, host alias or port.
+const jfPreviewBatch=new Map();
+function jfPreviewRequest(key,url){
+  const library=jfPdfJsCacheId;
+  if(!library||!key.startsWith(library+':')||url?.length>350000)return Promise.resolve();
+  const op=url?'save':'read',group=op+':'+library;
+  let batch=jfPreviewBatch.get(group);
+  if(!batch||batch.items.length===16||batch.bytes+(url?.length||0)>800000){
+    batch={items:[],bytes:0};
+    jfPreviewBatch.set(group,batch);
+    queueMicrotask(async()=>{
+      if(jfPreviewBatch.get(group)===batch)jfPreviewBatch.delete(group);
+      const controller=new AbortController(),timer=setTimeout(()=>controller.abort(),3000);
+      let result;
+      try{
+        if(library!==jfPdfJsCacheId)return;
+        const response=await fetch('/api/books/previews',{method:'POST',headers:{'Content-Type':'application/json'},
+          body:JSON.stringify({op,library,items:batch.items}),signal:controller.signal,cache:'no-store'});
+        if(response.ok)result=await response.json();
+      }catch{}finally{
+        clearTimeout(timer);
+        for(const item of batch.items){
+          const value=result?.ok&&library===jfPdfJsCacheId&&(url?true:result.images?.[item.id]);
+          item.resolve(value);
+        }
+      }
+    });
+  }
+  batch.bytes+=url?.length||0;
+  return new Promise(resolve=>batch.items.push({id:key.split(':')[1],key,url,resolve}));
+}
 async function jfPdfJsStoredCover(key,url){
+  const scope=jfPdfJsCacheId;
+  if(!scope||!key.startsWith(scope+':'))return;
+  const value=await jfPreviewRequest(key,url);
+  if(scope!==jfPdfJsCacheId)return;
+  if(url){
+    if(!value)await jfPdfJsBrowserCover(key,url);
+    return;
+  }
+  if(typeof value==='string'&&value.startsWith('data:image/jpeg;base64,'))return value;
+  const old=await jfPdfJsBrowserCover(key);
+  if(old&&scope===jfPdfJsCacheId){
+    void jfPreviewRequest(key,old);
+    return old;
+  }
+}
+async function jfPdfJsBrowserCover(key,url){
   const scope=jfPdfJsCacheId;
   if(!scope||url?.length>131072)return;
   try{
@@ -1441,10 +1490,33 @@ function jfPdfJsResetCovers(root){
 function jfPdfJsQueueCover(cover){
   if(!cover.isConnected||!jfReader.hidden||jfPdfJsCoverJobs.has(cover))return;
   const key=jfPdfJsCoverKey(cover.__jfCoverBook);
-  jfPdfJsCoverJobs.set(cover,{cover,key,duel:!!cover.closest('.jfDuelItem')});
-  jfPdfJsPumpCovers();
+  const job={cover,key,duel:!!cover.closest('.jfDuelItem')};
+  const memory=jfPdfJsCovers.get(key);
+  if(memory){jfPdfJsShowCover(job,memory);jfPdfJsUnobserveCover(cover);return;}
+  jfPdfJsCoverJobs.set(cover,job);
+  if(!jfPdfJsCacheId){jfPdfJsPumpCovers();return;}
+  // Disk reads never consume either of the expensive PDF.js slots. Even
+  // if both slots are busy, cached neighbours can appear immediately.
+  job.checking=true;
+  jfPdfJsStoredCover(key).catch(()=>null).then(url=>{
+    if(jfPdfJsCoverJobs.get(cover)!==job)return;
+    if(!cover.isConnected||!jfReader.hidden){jfPdfJsCancelCover(cover);return;}
+    if(url){
+      jfPdfJsShowCover(job,url);
+      jfPdfJsCoverJobs.delete(cover);
+      jfPdfJsUnobserveCover(cover);
+    }else{
+      job.checking=false;
+      jfPdfJsPumpCovers();
+    }
+  });
 }
 const jfPdfJsCoverObserver=typeof IntersectionObserver==='function'?new IntersectionObserver(entries=>{
+  // The virtual shelf inserts from the bottom up. Prioritize the actual
+  // viewport before its overscan, then use visual reading order.
+  const outside=r=>Number(r.bottom<=0||r.top>=innerHeight);
+  entries.sort(({boundingClientRect:a},{boundingClientRect:b})=>
+    outside(a)-outside(b)||a.top-b.top||a.left-b.left);
   for(const {target,isIntersecting} of entries){
     if(!jfPdfJsObservedCovers.has(target))continue;
     if(isIntersecting)jfPdfJsQueueCover(target);
@@ -1464,7 +1536,7 @@ function jfPdfJsPumpCovers(){
   // Complete the two visible duel choices ahead of the shelf's prefetch queue.
   for(const duel of [true,false])for(const [cover,job] of jfPdfJsCoverJobs){
     if(jfPdfJsCoverWorking>=jfPdfJsConcurrency)return;
-    if(job.started||job.duel!==duel)continue;
+    if(job.checking||job.started||job.duel!==duel)continue;
     if(!cover.isConnected||!jfReader.hidden){jfPdfJsCancelCover(cover);continue;}
     job.started=true;
     ++jfPdfJsCoverWorking;
@@ -1486,7 +1558,7 @@ function jfPdfJsPumpCovers(){
 async function jfPdfJsRenderCover(job){
   const {cover,key}=job;
   const stale=()=>job.cancelled||!cover.isConnected||!jfReader.hidden;
-  let url=jfPdfJsCovers.get(key)||await jfPdfJsStoredCover(key);
+  let url=jfPdfJsCovers.get(key);
   if(stale())return;
   if(!url){
     const pdfjs=await jfPdfJsGetModule();
@@ -1504,10 +1576,13 @@ async function jfPdfJsRenderCover(job){
       await job.render.promise;
       if(stale())return;
       url=canvas.toDataURL('image/jpeg',.88);
-      jfPdfJsStoredCover(key,url);
+      void jfPdfJsStoredCover(key,url);
     }finally{canvas.width=0;await job.task.destroy();}
   }
   if(stale())return;
+  jfPdfJsShowCover(job,url);
+}
+function jfPdfJsShowCover({key,cover},url){
   jfPdfJsCovers.delete(key);jfPdfJsCovers.set(key,url);
   if(jfPdfJsCovers.size>25)jfPdfJsCovers.delete(jfPdfJsCovers.keys().next().value);
   if(!cover.querySelector('.jfBookCoverImage')){

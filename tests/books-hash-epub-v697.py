@@ -26,7 +26,7 @@ with tempfile.TemporaryDirectory(prefix='jf-architecture-test-v697-') as d:
   ck('Hashed EPUB correctly parsed',outline.get('ok') and outline['format']=='EPUB' and outline['chapters'])
   _,chapter=get(url,'/api/reading/chapter?id='+e['id']+'&chapter=0')
   ck('Hashed EPUB chapter readable',chapter.get('ok') and '苍山如海' in chapter.get('text',''))
-  meta=lib/'.douyin-nav-cache/reading/book-names.json'
+  meta=lib/'.just-fun-cache/reading/book-names.json'
   ck('Hash name mapping persisted',meta.exists() and b'book-names' not in meta.read_bytes())
  finally:
   if proc:stop(proc,log)

@@ -63,7 +63,7 @@ def main():
             record('v7.10 first 500 imported once each',len({x['originalName'] for x in items})==500)
             record('v7.10 one batched catalog write at initial import',0<counter.read_text().count('.')<=5,f'writes={counter.read_text().count(".")}')
         finally:stop(proc,log)
-        config=json.loads((media/'.douyin-nav-cache/library-settings.json').read_text())
+        config=json.loads((media/'.just-fun-cache/library-settings.json').read_text())
         record('v7.10 default original-name mode',config['hashEnabled'] is False)
         record('v7.10 initial files were not renamed',all((media/n).exists() for n in original))
         fill(media,500,250);counter.unlink();proc=log=None

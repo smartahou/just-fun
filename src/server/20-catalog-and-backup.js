@@ -247,7 +247,7 @@ try {
     targetContainsManagedMedia()
   ) {
     throw new Error(
-      '检测到已有 hash 媒体文件，但 data.json 缓存缺失。为防止历史数据被重新生成覆盖，已停止启动。请恢复 .douyin-nav-cache，或把旧目录完整迁移后再启动。'
+      '检测到已有 hash 媒体文件，但 data.json 缓存缺失。为防止历史数据被重新生成覆盖，已停止启动。请恢复 .just-fun-cache，或把旧缓存目录完整迁移后再启动。'
     );
   }
 

@@ -14,7 +14,7 @@ results=[]
 for count,image_count in cases:
   with tempfile.TemporaryDirectory(prefix='jf-architecture-test-workspace-v710-') as td:
     root=pathlib.Path(td);media=root/'media';media.mkdir()
-    reading=media/'.douyin-nav-cache'/'reading';reading.mkdir(parents=True)
+    reading=media/'.just-fun-cache'/'reading';reading.mkdir(parents=True)
     (reading.parent/'library-settings.json').write_text(json.dumps({'version':1,'hashEnabled':False,'passwordEnabled':False,'createdAt':'synthetic-test'}))
     marks=[{'type':'text','bookId':'a'*16,'chapter':0,'text':'test','anchorStart':i*5,'length':4} for i in range(count)]
     notes=[{'id':f'{i:024x}','title':'合成阅读笔记','content':'', 'quotes':[{'type':'image','image':URI,'text':'','bookId':'a'*16,'chapter':0,'anchorStart':None}]} for i in range(image_count)]

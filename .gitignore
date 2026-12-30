@@ -9,6 +9,9 @@ dist/
 .env
 .env.*
 !.env.example
+.just-fun-cache/
+.just-fun-cache*/
+**/.just-fun-cache/
 .douyin-nav-cache/
 .douyin-nav-cache*/
 **/.douyin-nav-cache/

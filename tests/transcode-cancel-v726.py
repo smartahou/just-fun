@@ -58,6 +58,6 @@ with tempfile.TemporaryDirectory(prefix='jf-architecture-test-transcode-cancel-v
   check('Second cancel rejected',code==409)
   check('Original bytes unchanged',sha(large)==digest)
   check('No committed conversion',not any('兼容转码' in p.name for p in (lib/'data').rglob('*') if p.is_file()))
-  check('No partial temp files',not list((lib/'.douyin-nav-cache').glob('.compat-*')))
+  check('No partial temp files',not list((lib/'.just-fun-cache').glob('.compat-*')))
  finally:stop(proc,log)
 print('TOTAL',count,'PASS',flush=True)

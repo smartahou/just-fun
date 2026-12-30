@@ -36,12 +36,12 @@ with tempfile.TemporaryDirectory(prefix='jf-architecture-test-v662-vault-') as t
   status,ws=req(root,{'revision':ws['revision'],'action':'note','note':note2,'alsoMark':{'type':'area','bookId':'a'*16,'chapter':5,'area':[.1,.2,.3,.4]}})
   ck('Excerpt note and source area commit atomically',status==200 and ws['lastExcerptNoteId']==note['id'] and len(ws['marks'])==2)
 
-  wsfile=lib/'.douyin-nav-cache/reading/workspace.json'
+  wsfile=lib/'.just-fun-cache/reading/workspace.json'
   stored=wsfile.read_bytes()
   ck('Original image never appears as plaintext in encrypted workspace',b'base64' not in stored and image[:80].encode() not in stored and b'justfun-metadata-vault' in stored)
   status,ws=req(root,{'revision':ws['revision'],'action':'note','note':{**note,'title':'复盘','content':'二次保存'}})
   ck('Updating note preserves encrypted image block',status==200 and ws['notes'][0]['quotes'][0]['type']=='image')
-  backup=lib/'.douyin-nav-cache/reading/workspace.json.bak'
+  backup=lib/'.just-fun-cache/reading/workspace.json.bak'
   ck('Separate encrypted backup exists',backup.is_file() and b'justfun-metadata-vault' in backup.read_bytes() and image[:80].encode() not in backup.read_bytes())
   bad={**note,'quotes':[{**quote,'image':image*210}]}
   status,_=req(root,{'revision':ws['revision'],'action':'note','note':bad})

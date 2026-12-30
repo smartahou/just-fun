@@ -61,7 +61,7 @@ const jfDeskItems=(()=>{
     const pdf=book.ext==='PDF';
     const label=number?'第 '+number+(pdf?' 页':' 章'):book.ext;
     const preview=pdf?(chapter?null:jfPdfJsCovers.get(jfPdfJsCoverKey(book))):
-      book.ext==='EPUB'||book.coverName?'/api/books/cover?id='+book.id:'';
+      book.ext==='EPUB'||book.coverName?jfBookCoverUrl(book):'';
     const progress=saved?.total&&number?clamp((chapter+clamp(at.ratio))/saved.total):null;
     return row('book',book.id,book.title||book.name,label,preview||'','',progress,position||null);
   }

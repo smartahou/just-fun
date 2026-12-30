@@ -1,7 +1,7 @@
 // Just Fun v6.97 · Books share the current library and its optional --hash mode.
 // Hash name map is vault-protected where password mode is enabled.
 const JF_BOOK_EXTENSIONS=new Set(['.pdf','.epub','.txt','.md','.markdown']);
-const JF_BOOK_SKIP_DIRS=new Set(['.douyin-nav-cache','.git','.svn','node_modules','__MACOSX','PaxHeader','PaxHeaders']);
+const JF_BOOK_SKIP_DIRS=new Set(['.just-fun-cache','.douyin-nav-cache','.git','.svn','node_modules','__MACOSX','PaxHeader','PaxHeaders']);
 const jfBookScanCache={at:0,value:null,pending:null,changed:new Set()};
 const jfBookRelative=Symbol('actual relative book path');
 const JF_BOOK_NAME_INDEX=path.join(CACHE_DIR,'reading','book-names.json');
@@ -128,6 +128,7 @@ async function jfBookDelete(id,expected={}){
   if(!st.isFile()||st.isSymbolicLink())throw jfReaderError(403,'不是合法书籍文件');
   // jfBookFindById checks root containment, identity, mtime and size.
   await fs.promises.unlink(file);
+  jfPreviewForget(id);
   if(HASH_ENABLED){
     const names=jfBookNamesRead();
     const rel=info[jfBookRelative];
@@ -422,10 +423,12 @@ async function jfBookCover(req,res,id){
   // bytes are cached by id+size+mtime, the same key style used for PDF covers.
   if(info.ext==='EPUB'&&stat.size>0&&typeof jfReadingEpubCover==='function'){
     const key='epub:'+info.id+':'+stat.size+':'+stat.mtimeMs;
-    if(jfBookCoverCache.has(key)){
-      const cached=jfBookCoverCache.get(key);
+    const local=jfPreviewLocal(req);
+    const policy=local?'private, max-age=86400':'private, no-store';
+    const cached=jfBookCoverCache.get(key)||(local&&jfEpubPreview(info));
+    if(cached){
       res.writeHead(200,{'Content-Type':cached.mime,'Content-Length':cached.data.length,
-        'Cache-Control':'private, max-age=86400','X-Content-Type-Options':'nosniff'});
+        'Cache-Control':policy,'X-Content-Type-Options':'nosniff'});
       res.end(cached.data);return;
     }
     try{
@@ -438,10 +441,11 @@ async function jfBookCover(req,res,id){
         // not remain as a permanent high-resolution thumbnail in RAM.
         if(extracted.data.length<=8*1024*1024){
           jfBookCoverCache.set(key,{mime,data:extracted.data});
+          if(local)jfEpubPreview(info,{mime,data:extracted.data});
           if(jfBookCoverCache.size>30)jfBookCoverCache.delete(jfBookCoverCache.keys().next().value);
         }
         res.writeHead(200,{'Content-Type':mime,'Content-Length':extracted.data.length,
-          'Cache-Control':'private, max-age=86400','X-Content-Type-Options':'nosniff'});
+          'Cache-Control':policy,'X-Content-Type-Options':'nosniff'});
         res.end(extracted.data);return;
       }
     }catch{}

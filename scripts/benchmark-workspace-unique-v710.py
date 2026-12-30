@@ -13,7 +13,7 @@ original=base64.b64decode(ast.literal_eval(line.split('(',1)[1][:-1]))
 assert original[:3]==b'\xff\xd8\xff'
 with tempfile.TemporaryDirectory(prefix='jf-architecture-test-unique-excerpts-v710-') as temp:
     base=pathlib.Path(temp);media=base/'media';media.mkdir()
-    workspace=media/'.douyin-nav-cache'/'reading';workspace.mkdir(parents=True)
+    workspace=media/'.just-fun-cache'/'reading';workspace.mkdir(parents=True)
     (workspace.parent/'library-settings.json').write_text(json.dumps({'version':1,'hashEnabled':False,'passwordEnabled':False,'createdAt':'synthetic'}))
     notes=[]; hashes=set()
     for i in range(1000):

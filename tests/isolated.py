@@ -114,7 +114,7 @@ def run():
         record('Served HTML contains updated splash and first-frame preview',page_old[2]!=page_new[2] and b'jfAppSplash' in page_new[2] and b'jfPreviewVisible' in page_new[2],f'{len(page_new[2])} bytes')
         record('Default mode keeps real filenames',all((old_lib/n).is_file() and (new_lib/n).is_file() for n in orig))
         old_cfg=json.loads((old_lib/'.douyin-nav-cache/library-settings.json').read_text())
-        new_cfg=json.loads((new_lib/'.douyin-nav-cache/library-settings.json').read_text())
+        new_cfg=json.loads((new_lib/'.just-fun-cache/library-settings.json').read_text())
         record('Default hash/pwd settings parity',old_cfg['hashEnabled']==new_cfg['hashEnabled']==False and old_cfg['passwordEnabled']==new_cfg['passwordEnabled']==False)
         record('Original media content untouched',all(sha(old_lib/n)==orig[n] and sha(new_lib/n)==orig[n] for n in orig))
         # Validate HTTP Range over the real video endpoints
@@ -132,7 +132,7 @@ def run():
       p=lg=None
       try:
         p,_,lg=launch(BUILD,new_lib,new_home,flags=('--hash','--pwd'))
-        cfg=json.loads((new_lib/'.douyin-nav-cache/library-settings.json').read_text())
+        cfg=json.loads((new_lib/'.just-fun-cache/library-settings.json').read_text())
         record('Existing library ignores new CLI switches',not cfg['hashEnabled'] and not cfg['passwordEnabled'])
       finally:stop(p,lg)
       for flags,expected in [([], (False,False)),(['--hash'],(True,False)),(['--pwd'],(False,True)),(['--hash','--pwd'],(True,True))]:
@@ -140,7 +140,7 @@ def run():
         lib=temp/name; make_fixture(lib);home=temp/(name+'home');p=lg=None
         try:
             p,port,lg=launch(BUILD,lib,home,flags=flags,password='correcttest' if '--pwd' in flags else None)
-            cfg=json.loads((lib/'.douyin-nav-cache/library-settings.json').read_text())
+            cfg=json.loads((lib/'.just-fun-cache/library-settings.json').read_text())
             record('Initialize '+('/'.join(flags) or 'no flags'),(cfg['hashEnabled'],cfg['passwordEnabled'])==expected)
             api_wait(port)
             physical=list(lib.glob('*.mp4'))

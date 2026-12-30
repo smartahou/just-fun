@@ -54,7 +54,7 @@ print('frame=60/60 (100%)',flush=True)
                     assert (b['streams'][0]['width'],b['streams'][0]['height'])==(320,180)
                     assert abs(float(a['format']['duration'])-float(b['format']['duration']))<.02
                     assert sha(src)==before
-                    assert not list((lib/'.douyin-nav-cache').glob('.jf-enhance-*'))
+                    assert not list((lib/'.just-fun-cache').glob('.jf-enhance-*'))
                     print('PASS production FFmpeg pipeline using test-only inference substitute:',label,len(pts(b)),b['format']['duration'],flush=True)
                 ctx.dispose()
         finally:

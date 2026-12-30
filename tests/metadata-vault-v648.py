@@ -22,7 +22,7 @@ with tempfile.TemporaryDirectory(prefix='jf-architecture-test-vault-') as td:
   # wait until catalog has indexed all fixture items
   time.sleep(.8)
  finally:stop(p,log)
- cache=lib/'.douyin-nav-cache'; main=cache/'data.json';backup=cache/'data.json.bak';salt=cache/'vault.json'
+ cache=lib/'.just-fun-cache'; main=cache/'data.json';backup=cache/'data.json.bak';salt=cache/'vault.json'
  check('Password-mode catalog ciphertext',envelope(main))
  check('Catalog backup also ciphertext',envelope(backup))
  check('Index contains no original names',b'\xe6\xb5\x8b\xe8\xaf\x95' not in main.read_bytes() and b'originalName' not in main.read_bytes())
@@ -54,7 +54,7 @@ with tempfile.TemporaryDirectory(prefix='jf-architecture-test-vault-') as td:
   p,port,log=launch(ROOT/'dist/douyin.js',legacy,root/'home2')
   api_wait(port);time.sleep(.3)
  finally:stop(p,log)
- lcache=legacy/'.douyin-nav-cache';lmain=lcache/'data.json';lbackup=lcache/'data.json.bak'
+ lcache=legacy/'.just-fun-cache';lmain=lcache/'data.json';lbackup=lcache/'data.json.bak'
  before=json.loads(lmain.read_text())
  check('Legacy plaintext sample actually exists',len(before.get('items',[]))>=3)
  # test-only retrofit of previously configured password setting

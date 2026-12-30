@@ -117,7 +117,7 @@ def main():
                 assert page.request.post(page.url+'api/set-cover-image', data={'key': entry, 'dataUrl': url}).ok
 
         # Model the previous on-disk format, where only coverManual and cover were saved.
-        data_file = lib / '.douyin-nav-cache' / 'data.json'
+        data_file = lib / '.just-fun-cache' / 'data.json'
         catalog = json.loads(data_file.read_text(encoding='utf-8'))
         for item in catalog['items']:
             if item['key'] in (key, other):

@@ -208,7 +208,7 @@ def main():
         (lib/'fixture.txt').write_text('isolated fixture', encoding='utf-8')
         proc,port,log=launch(BUILD,lib,root/'home')
         try:
-            assets=lib/'.douyin-nav-cache'/'assets'/'covers'
+            assets=lib/'.just-fun-cache'/'assets'/'covers'
             assets.mkdir(parents=True, exist_ok=True)
             for name,size in [('wide','640x360'),('portrait','360x640')]:
                 subprocess.run(['ffmpeg','-loglevel','error','-nostdin','-f','lavfi','-i',

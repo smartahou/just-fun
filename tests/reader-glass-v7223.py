@@ -191,6 +191,18 @@ def check_width(page):
     expect(page.locator('#jfReadBack')).to_be_in_viewport(ratio=.99)
 
 
+def check_excerpt(page):
+    # Measure the actual glyph. A centred button can still have its quote
+    # pushed to one side if the PDF toolbar overrides its layout.
+    button = page.locator('#jfReadExcerpt')
+    expect(button).to_be_in_viewport(ratio=.99)
+    glyph = button.locator('svg:visible path, .jfClassicGlyph:visible').bounding_box()
+    box = button.bounding_box()
+    for axis, size in [('x', 'width'), ('y', 'height')]:
+        delta = glyph[axis] - box[axis] + (glyph[size] - box[size]) / 2
+        assert abs(delta) <= 1, ('Off-centre excerpt icon', axis, delta, box, glyph)
+
+
 def exercise(page):
     # Reproduce a paper reading preference carried over from another book.
     text = page.locator('.jfBookTile').filter(has_text='文字排版')
@@ -201,6 +213,7 @@ def exercise(page):
     page.locator('#jfReadBack').click()
     open_pdf(page)
     expect(page.locator('#jfReader.paper')).to_be_visible()
+    check_excerpt(page)
     plain = chrome(page)
     canvas = paper(page)
     check_night(page)
@@ -209,6 +222,7 @@ def exercise(page):
 
     switch_glass(page, True)
     open_pdf(page)
+    check_excerpt(page)
     for name, layers, before in zip(('toolbar', 'page navigation'), chrome(page), plain):
         assert layers != before and any(layer[2] != 'none' for layer in layers), (name, layers)
     check_width(page)
@@ -231,11 +245,13 @@ def exercise(page):
         page.set_viewport_size(dict(width=width, height=780))
         wait_for_page(page, 1)
         check_width(page)
+        check_excerpt(page)
         expect(number).to_be_in_viewport(ratio=.99)
     page.locator('#jfReadBack').click()
     text.click()
     expect(page.locator('#jfReadText')).to_contain_text('试读正文')
     check_width(page)
+    check_excerpt(page)
     page.locator('#jfReadTypographyToggle').click()
     panel = page.locator('#jfReadTypographyPanel')
     expect(panel).to_be_in_viewport(ratio=.99)

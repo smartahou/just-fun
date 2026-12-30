@@ -47,7 +47,7 @@
 /* v6.53: uniform icon and honest PDF capability presentation. */
 .jfReadBack svg{width:20px;height:20px;display:block}
 .jfReadBack{border:1px solid #a7cad022!important;background:#a5ced00b!important;border-radius:12px;flex:none}
-.jfPdfMode #jfReadSmaller,.jfPdfMode #jfReadLarger,.jfPdfMode #jfReadTheme,.jfPdfMode #jfReadExcerpt{display:none!important}
+.jfPdfMode #jfReadSmaller,.jfPdfMode #jfReadLarger,.jfPdfMode #jfReadTheme{display:none!important}
 /* Dedicated note entry remains an independent writing surface, not a popup over a book. */
 body.jfNotesMode #jfDeskNotes{top:auto!important;right:auto!important;left:auto!important;bottom:auto!important;height:calc(100dvh - 115px);max-height:none;margin:18px auto 0 max(72px,calc((100vw - 1340px)/2));border:1px solid #ffffff13;border-radius:18px;display:grid!important;grid-template-columns:minmax(220px,290px) minmax(0,1fr);grid-template-rows:48px auto minmax(0,1fr);column-gap:26px;row-gap:10px;z-index:1!important}
 body.jfNotesMode .jfDeskNotesHead{grid-column:1/-1;grid-row:1}
@@ -271,9 +271,6 @@ body.jfNotesMode #jfDeskNotes .jfDeskEditorBottom{
   --scale-x:1;--rotate:0deg;
   transform:rotate(var(--rotate)) scaleX(var(--scale-x)) scale(var(--min-font-size-inv));
 }
-
-/* v6.60: PDF.js exposes a real selectable text layer; show the excerpt action. */
-.jfReader.jfPdfMode #jfReadExcerpt{display:inline-flex!important}
 
 /* v6.61 · immersive reading and compact Notes: never let the document page scroll behind the workspace */
 html:has(body.jfNotesMode),body.jfNotesMode{overflow:hidden!important;max-width:100%!important;height:100dvh!important}

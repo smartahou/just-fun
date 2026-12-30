@@ -61,7 +61,7 @@ def run(browser, base, hashed):
     count = 3 if hashed else 513
     with server(browser, base, hashed) as page:
         ready(page, count)
-    cache = lib / '.douyin-nav-cache' / 'data.json'
+    cache = lib / '.just-fun-cache' / 'data.json'
     data = json.loads(cache.read_text(encoding='utf8'))
     files = {'测试视频 1.mp4': lib, '图片.png': nested, '配乐.mp3': lib / 'data'}
     keys, paths, digests = {}, {}, {}

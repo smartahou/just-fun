@@ -48,7 +48,7 @@ with tempfile.TemporaryDirectory(prefix='jf-architecture-test-hash-mixed-v727-')
     original=lib/'fresh.mp4';video(original);original_sha=sha(original)
     proc,log,port,data=start(NEW,lib,base/'home-a',('--hash',),2)
     try:
-        cfg=json.loads((lib/'.douyin-nav-cache/library-settings.json').read_text())
+        cfg=json.loads((lib/'.just-fun-cache/library-settings.json').read_text())
         check('Persisted Hash opt-in',cfg['hashEnabled'] is True)
         check('Mixed root imported under anonymous managed name',len(managed(lib))==1 and not original.exists())
         check('Hashed bytes unchanged',sha(managed(lib)[0])==original_sha)
@@ -90,7 +90,7 @@ with tempfile.TemporaryDirectory(prefix='jf-architecture-test-hash-mixed-v727-')
     old_sha=sha(previous)
     stat=previous.stat()
     previous_key=hashlib.sha1(('root/'+previous.name).encode()).hexdigest()[:16]
-    cache=legacy/'.douyin-nav-cache'
+    cache=legacy/'.just-fun-cache'
     catalogue=json.loads((cache/'data.json').read_text())
     catalogue['items'].append({
         'key':previous_key,'managedName':previous.name,'originalName':previous.name,
@@ -142,7 +142,7 @@ with tempfile.TemporaryDirectory(prefix='jf-architecture-test-hash-mixed-v727-')
     protected_video=protected/'private-video.mp4';video(protected_video);protected_sha=sha(protected_video)
     proc,log,port,data=start(NEW,protected,base/'home-protected',('--hash','--pwd'),password='test-password')
     try:
-        cfg=json.loads((protected/'.douyin-nav-cache/library-settings.json').read_text())
+        cfg=json.loads((protected/'.just-fun-cache/library-settings.json').read_text())
         check('Mixed password library persisted Hash+password',cfg['hashEnabled'] and cfg['passwordEnabled'])
         check('Mixed password library hashes root video',len(managed(protected))==1 and not protected_video.exists())
         check('Encrypted-mode media content preserved',sha(managed(protected)[0])==protected_sha)

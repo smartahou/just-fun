@@ -141,6 +141,29 @@ function jfBooksRenderView(){
   empty.querySelector('span').textContent=(jfShelfPage?.total??jfBooks.length)?'尝试更换搜索词或目录':(document.getElementById('jfWebImport').hidden?
     '把 PDF、EPUB、TXT 或 Markdown 放进当前媒体目录即可。':'点击顶栏的链接图标导入网页，或把 PDF、EPUB、TXT、Markdown 放进当前媒体目录。');
 }
+function jfBookCoverUrl(book){
+  // Include the edition and library so a reused port cannot show an older
+  // EPUB thumbnail or a similarly named book from a different collection.
+  return '/api/books/cover?id='+encodeURIComponent(book.id)+'&v='+encodeURIComponent(jfPdfJsCoverKey(book));
+}
+function jfShelfProgress(book,btn,cover){
+  for(const old of cover.querySelectorAll('.jfBookReadingLabel,.jfBookReadingTrack'))old.remove();
+  const reading=jfBooksReadingState(book);
+  if(reading){const state=document.createElement('span');state.className='jfBookReadingLabel';state.textContent=reading.label;cover.append(state);
+    if(reading.fraction!==null){const rail=document.createElement('span');rail.className='jfBookReadingTrack';const fill=document.createElement('span');fill.style.width=reading.fraction+'%';rail.append(fill);cover.append(rail);}}
+  btn.setAttribute('aria-label',[book.title,book.webUrl?'网页':book.ext,reading?.label,
+    btn.querySelector('.jfWebSource')?.textContent].filter(Boolean).join('，'));
+}
+// A late notes response must not tear down the shelf and cancel pending
+// cover jobs. Only progress and the unread filter depend on that response.
+function jfShelfRefreshProgress(){
+  if(jfBooksFolder==='网页收藏'&&jfWebState.value==='unread')return jfBooksRender();
+  const books=new Map(jfBooks.map(b=>[b.id,b]));
+  for(const tile of document.querySelectorAll('#jfBooksGrid [data-jf-book-rank]')){
+    const book=books.get(tile.dataset.jfBookRank),btn=tile.querySelector('.jfBookTile');
+    if(book&&btn)jfShelfProgress(book,btn,btn.querySelector('.jfBookCover'));
+  }
+}
 function jfBookTile(book,numbers){
   const btn=document.createElement('button');btn.type='button';btn.className='jfBookTile';btn.title=book.webUrl?book.title+' · '+new URL(book.webUrl).hostname:book.name;
   const cover=document.createElement('span');cover.className='jfBookCover';
@@ -161,12 +184,9 @@ function jfBookTile(book,numbers){
     // server can extract it, so it uses the same endpoint as a sidecar photo.
     const preview=document.createElement('img');preview.className='jfBookCoverImage';preview.loading='lazy';
     preview.alt='';preview.decoding='async';preview.referrerPolicy='same-origin';
-    preview.src='/api/books/cover?id='+encodeURIComponent(book.id);
+    preview.src=jfBookCoverUrl(book);
     preview.onerror=()=>preview.remove();cover.prepend(preview);
   }
-  const reading=jfBooksReadingState(book);
-  if(reading){const state=document.createElement('span');state.className='jfBookReadingLabel';state.textContent=reading.label;cover.append(state);
-    if(reading.fraction!==null){const rail=document.createElement('span');rail.className='jfBookReadingTrack';const fill=document.createElement('span');fill.style.width=reading.fraction+'%';rail.append(fill);cover.append(rail);}}
   const title=document.createElement('span');title.className='jfBookTileTitle';title.textContent=book.title;
   btn.append(cover,title);
   if(book.webUrl){
@@ -176,8 +196,7 @@ function jfBookTile(book,numbers){
     source.title=[source.textContent,book.webDate].filter(Boolean).join(' · ');
     btn.append(source);
   }
-  btn.setAttribute('aria-label',[book.title,tag.textContent,reading?.label,
-    btn.querySelector('.jfWebSource')?.textContent].filter(Boolean).join('，'));
+  jfShelfProgress(book,btn,cover);
   btn.addEventListener('click',()=>jfDeskOpenReader(book.id));
   const tileWrap=document.createElement('div');tileWrap.className='jfBookTileWrap';tileWrap.dataset.jfBookRank=book.id;tileWrap.draggable=!!jfPrefSort.books;tileWrap.append(btn);
   const remove=document.createElement('button');remove.type='button';remove.className='jfBookTileRemove';

@@ -4,7 +4,7 @@ const vm=require('node:vm'),path=require('node:path'),crypto=require('node:crypt
 const source=f=>fs.readFileSync(path.join(__dirname,'../src/server',f+'.js'),'utf8');
 function trial(hash,encrypted,run){
   const root=fs.mkdtempSync(path.join(os.tmpdir(),'jf-architecture-test-integrity-'));
-  const cache=path.join(root,'.douyin-nav-cache'),main=path.join(cache,'data.json'),backup=main+'.bak';
+  const cache=path.join(root,'.just-fun-cache'),main=path.join(cache,'data.json'),backup=main+'.bak';
   try {
     const c=vm.createContext({fs:Object.create(fs),crypto,Buffer,path,process,console,require,
       targetDir:root,CACHE_DIR:cache,DATA_FILE:main,DATA_BACKUP_FILE:backup,DATA_DIR:path.join(root,'data'),

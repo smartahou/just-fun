@@ -46,7 +46,7 @@ with tempfile.TemporaryDirectory(prefix='jf-architecture-test-recursive-hash-v72
  p,port,log,d=start(lib,root/'home-hash',('--hash',))
  try:
   i=items(d)
-  test('Opted-in Hash setting',json.loads((lib/'.douyin-nav-cache/library-settings.json').read_text())['hashEnabled'])
+  test('Opted-in Hash setting',json.loads((lib/'.just-fun-cache/library-settings.json').read_text())['hashEnabled'])
   test('Root video is anonymized',not org_root.exists() and len(hashed_file(lib))==1)
   test('Deep nested video is also anonymized',not org_deep.exists() and len(hashed_file(deep))==1)
   test('Root video SHA conserved',digest(hashed_file(lib)[0])==root_sha)
@@ -69,7 +69,7 @@ with tempfile.TemporaryDirectory(prefix='jf-architecture-test-recursive-hash-v72
  # 2: Persisted legacy original-name entries must be adopted, not ignored.
  old=lib/'old-root.mp4';old_nested=deep/'过去视频.mp4';video(old);video(old_nested)
  stat=old.stat();stat2=old_nested.stat()
- cache=lib/'.douyin-nav-cache';record=json.loads((cache/'data.json').read_text())
+ cache=lib/'.just-fun-cache';record=json.loads((cache/'data.json').read_text())
  def legacy(path,relative,stat,marker):
   name=path.name
   return {'key':hashlib.sha1((marker+name).encode()).hexdigest()[:16],
@@ -120,15 +120,15 @@ with tempfile.TemporaryDirectory(prefix='jf-architecture-test-recursive-hash-v72
  # source path and a pending journal with an originalName different from the
  # physical name. This tests pendingOriginalName recovery specifically.
  original=d0/'legacy-physical.mp4';video(original)
- record=json.loads((pending/'.douyin-nav-cache/data.json').read_text())
+ record=json.loads((pending/'.just-fun-cache/data.json').read_text())
  target='a'*32
  record['items'].append({'key':'f'*16,'relativeDir':'source/inner',
    'managedName':target,'originalName':'friendly-name.mp4','pendingOriginalName':'legacy-physical.mp4',
    'originalExt':'.mp4','kind':'video','readOnly':True,'state':'pending'})
- (pending/'.douyin-nav-cache/data.json').write_text(json.dumps(record),encoding='utf8')
+ (pending/'.just-fun-cache/data.json').write_text(json.dumps(record),encoding='utf8')
  p,port,log,d=start(pending,root/'pending-restart')
  try:
-  rec=next(x for x in json.loads((pending/'.douyin-nav-cache/data.json').read_text())['items'] if x['key']=='f'*16)
+  rec=next(x for x in json.loads((pending/'.just-fun-cache/data.json').read_text())['items'] if x['key']=='f'*16)
   test('Crash journal recovers physical rename',not original.exists() and (d0/target).exists())
   test('Crash journal restores ready state and metadata',rec['state']=='ready' and rec['originalName']=='friendly-name.mp4')
   test('Crash journal drops stale pending helper','pendingOriginalName' not in rec)

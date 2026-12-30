@@ -270,7 +270,7 @@ def check_ids():
         finally:
             stop(proc,log)
         # Simulate an older library in which two books shared an ID.
-        index = lib/'.douyin-nav-cache'/'reading'/'book-names.json'
+        index = lib/'.just-fun-cache'/'reading'/'book-names.json'
         old = json.loads(index.read_bytes())
         for v in old['names'].values():
             v['id'] = first['id']
@@ -302,7 +302,7 @@ def exercise():
             folder.mkdir(exist_ok=True)
             (folder/f'Volume-{i:06}.txt').write_text(f'Test chapter {i}\n'*100, encoding='utf8')
         path = lib/('Group %02d' % (count % 84))/f'Volume-{count:06}.txt'
-        cache = lib/'.douyin-nav-cache'/'book-stats-v1.sqlite'
+        cache = lib/'.just-fun-cache'/'book-stats-v1.sqlite'
         saved = path.read_bytes()
         for attempt in range(3):
             proc, port, log = launch(BUILD,lib,root/'home')

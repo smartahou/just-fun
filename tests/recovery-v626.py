@@ -58,7 +58,7 @@ with tempfile.TemporaryDirectory(prefix='jf-architecture-test-hang-') as td:
   check('Original video preserved after successful screenshot',hashlib.sha256(f.read_bytes()).hexdigest()==before)
  finally:stop(p)
  # avoid triggering cover regeneration on startup, for an isolated request benchmark
- cache=lib/'.douyin-nav-cache';catalog_path=cache/'data.json';catalog=json.loads(catalog_path.read_text());
+ cache=lib/'.just-fun-cache';catalog_path=cache/'data.json';catalog=json.loads(catalog_path.read_text());
  for item in catalog['items']:
   if item.get('kind')=='video':item['cover']='covers/testhold';item['coverAttemptFingerprint']=item.get('fingerprint');
  (cache/'assets'/'covers').mkdir(parents=True,exist_ok=True)

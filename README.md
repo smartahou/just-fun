@@ -10,7 +10,9 @@ https://github.com/user-attachments/assets/783f078f-68bd-406c-877d-fa8b89fae601
 
 58 秒 · [1080p 原片](assets/demo/just-fun-trailer.mp4) · [720p 轻量版](assets/demo/just-fun-preview.mp4) · [用宣传片开发和测试](assets/demo/README.md)
 
-**当前版本：v7.258.0 / Current version: v7.258.0** · 持续迭代 / Actively evolving
+**当前版本：v7.259.0 / Current version: v7.259.0** · 持续迭代 / Actively evolving
+
+**v7.259 · 书架封面随库保存**　普通本机库可在重启或更换端口后复用 PDF 和 EPUB 封面。已缓存的书先显示，缺少的再从可见区域上方开始绘制。修正 PDF 阅读器摘录图标偏左。启动旧库时自动把 `.douyin-nav-cache` 改名为 `.just-fun-cache`，该目录含笔记、索引和保护设置，请随库保留。遇到新旧目录并存时暂停启动。[升级与回退说明](本地部署使用说明.md) · [验证记录](GOVERNANCE-CHECKPOINT-v7.259.md)。
 
 **v7.258 · 连续书架与空间选片**　书架可以一路滚到底，也可以直接拖滚动条找书。打开书再返回，接着从原处浏览。大书架只加载附近的书卡，搜索、目录和标签仍覆盖全部书籍。空间选片的顶栏和封面共用背景，黑白封面保留主题底色，工具栏相邻的选中按钮也留出了间距。[验证记录](GOVERNANCE-CHECKPOINT-v7.258.md)。
 
