@@ -26,24 +26,30 @@
    pointer and the content that passes underneath the lenses when scrolling. */
 html[data-jf-glass]{
   background:#080e1b;
-  --jf-glass:linear-gradient(152deg,#c9eaff38,#a2cbff0c 51%,#d5eaff1a),#0b1a327a;
-  --jf-glass-edge:inset 0 1px 0 #ffffff63,inset 0 -1px 0 #d1e9ff30,
-    inset 0 0 0 1px #deefff24,inset 0 0 8px #d6efff24,0 5px 18px -5px #0008;
-  --jf-frost:linear-gradient(160deg,#ccedff18,#9eb5ff08 56%,#ecefff0d),#0c172dba;
-  --jf-frost-shadow:inset 0 1px 0 #ffffff4a,inset 0 0 0 1px #ebf6ff2b,
-    inset 0 -1px 2px #a0c8ff18,0 14px 38px -14px #020718b3;
+  --jf-glass:
+    linear-gradient(180deg,#fff4 0%,#f1fbff08 11%,#06153714 49%,#5198e618 84%,#96deff3d 100%),
+    linear-gradient(120deg,#cbf6ff33,#d7f4ff12 31%,#627dff05 73%,#e7c5ff33),#08173780;
+  --jf-glass-edge:inset 0 1px #ffffffac,inset 1px 0 1px #c1faff70,
+    inset -1px 0 1px #f2ccff50,inset 0 -1px 1px #a2daff91,
+    inset 0 0 8px #cbefff30,0 1px 2px #0508206b,0 9px 19px -7px #0207209c;
+  --jf-frost:linear-gradient(148deg,#9cdeff38,#879cff0b 51%,#b49ffa26),#08132bc2;
+  --jf-frost-shadow:inset 0 1px 0 #ffffff85,inset 0 0 0 1px #c9efff4d,
+    inset 0 -3px 8px #a8d4ff26,0 21px 50px -16px #020618c2;
   --jf-text-dim:#c7d7ee;--jf-text-faint:#9bafc9;
+  /* Fixed, resolution-independent caustic ribbons. No texture fetch, canvas
+     redraw or constant full-viewport animation while browsing a library. */
+  --jf-tide:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 1440 900' preserveAspectRatio='none'%3E%3Cdefs%3E%3ClinearGradient id='c' x2='1' y2='.28'%3E%3Cstop stop-color='%2347f2ff'/%3E%3Cstop offset='.34' stop-color='%233781fa'/%3E%3Cstop offset='.68' stop-color='%238075ff'/%3E%3Cstop offset='1' stop-color='%23ff95ed'/%3E%3C/linearGradient%3E%3C/defs%3E%3Cg fill='url(%23c)' fill-opacity='.12' stroke='url(%23c)' stroke-width='1.5'%3E%3Cpath d='M-20 252 C370 332 464 -168 938 36 S1305 346 1490 136 V-40 H-20Z'/%3E%3Cpath d='M-30 186 C336 438 505 -243 965 22 S1380 267 1470 98 V-40 H-30Z' opacity='.55'/%3E%3Cpath d='M-20 611 C390 336 731 1177 1057 706 S1260 288 1470 303 V930 H-20Z'/%3E%3Cpath d='M-20 677 C227 294 778 1102 1135 690 S1260 465 1475 391 V930 H-20Z' opacity='.55'/%3E%3C/g%3E%3Cg fill='none' stroke='%23c9faff' stroke-opacity='.35'%3E%3Cpath d='M-30 225 C382 381 453 -193 962 30 S1265 317 1460 131'/%3E%3Cpath d='M-10 643 C299 331 739 1141 1090 693 S1274 361 1460 335'/%3E%3C/g%3E%3C/svg%3E");
   --jf-glass-wallpaper:
-    linear-gradient(180deg,#060c1c10,#060c1c57 190px,#070d1aac 48%,#060c1c25 90%),
-    radial-gradient(ellipse 93% 90% at 116% 158%,#24385c 67%,#3d7394 85%,#9fe6faad 99.4%,#64d9ff17 100%,transparent 115%),
-    radial-gradient(ellipse 84% 105% at -6% 173%,#262d68 76%,#4658ac99 94%,#a8c9ff96 99.6%,#6382ff30 100%,transparent 110%),
-    radial-gradient(ellipse 80% 89% at 95% 133%,#585189cc 68%,#48478391 92%,#ccbcff6b 99.5%,transparent 100%),
-    radial-gradient(ellipse 79% 88% at 127% -54%,transparent 69%,#c2f6ff14 86%,#a7d5ff73 96%,#d9eeffc7 99.6%,#b1c6ff38 100%,transparent 114%),
-    radial-gradient(ellipse 79% 91% at -20% -54%,#050c2133 72%,#448dcc55 89%,#64d4ed99 99.5%,#71e4ff13 100%,transparent 114%),
-    radial-gradient(ellipse 79% 112% at 82% 107%,#0b142c 70%,#16397477 91%,#94bfff4d 99.7%,transparent 100%),
-    radial-gradient(ellipse 55% 74% at 95% 8%,#9e6a97,transparent 75%),
-    radial-gradient(ellipse 56% 57% at 68% -9%,#3352b6,transparent 82%),
-    radial-gradient(ellipse 50% 62% at 12% 4%,#19607a,transparent 76%),#09172d;
+    linear-gradient(180deg,#080d2312,#090e2a5c 24%,#080e2466 49%,#0810270d 88%),
+    var(--jf-tide) center / 100% 100% no-repeat,
+    radial-gradient(ellipse 46% 68% at -5% -28%,#01204422 66%,#108aa57a 79%,#76ffeb70 89%,#25bdf829 94%,transparent 109%),
+    radial-gradient(ellipse 40% 46% at 80% -28%,#b8c6ff00 58%,#bac8ff41 78%,#c2d7ff1c 83%,transparent 95%),
+    radial-gradient(ellipse 57% 83% at 131% 108%,#133683 56%,#0964b59e 77%,#47b3ff91 90%,#8accff54 93%,transparent 105%),
+    radial-gradient(ellipse 49% 64% at 100% 70%,#6c3ddebd,transparent 80%),
+    radial-gradient(ellipse 79% 60% at 25% 121%,#131454 38%,#364ebe99 66%,#60c1ff38 78%,transparent 93%),
+    radial-gradient(ellipse 40% 46% at 104% 1%,#b34185,transparent 88%),
+    radial-gradient(ellipse 57% 46% at 52% -12%,#4330b9,transparent 96%),
+    radial-gradient(ellipse 66% 44% at 13% 3%,#095c87,transparent 90%),#080d24;
 }
 html[data-jf-glass] body{background:transparent!important}
 html[data-jf-glass] body::before{
@@ -58,8 +64,8 @@ html[data-jf-glass] body>.studioHeader{
 /* Shade content under the sticky header without blurring the entire strip. */
 html[data-jf-glass] body>.studioHeader::before{
   content:"";position:absolute;inset:0;z-index:-1;pointer-events:none;
-  background:#060d1e80;
-  -webkit-backdrop-filter:blur(7px);backdrop-filter:blur(7px);
+  background:#060d1e52;
+  -webkit-backdrop-filter:blur(5px);backdrop-filter:blur(5px);
   mask-image:linear-gradient(black,#0005 40%,transparent);
 }
 html[data-jf-glass] .studioHeader .studioBrandLogoOnly{
@@ -67,21 +73,26 @@ html[data-jf-glass] .studioHeader .studioBrandLogoOnly{
 }
 html[data-jf-glass] .studioHeader .studioActions,
 html[data-jf-glass] #jfReader .jfReaderTools{
-  --jf-glass-active:linear-gradient(150deg,#ffebb75c,#ffb3531f 72%,#ffe6ad50);
-  --jf-glass-rim:inset 0 1px #fff5d4aa,inset 0 0 0 1px #ffe4b051,
-    inset 0 -2px 6px #ffbd5533,0 1px 5px #14112655;
+  --jf-glass-active:radial-gradient(ellipse 64% 34% at 50% 104%,#ffd67e82,transparent),
+    linear-gradient(150deg,#ffe8a75c,#e88b421a 72%,#ffbf7d50),#39183141;
+  --jf-glass-rim:inset 0 1px #fff9d9de,inset 0 0 0 1px #ffe1af75,
+    inset 0 -2px 6px #ffb64c45,0 2px 5px #15102e5e,0 0 12px #ffbb6726;
 }
 html[data-jf-glass] .studioHeader .studioSearchWrap,
-html[data-jf-glass] .studioHeader :is(.studioTools,.studioSort,#jfGlassToggle),
+html[data-jf-glass] .studioHeader :is(.studioTools,.studioSort,#jfGlassToggle,#jfClayToggle,#jfSurfaceToggle),
 html[data-jf-glass] body>:is(#studioRailToggle,#studioMediaRail.mediaTabs){
   --jf-light:
-    radial-gradient(100px 48px at var(--jf-shine-x,20%) var(--jf-shine-y,-24px),rgb(246 252 255 / calc(.188 * (1 - var(--jf-shine-return,0)))),transparent),
-    radial-gradient(100px 48px at 20% -24px,rgb(246 252 255 / calc(.188 * var(--jf-shine-return,0))),transparent);
+    radial-gradient(55px 11px at var(--jf-shine-x,22%) -2px,rgb(255 255 255 / calc(.6 * (1 - var(--jf-shine-return,0)))),transparent),
+    radial-gradient(55px 11px at 22% -2px,rgb(255 255 255 / calc(.6 * var(--jf-shine-return,0))),transparent),
+    radial-gradient(84px 12px at calc(100% - var(--jf-shine-x,22%)) 105%,rgb(104 255 246 / calc(.48 * (1 - var(--jf-shine-return,0)))),transparent),
+    radial-gradient(84px 12px at 78% 105%,rgb(104 255 246 / calc(.48 * var(--jf-shine-return,0))),transparent),
+    radial-gradient(100px 56px at var(--jf-shine-x,22%) var(--jf-shine-y,-26px),rgb(222 250 255 / calc(.21 * (1 - var(--jf-shine-return,0)))),transparent),
+    radial-gradient(100px 56px at 22% -26px,rgb(222 250 255 / calc(.21 * var(--jf-shine-return,0))),transparent);
   background:var(--jf-light),var(--jf-glass)!important;
   border-color:transparent!important;
   box-shadow:var(--jf-glass-edge)!important;
   -webkit-backdrop-filter:blur(12px) saturate(155%)!important;
-  backdrop-filter:blur(4px) saturate(150%) var(--jf-lens,blur(6px))!important;
+  backdrop-filter:blur(2.5px) saturate(163%) var(--jf-lens,blur(6px))!important;
   color:#eff7ff!important;
 }
 html[data-jf-glass] .studioHeader .studioSearchWrap{position:relative}
@@ -92,16 +103,16 @@ html[data-jf-glass] .studioHeader .studioSearchWrap:focus-within{
   box-shadow:var(--jf-glass-edge),0 0 0 3px #bbebff26,0 0 14px #80d5ff55!important;
 }
 /* A hairline of reflected light on opposite sides of the rim. */
-html[data-jf-glass] .studioHeader :is(.studioSearchWrap,.studioTools,.studioSort,#jfGlassToggle)::after,
+html[data-jf-glass] .studioHeader :is(.studioSearchWrap,.studioTools,.studioSort,#jfGlassToggle,#jfClayToggle,#jfSurfaceToggle)::after,
 html[data-jf-glass] body>:is(#studioRailToggle,#studioMediaRail)::after{
   content:"";pointer-events:none;position:absolute;inset:0;border-radius:inherit;padding:1px;
-  background:linear-gradient(128deg,#fff9,transparent 23% 65%,#ebfaff94);
+  background:linear-gradient(135deg,#fff 1%,#affdff7d 8%,transparent 25% 56%,#ecd2ff75 78%,#f2fbff 100%);
   -webkit-mask:linear-gradient(#000 0 0) content-box,linear-gradient(#000 0 0);
   -webkit-mask-composite:xor;mask-composite:exclude;
 }
 html[data-jf-glass] .studioHeader #jfGlassToggle[aria-pressed=true]{
-  background:var(--jf-light),radial-gradient(ellipse at 50% 110%,#7cecff80,transparent 70%),#192f6f61!important;
-  box-shadow:var(--jf-glass-edge),inset 0 -2px 4px #bdffff80,0 0 16px #7ddfff3d!important;
+  background:var(--jf-light),radial-gradient(ellipse at 50% 110%,#52efffc4,transparent 69%),#10357894!important;
+  box-shadow:var(--jf-glass-edge),inset 0 -3px 5px #bdffff91,0 0 23px #7deaff6e!important;
 }
 html[data-jf-glass] .studioHeader .studioActions :is(.studioTools,.studioSort)>button,
 html[data-jf-glass] body>.mediaTabs#studioMediaRail button{
@@ -157,8 +168,8 @@ html[data-jf-glass] #audioDock:not(.isMinimized,[hidden]){
     content:"";position:absolute;left:0;top:3px;bottom:3px;width:var(--jf-action-width);
     pointer-events:none;border-radius:20px;opacity:0;
     transform:translateX(var(--jf-glide,3px));
-    background:linear-gradient(150deg,#f3faff2b,#c2ecff12);
-    box-shadow:inset 0 1px #ffffff87,inset 0 0 0 1px #ffffff20,inset 0 -2px 4px #deedff22;
+    background:linear-gradient(150deg,#f3faff43,#b0edff14);
+    box-shadow:inset 0 1px #ffffffad,inset 0 0 0 1px #ffffff36,inset 0 -2px 4px #a4edff4d,0 2px 4px #0308263d;
     transition:opacity .15s;
   }
   html[data-jf-glass] .studioTools.jfGliding::before{
@@ -181,7 +192,9 @@ html[data-jf-glass] #audioDock:not(.isMinimized,[hidden]){
   html[data-jf-glass]{--jf-glass:#19263e;--jf-frost:#101c31}
   html[data-jf-glass] body::before,html[data-jf-glass] .studioTools::before{display:none}
   html[data-jf-glass] body>.studioHeader{background:#080e1b!important}
-  html[data-jf-glass] .studioHeader :is(.studioSearchWrap,.studioTools,.studioSort,#jfGlassToggle),
+  html[data-jf-glass] :is(.unifiedBatchBar,.unifiedContext,.unifiedRenamePanel,.jfPrefDialog,.jfCreatorPicker,#creatorPanel),
+  html[data-jf-glass] #audioDock:not(.isMinimized,[hidden]),
+  html[data-jf-glass] .studioHeader :is(.studioSearchWrap,.studioTools,.studioSort,#jfGlassToggle,#jfClayToggle,#jfSurfaceToggle),
   html[data-jf-glass] body>:is(#studioRailToggle,#studioMediaRail.mediaTabs){
     background-color:#19263e!important;-webkit-backdrop-filter:none!important;backdrop-filter:none!important;
   }

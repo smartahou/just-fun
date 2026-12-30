@@ -147,7 +147,9 @@ def exercise(page, origin):
     # delivery, and a second jump must drop these now-obsolete image loads.
     cdp = page.context.new_cdp_session(page)
     cdp.send('Network.enable')
-    cdp.send('Network.emulateNetworkConditions', dict(offline=False, latency=700,
+    # Three scrolls can exceed 700 ms on a software compositor. Keep the
+    # response pending until the old rows are gone, even on a slow runner.
+    cdp.send('Network.emulateNetworkConditions', dict(offline=False, latency=5000,
                                                       downloadThroughput=-1, uploadThroughput=-1))
     pending, no_prediction, cancelled = page.evaluate("""async()=>{
         await jump(extent*.81);

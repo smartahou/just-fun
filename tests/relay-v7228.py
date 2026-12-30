@@ -138,6 +138,7 @@ def pdf_page(page, index):
 
 
 def books(desktop, tablet, addresses):
+    desktop.locator('#jfClayToggle').click()
     desktop.locator('#studioRailToggle').click()
     desktop.locator('[data-media-kind=books]').click()
     prose = desktop.locator('.jfBookTile[title="prose.txt"]')
@@ -156,6 +157,8 @@ def books(desktop, tablet, addresses):
     tablet.add_init_script("Object.defineProperty(window,'OffscreenCanvas',{value:undefined})")
     with handoff(desktop, tablet, 'book', addresses) as origin:
         pdf_page(tablet, 3)
+        expect(tablet.locator('html')).to_have_attribute('data-jf-clay', 'on')
+        assert tablet.evaluate("localStorage.getItem('jf-clay')!=='on'")
         expect(tablet.locator('#jfPdfNight')).to_have_attribute('aria-pressed', 'true')
         assert tablet.evaluate('jfDeskPdfZoom') == 1.35
         tablet.wait_for_function("""()=>{const r=jfPdfJsState.pages.get(3);

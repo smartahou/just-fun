@@ -228,7 +228,10 @@
     const remote=mode==='remote';
     const position=remote?jfRemote.snapshot(kind):isBook?jfRelayBookPosition():videoPosition(video);
     if(!id||!position){jfDeskMessage('正在读取，请稍后再试');return;}
-    if(!remote)position.glass=document.documentElement.hasAttribute('data-jf-glass');
+    if(!remote){
+      position.glass=document.documentElement.hasAttribute('data-jf-glass');
+      position.clay=document.documentElement.hasAttribute('data-jf-clay');
+    }
     const s=host={kind,id,video,position,remote};
     if(video&&!remote){
       setStudioFeedPanel('tools',false);
@@ -344,7 +347,7 @@
     function position(){
       if(remote||!active)return latest;
       const point=video?videoPosition(video):jfRelayBookPosition();
-      if(point)latest={...point,glass:latest.glass};
+      if(point)latest={...point,glass:latest.glass,clay:latest.clay};
       return latest;
     }
     function closed(){
@@ -532,7 +535,7 @@
       receiver=result.receiver;
       sample=result.updatedAt;
       latest=result.position;
-      if(latest.glass)document.documentElement.dataset.jfGlass='on';
+      jfApplyRelayMaterial?.(latest);
       try{
         if(remote){
           document.title='Just Fun · 隔空操控';

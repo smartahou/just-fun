@@ -20,7 +20,8 @@
   header.addEventListener('focusin',()=>header.classList.remove('studioHeaderCollapsed'));
   byId('jfSkipContent').addEventListener('click',()=>{
     const target=document.body.classList.contains('jfNotesMode')?notes:
-      document.body.classList.contains('jfBooksMode')?byId('jfBooksWorkspace'):byId('grid');
+      document.body.classList.contains('jfBooksMode')?byId('jfBooksWorkspace'):
+      jfSpaceReady()?byId('jfSpaceView'):byId('grid');
     const first=Array.from(target.querySelectorAll(canFocus)).find(el=>el.tabIndex>=0&&usable(el));
     if(!focus(first))focus(target);
     document.activeElement.scrollIntoView({block:'nearest'});
@@ -91,7 +92,7 @@
   const popups='#jfBookDetail,#jfPhotoCropDialog,#jfPdfQuoteChooser,#clipShelfBack,'+
     '#unifiedRenameBack,#unifiedMoveBack,#unifiedAlbumBack,#jfAiAudioOverlay,.shotStudioBack,.portraitDialogBack';
   const library='#jfSkipContent,.studioHeader,#studioRailToggle,#studioMediaRail,#studioEntrance,#photoToolbar,'+
-    '#jfMediaPreference,#assetFolders,#folderTiles,#folderContext,#grid,#jfBooksWorkspace,#unifiedBatchBar,#audioDock';
+    '#jfMediaPreference,#assetFolders,#folderTiles,#folderContext,#grid,#jfSpaceView,#jfBooksWorkspace,#unifiedBatchBar,#audioDock';
   const blocked=new Set(),history=[];
   let stack=[];
   const roots=()=>Array.from(document.body.children);

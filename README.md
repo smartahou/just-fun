@@ -10,7 +10,9 @@ https://github.com/user-attachments/assets/783f078f-68bd-406c-877d-fa8b89fae601
 
 58 秒 · [1080p 原片](assets/demo/just-fun-trailer.mp4) · [720p 轻量版](assets/demo/just-fun-preview.mp4) · [用宣传片开发和测试](assets/demo/README.md)
 
-**当前版本：v7.256.0 / Current version: v7.256.0** · 持续迭代 / Actively evolving
+**当前版本：v7.257.0 / Current version: v7.257.0** · 持续迭代 / Actively evolving
+
+**v7.257 · 空间选片、液态玻璃与黏土立体**　在视频库点「T」左侧的三张画框，左右滑动、滚轮或方向键翻片，拖底部滑条可直达远处。点中间的封面播放，退出播放回到当前影片，再按 Esc 回到原列表。左上角可以展开目录和标签。顶部水滴和彩色黏土按钮切换材质，再点当前材质恢复默认。只记住材质，空间选片仅本次使用。[验证记录](GOVERNANCE-CHECKPOINT-v7.257.md)。
 
 **v7.256 · 影片对比**　多选两部本地影片，点底栏的左右分屏图标。拖动分界线看同一时刻的画面，点双圆看差异，放大后可以拖动画面。点「核对全片」逐包核对主视频、音轨和内封字幕，查看各自占用的空间。需要本机 FFmpeg 与 FFprobe，按需读取，原片不变。[验证记录](GOVERNANCE-CHECKPOINT-v7.256.md)。
 

@@ -1554,6 +1554,7 @@ function openFeed(key) {
     );
 
   overlay.classList.add('open');
+  jfSpaceSuspend();
   resetStudioFeedPanels();
   renderFeedFilmstrip();
   wakeStudioFeedChrome();
@@ -1658,6 +1659,7 @@ function openFeed(key) {
 function scrollGridToFeedKey(
   key
 ) {
+  if (jfSpaceResume(key)) return;
   if (!key) {
     return;
   }

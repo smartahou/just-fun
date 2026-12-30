@@ -1,0 +1,497 @@
+/* Clay · opaque porcelain trays and moulded keys. No filters on media,
+   changes to hit geometry, or selectors inside the typeset page surface.
+   Let the native high-contrast and print sheets take over entirely. */
+@media screen and (forced-colors: none) {
+html[data-jf-clay="on"] {
+  color-scheme:light;
+  --jf-bg:#e6eaff;
+  --jf-surface:#f8faff;
+  --jf-surface-2:#edf0ff;
+  --jf-surface-3:#dce3ff;
+  --jf-line:#cad2ec;
+  --jf-line-strong:#abb9e6;
+  --jf-text:#27244d;
+  --jf-text-dim:#4e5278;
+  --jf-text-faint:#595f84;
+  --jf-amber:#5a39c8;
+  --jf-amber-soft:#e3daff;
+  --jf-amber-line:#8969eb;
+  --jf-danger:#aa204b;
+  --jf-danger-soft:#ffdae5;
+  --jf-ring:0 0 0 3px #8b73f052;
+  --jf-r-sm:14px;
+  --jf-r:18px;
+  --jf-r-lg:24px;
+  --clay-focus:#4521b9;
+  --clay-desk:radial-gradient(ellipse 72% 84% at 3% 5%,#ddf8ff 0%,transparent 81%),
+    radial-gradient(ellipse 66% 83% at 100% 12%,#ffe0e6,transparent 82%),
+    radial-gradient(ellipse 68% 70% at 18% 96%,#e4dcff,transparent 88%),var(--jf-bg);
+  --clay-porcelain:linear-gradient(144deg,#fff 1%,#f6f7ff 43%,#e9ecff);
+  --clay-berry:linear-gradient(153deg,#9475ff -12%,#7351eb 48%,#5235ce 100%);
+  --clay-peach:linear-gradient(155deg,#fff0bb,#ffd36b 58%,#ffb14c);
+  --clay-foam:linear-gradient(150deg,#c2fbec,#82e6d9 64%,#6cd2d3);
+  --clay-blush:linear-gradient(151deg,#fff0f3,#ffc6d6 67%,#ffabc4);
+  --clay-scoop:inset 3px 4px 8px #7a84bd38,inset -4px -4px 7px #fff9,0 2px 2px #fff9;
+  --clay-key:inset 2px 3px 4px #ffffffa8,inset -2px -4px 6px #4452962c,
+    0 2px 2px #4746861a,0 5px 9px -4px #47468655;
+  --clay-pop:inset 2px 3px 5px #ffffff63,inset -2px -5px 8px #3219775c,
+    0 3px 3px #3727722a,0 7px 12px -5px #5432a975;
+  --clay-down:inset 2px 3px 6px #38228559,inset -2px -2px 4px #ffffff4d;
+  --jf-shadow-card:inset 3px 4px 7px #fffd,inset -4px -7px 10px #7b88bf38,
+    0 3px 3px #5769a41a,0 10px 20px -8px #5d61a14f;
+  --jf-shadow-pop:inset 4px 5px 9px #fffd,inset -5px -7px 14px #7f89bb38,
+    0 7px 12px -5px #505c9636,0 20px 45px -15px #34256865;
+  --jf-glass:var(--clay-porcelain);
+  --jf-glass-edge:var(--jf-shadow-card);
+  background:var(--jf-bg);
+  accent-color:var(--jf-amber);
+  scrollbar-color:#a1a8d2 transparent;
+}
+html[data-jf-clay="on"] body {
+  color:var(--jf-text)!important;background:var(--clay-desk) fixed!important;
+}
+html[data-jf-clay="on"] :is(button,input,textarea,select) {accent-color:var(--jf-amber)}
+html[data-jf-clay="on"] body :is(button,input,textarea,select,a,[role=slider],[tabindex="0"]):focus-visible,
+html[data-jf-clay="on"] .studioHeader .studioSearchWrap:focus-within,
+html[data-jf-clay="on"] #grid .jfAuthorEntry:focus-within {
+  outline-color:var(--clay-focus)!important;
+}
+html[data-jf-clay="on"] body :is(input,textarea)::placeholder {color:#626489!important;opacity:1}
+
+/* Top line, media rail and search. The moving sort highlight remains
+   attached to the existing pseudo-element, even with a hidden segment. */
+html[data-jf-clay="on"] body>.studioHeader {
+  background:linear-gradient(120deg,#e0f6ff,#ececff 55%,#ffe7ec)!important;
+  box-shadow:0 4px 14px #51558814;
+  border-color:#ffffffbd!important;
+  -webkit-backdrop-filter:none;backdrop-filter:none;
+}
+html[data-jf-clay="on"] .studioHeader .studioActions {
+  --jf-glass-active:var(--clay-berry);
+  --jf-glass-rim:var(--clay-pop);
+}
+html[data-jf-clay="on"] .studioHeader .studioBrandLogoOnly {
+  border-radius:50%;background:#4b369c;box-shadow:var(--clay-pop);
+}
+html[data-jf-clay="on"] .studioHeader .studioSearchWrap {
+  background:#e6ebfc!important;color:#525675!important;
+  border-color:#d8def5!important;box-shadow:var(--clay-scoop)!important;
+}
+html[data-jf-clay="on"] .studioHeader .studioSearchWrap input {
+  color:var(--jf-text)!important;caret-color:var(--jf-amber);background:none!important;text-shadow:none;
+}
+html[data-jf-clay="on"] .studioHeader .studioSearchWrap:focus-within {
+  box-shadow:var(--clay-scoop),var(--jf-ring)!important;background:#f1f4ff!important;
+}
+html[data-jf-clay="on"] .studioHeader :is(.studioTools,.studioSort,#jfGlassToggle,#jfSurfaceToggle,#jfClayToggle),
+html[data-jf-clay="on"] body>#studioMediaRail.mediaTabs {
+  background:var(--clay-porcelain)!important;box-shadow:var(--jf-shadow-card)!important;
+  color:var(--jf-text-dim)!important;border-color:transparent!important;
+  -webkit-backdrop-filter:none!important;backdrop-filter:none!important;
+}
+html[data-jf-clay="on"] .studioHeader .studioActions :is(.studioTools,.studioSort)>button,
+html[data-jf-clay="on"] body>#studioMediaRail.mediaTabs :is(button,#clipShelfTop) {
+  color:var(--jf-text-dim)!important;
+}
+html[data-jf-clay="on"] .studioHeader .studioActions :is(.studioTools,.studioSort)>button:enabled:hover:not(.active,.open,[aria-pressed=true]),
+html[data-jf-clay="on"] body>#studioMediaRail.mediaTabs :is(button,#clipShelfTop):hover:not(.on),
+html[data-jf-clay="on"] .studioHeader :is(#jfSurfaceToggle,#jfGlassToggle):hover {
+  background:var(--clay-foam)!important;color:#164c58!important;box-shadow:var(--clay-key)!important;
+}
+html[data-jf-clay="on"] .studioHeader .studioActions .studioTools>button:is([aria-pressed=true],.open),
+html[data-jf-clay="on"] body>.studioHeader .studioActions #jfSpaceToggle[aria-pressed=true],
+html[data-jf-clay="on"] body>#studioMediaRail.mediaTabs button.on,
+html[data-jf-clay="on"] body>#studioRailToggle,
+html[data-jf-clay="on"] .studioHeader #jfClayToggle[aria-pressed=true] {
+  background:var(--clay-berry)!important;color:white!important;box-shadow:var(--clay-pop)!important;
+  -webkit-backdrop-filter:none;backdrop-filter:none;
+}
+html[data-jf-clay="on"] .studioHeader .studioActions .studioSort>button.active {color:white!important}
+html[data-jf-clay="on"] body>#studioRailToggle[aria-expanded=true] {
+  background:var(--clay-peach)!important;color:#5e3410!important;box-shadow:var(--clay-key)!important;
+}
+html[data-jf-clay="on"] .studioHeader .studioStatus {color:var(--jf-text-dim)!important}
+html[data-jf-clay="on"] #studioMediaRail #clipShelfTop::before {background:var(--jf-line)!important}
+
+/* Folder tiles, tags and author filter. */
+html[data-jf-clay="on"] :is(#assetFolders,#folderContext,#photoToolbar,.jfPreferenceBar,#jfBooksFolders) {
+  color:var(--jf-text-dim)!important;background:transparent!important;border-color:#9fa8d245!important;
+}
+html[data-jf-clay="on"] #assetFolders :is(button,.jfFoldIconBtn,.unifiedFolderNew),
+html[data-jf-clay="on"] #folderTiles .unifiedFolderTile>.folderEntry,
+html[data-jf-clay="on"] #photoToolbar :is(button,.photoZoomControl),
+html[data-jf-clay="on"] :is(#jfMediaPreference,#jfBooksPreference,#jfBooksFolders,#jfBooksPager,#creatorPanel) button,
+html[data-jf-clay="on"] :is(#jfBooksMore,.jfBookTagButton,.creatorTag,.jfBooksIconBtn,.jfPrefDragCount) {
+  color:var(--jf-text-dim)!important;background:var(--clay-porcelain)!important;
+  border-color:transparent!important;box-shadow:var(--clay-key)!important;
+}
+html[data-jf-clay="on"] #folderTiles .unifiedFolderTile>.folderEntry {
+  box-shadow:var(--jf-shadow-card)!important;border-radius:20px!important;
+}
+html[data-jf-clay="on"] #folderTiles .folderEntry .studioFolderIcon {color:#85531d!important;background:var(--clay-peach)!important;border-radius:12px;box-shadow:var(--clay-key)}
+html[data-jf-clay="on"] #folderTiles .folderEntry :is(.studioFolderName,.studioFolderName *),
+html[data-jf-clay="on"] #photoToolbar :is(.photoSummary,strong,.photoSelectionBar),
+html[data-jf-clay="on"] #creatorPanel :is(.creatorTagGroup,.creatorTag span) {
+  color:inherit!important;text-shadow:none!important;
+}
+html[data-jf-clay="on"] :is(#assetFolders,#folderTiles,#photoToolbar,#jfMediaPreference,#jfBooksPreference,#jfBooksFolders,#jfBooksPager,#creatorPanel)
+  :is(button,.folderEntry,.creatorTag):enabled:hover,
+html[data-jf-clay="on"] #folderTiles .unifiedFolderTile>.folderEntry:hover {
+  background:var(--clay-foam)!important;color:#134452!important;
+}
+html[data-jf-clay="on"] :is(#assetFolders,#photoToolbar,#jfMediaPreference,#jfBooksPreference,#jfBooksFolders,#jfBooksPager,#creatorPanel)
+  :is(button,.creatorTag):is(.on,.active,.selected,[aria-pressed=true],[aria-current=page]) {
+  background:var(--clay-peach)!important;color:#67370b!important;box-shadow:var(--clay-key)!important;
+}
+
+/* Preserve media aspect ratios, virtual row heights, drag indicators and
+   the tiny native open button which intentionally covers each thumbnail. */
+html[data-jf-clay="on"] #grid:not(.jfVideoJump) :is(.jfCoverTile,.pictureTile,.audioFileTile,.mediaTile):not(.jfPrefDropBefore,.jfPrefDropAfter) {
+  background:var(--clay-porcelain)!important;border-radius:var(--jf-r-lg)!important;
+  border-color:#fff9!important;box-shadow:var(--jf-shadow-card)!important;color:var(--jf-text)!important;
+}
+html[data-jf-clay="on"] #grid:not(.jfVideoJump) :is(.jfCoverTile,.pictureTile,.audioFileTile,.mediaTile):hover:not(.jfPrefDropBefore,.jfPrefDropAfter) {
+  border-color:#fff!important;box-shadow:var(--jf-shadow-pop)!important;
+}
+html[data-jf-clay="on"] #grid:not(.jfVideoJump) :is(.jfCoverTile,.pictureTile,.audioFileTile,.mediaTile):is(.selected,.unifiedSelected,.isActive):not(.jfPrefDropBefore,.jfPrefDropAfter) {
+  border-color:#7551ec!important;box-shadow:0 0 0 2px #7551ec,var(--jf-shadow-card)!important;
+}
+html[data-jf-clay="on"] #grid .jfCoverTile .coverWrap {background:#d6dff8!important}
+html[data-jf-clay="on"] #grid .empty,
+html[data-jf-clay="on"] #grid .jfCoverTile .empty {
+  color:var(--jf-text-dim)!important;background:linear-gradient(150deg,#fcfdff,#dae3ff)!important;
+  border-color:var(--jf-line)!important;box-shadow:var(--jf-shadow-card);
+}
+html[data-jf-clay="on"] #grid .jfCoverTile .coverWrap::after {
+  background:none;box-shadow:inset 0 2px 4px #fff5,inset 0 -3px 5px #25215430;
+}
+html[data-jf-clay="on"] #grid .jfCoverTile :is(.jfCoverInfo,.jfCoverDetails,.badges .badge),
+html[data-jf-clay="on"] #grid.pictureWall .pictureTile :is(.photoTileName,.unifiedMore,.jfPhotoTagEdit),
+html[data-jf-clay="on"] #grid :is(.mediaTileCheck,.photoCheck,.videoTextHeading .jfPrefActions),
+html[data-jf-clay="on"] #grid :is(.pictureTile,.jfCoverTile):is(:hover,:focus-within)>.jfPrefActions,
+html[data-jf-clay="on"] #jfBooksGrid .jfPrefActions {
+  color:var(--jf-text)!important;background:var(--clay-porcelain)!important;
+  border-color:transparent!important;box-shadow:var(--clay-key)!important;
+  -webkit-backdrop-filter:none!important;backdrop-filter:none!important;
+}
+html[data-jf-clay="on"] #grid .jfCoverTile .badges .badge {border-radius:14px!important;color:#473799!important}
+html[data-jf-clay="on"] #grid .jfCoverInfo :is(.creatorText,.titleText,.creatorLinkBtn,.jfTagChip,.iconBtn,.creatorEditBtn,.jfCardTagEdit),
+html[data-jf-clay="on"] #grid :is(.audioFileName,.videoTextHeading,.videoTextHeading .titleText,.videoTextAuthor,.audioFileMeta,.audioFileSize,.creatorRow,.creatorText),
+html[data-jf-clay="on"] #grid.videoTextGrid .mediaTile :is(.titleText,.creatorEditBtn,.creatorLinkBtn,.meta,.badge,.jfTagChip),
+html[data-jf-clay="on"] #grid .audioFileTile .audioFileName {
+  color:var(--jf-text)!important;text-shadow:none!important;
+}
+html[data-jf-clay="on"] :is(#grid,#audioDock,#studioRatingDock) .stars .ratingStarBase {color:#9196b3!important}
+html[data-jf-clay="on"] :is(#grid,#audioDock,#studioRatingDock) .stars .ratingStarFill {color:#e38913!important}
+html[data-jf-clay="on"] :is(#grid,#audioDock,#studioRatingDock) .stars .ratingValue,
+html[data-jf-clay="on"] #grid .jfCoverTile .stars .ratingValue::before {color:#95510b!important;text-shadow:none!important}
+html[data-jf-clay="on"] #grid .jfCoverInfo .iconActions::before {background:var(--jf-line)}
+html[data-jf-clay="on"] :is(#grid,#jfBooksGrid) .jfPrefActions [data-jf-rank-action]:is(:hover,:focus-visible,[aria-pressed=true]),
+html[data-jf-clay="on"] #grid .unifiedSelected .mediaTileCheck {
+  background:var(--clay-peach)!important;color:#562f08!important;box-shadow:var(--clay-key)!important;
+}
+@media (hover:none),(pointer:coarse) {
+  html[data-jf-clay="on"] #grid :is(.pictureTile,.jfCoverTile)>.jfPrefActions {background:var(--clay-porcelain)!important;color:var(--jf-text)!important;box-shadow:var(--clay-key)!important}
+}
+
+/* Floating surfaces and secondary dialogs. Scope keys to real toolbars so
+   image buttons, text selection, colour wells and scrub handles stay native. */
+html[data-jf-clay="on"] dialog::backdrop,
+html[data-jf-clay="on"] :is(.unifiedRenameBack,.unifiedMoveBack,.clipShelfBack,.jfBookDetail,.jfPdfQuoteChooser) {
+  background:#24214c80!important;-webkit-backdrop-filter:none!important;backdrop-filter:none!important;
+}
+html[data-jf-clay="on"] :is(#unifiedBatchBar,#unifiedContext,.unifiedContext,.unifiedRenamePanel,.unifiedMovePanel,
+  #creatorPanel,#jfCreatorPicker,.jfPrefDialog,.jfWebLinkDialog,#jfWebLinkDialog,#jfWebDialog,.jfBookExportDialog,
+  .jfBookDetailCard,.jfPdfQuoteChooserCard,#jfRelayDialog,.modalBox,.jfMediaJobHUD,.jfPageBusyCard,
+  .jfMarkPopover,.jfCurrentMarksPanel,.clipShelf,.clipShelfForm,.jfAiAudioPanel,.jfAiLearningDrawer,.jfTransTimePicker,
+  #jfReadTypographyPanel,.jfPdfMarksList,.jfEpubSelectionMenu,.jfPdfMarkMenu,.jfPdfMarkUnitMenu,.jfPdfCapturePanel,
+  .jfPdfCaptureActions,.jfEpubNotePane,.jfEpubTocPane,.jfReadExcerpt),
+html[data-jf-clay="on"] #grid .jfCreatorPicker,
+html[data-jf-clay="on"] #jfReader :is(.jfReadTypographyPanel,.jfPdfMarksList,.jfEpubTocPane,.jfEpubNotePane) {
+  background:var(--clay-porcelain)!important;color:var(--jf-text)!important;border-color:transparent!important;
+  border-radius:22px!important;box-shadow:var(--jf-shadow-pop)!important;color-scheme:light;
+  -webkit-backdrop-filter:none!important;backdrop-filter:none!important;
+}
+html[data-jf-clay="on"] :is(#grid.videoTextGrid,#grid.audioFileGrid) .mediaTile
+  :is(.iconBtn,.jfCardTagEdit,.multiBtn,.unifiedMore,.audioFileActions button),
+html[data-jf-clay="on"] :is(#folderTiles,#grid) .unifiedFolderMore,
+html[data-jf-clay="on"] :is(#unifiedBatchBar,.unifiedRenamePanel,.unifiedMovePanel,.jfPrefDialog,.jfBookExportDialog,
+  .jfBookDetailCard,#jfWebDialog,#jfWebLinkDialog,.jfPdfQuoteChooserCard,#jfRelayDialog,.modalBox,.jfMediaJobHUD,
+  .clipShelf,.jfAiAudioPanel,.jfAiLearningDrawer,.jfTransTimePicker,.jfMarkPopoverActions,.jfCurrentMarksPanel,
+  .jfDeskNoteActions,.jfDeskEditorBottom,.jfNoteCommandBar,.jfDeskNotesHead,.jfPdfMarksListHead,.jfPdfMarkActions,
+  .jfEpubSelectionMenu,.jfPdfCaptureActions,.jfReadTypographyPanel) button:not([data-color],[data-jf-color],.jfClipColorDot,.ratingStar),
+html[data-jf-clay="on"] #grid .jfCreatorPicker :is(.jfAuthorControls,.jfChosenAuthors) button {
+  color:var(--jf-text-dim)!important;background:var(--clay-porcelain)!important;
+  box-shadow:var(--clay-key)!important;border-color:transparent!important;border-radius:16px!important;
+}
+html[data-jf-clay="on"] :is(#unifiedBatchBar,.unifiedRenamePanel,.unifiedMovePanel,.jfPrefDialog,.jfBookExportDialog,
+  #jfWebDialog,#jfWebLinkDialog,#jfRelayDialog,.clipShelf,.jfAiAudioPanel,.jfAiLearningDrawer,
+  .jfDeskNoteActions,.jfDeskEditorBottom,.jfNoteCommandBar) button:not(:disabled,.ratingStar):hover,
+html[data-jf-clay="on"] #unifiedContext .studioMenuRow:is(:hover,:focus-visible),
+html[data-jf-clay="on"] #jfAuthorMatches [role=option]:is(:hover,[aria-selected=true]),
+html[data-jf-clay="on"] #jfDeskNotes .jfDeskNoteItem:hover {
+  background:var(--clay-foam)!important;color:#134452!important;box-shadow:var(--clay-key)!important;
+}
+html[data-jf-clay="on"] :is(#unifiedBatchBar,.unifiedRenamePanel,.unifiedMovePanel,.jfPrefDialog,#jfWebDialog,
+  #jfRelayDialog,.jfNoteCommandBar,.jfReadTypographyPanel,.jfBookDetailCard,.jfAiAudioPanel,.jfLearnTabs,.clipShelf)
+  button:is(.primary,[type=submit],[aria-pressed=true],.active,.jfRelayPrimary,.jfBookExportButton,#jfWebSubmit),
+html[data-jf-clay="on"] #jfDeskNotes .jfDeskNoteActions #jfDeskNewNote,
+html[data-jf-clay="on"] #grid .jfCreatorPicker .jfAuthorControls>button:last-child,
+html[data-jf-clay="on"] :is(#unifiedToast,.clipShelfToast,.jfPrefDragCount,#jfSkipContent:focus) {
+  color:#fff!important;background:var(--clay-berry)!important;box-shadow:var(--clay-pop)!important;
+}
+html[data-jf-clay="on"] :is(#unifiedBatchBar,#unifiedContext,.jfPrefDialog,.clipShelf,#audioDock,.unifiedRenamePanel,
+  #jfDeskNotes,#jfBooksGrid) :is(button.danger,.studioMenuRow.danger,#jfDeskDeleteNote,.jfBookDeleteAction,.audioFileDelete) {
+  color:var(--jf-danger)!important;background:var(--clay-blush)!important;
+}
+html[data-jf-clay="on"] :is(#unifiedBatchBar strong,#unifiedContext .studioMenuRow,.unifiedRenamePanel h3,.unifiedMovePanel h3,
+  #jfRelayTitle,#jfRelayCode,.jfBookDetailCard strong,.jfBookExportTitle,.clipShelfRowTitle,.clipShelfHead strong,
+  .jfDeskNotesHead h3,.jfLearnTitle,.jfAiResult,.jfJobName,.jfEnhanceIntro,.jfDuelRounds,.jfWebLinkTitle),
+html[data-jf-clay="on"] #jfDeskNotes .jfDeskNotesHead h3,
+html[data-jf-clay="on"] #jfAuthorMatches [role=option] {color:var(--jf-text)!important;text-shadow:none!important}
+html[data-jf-clay="on"] :is(#unifiedContext .contextHeading,.studioMenuIcon,.studioMenuLabel,.unifiedRenamePanel p,.unifiedMovePanel p,
+  .jfDuelProgress,.jfDuelCoverage,.jfEnhanceNote,.jfEnhanceStatus,.jfInferenceMeta,.jfInferenceFoot,.jfJobPercent,
+  #jfRelayHint,#jfRelayMeta,#jfRelaySymbol,.jfBookDetailMeta,.jfBookExportStatus,.jfBookExportSize,.jfBookExportName,
+  .jfBooksEyebrow,.jfDeskStatus,.jfDeskNotesEmpty,.jfLearnTime,.jfLearnSubhead,.jfLearnStatus,.jfLearnEmpty,.jfAiHint,
+  .jfAiStatus,.jfAsrStatus,.jfMarkPopoverTime,.jfMarkPopoverType,.jfEmptyMarks,.clipShelfRowInfo,.clipShelfEmpty,
+  .jfPdfMarksEmpty,.jfPdfMarkPage,.jfEpubMarkEntryBody,.jfReadSideControl,.jfWebLinkUrl,#jfWebStatus,#jfWebHelp) {
+  color:var(--jf-text-dim)!important;text-shadow:none!important;
+}
+html[data-jf-clay="on"] #unifiedContext .studioMenuRow :is(.studioMenuIcon,.studioMenuLabel),
+html[data-jf-clay="on"] #jfAuthorMatches :is(small,svg) {color:inherit!important}
+html[data-jf-clay="on"] :is(.jfPrefDialog header,.clipShelfHead,.clipShelfToolbar,.clipShelfFormActions,.jfLearnHeader,
+  .jfLearnToolbar,.jfPdfMarksListHead,.jfDeskNotesHead,.jfWebLinkHead,.jfBookExportHead,#jfRelayModes,.jfEpubTocTitle) {
+  color:var(--jf-text)!important;background:transparent!important;border-color:var(--jf-line)!important;
+  box-shadow:none!important;-webkit-backdrop-filter:none!important;backdrop-filter:none!important;
+}
+html[data-jf-clay="on"] :is(.jfDeskNotes,.unifiedRenamePanel,.unifiedMovePanel,.modalBox,.jfPrefDialog,.jfMarkPopover,
+  #jfRelayDialog,.clipShelf,.jfAiAudioPanel,.jfAiLearningDrawer,#jfWebDialog,#jfWebFilters,#jfReadTypographyPanel,
+  .jfTransTimePicker,.jfPdfQuoteChooserCard) :is(input:not([type=range],[type=color],[type=checkbox],[type=radio]),textarea,select),
+html[data-jf-clay="on"] #grid .jfAuthorEntry,
+html[data-jf-clay="on"] #jfReader #jfReadFooter #jfPdfGoPage {
+  color:var(--jf-text)!important;background:#e5eafd!important;box-shadow:var(--clay-scoop)!important;
+  border-color:#c6cfea!important;border-radius:13px!important;caret-color:var(--jf-amber);
+}
+html[data-jf-clay="on"] #grid .jfAuthorEntry .inlineInput {color:var(--jf-text)!important}
+html[data-jf-clay="on"] :is(.jfPrefDialog,#jfWebDialog,#jfWebLinkDialog,.jfBookDetailCard,.jfAiAudioPanel,.jfLearnContent,.jfBookExportDialog) a {
+  color:#5030b4!important;
+}
+html[data-jf-clay="on"] :is(.clipShelfRow,.jfCurrentMark,.jfLearnEntry,.jfLearnDrop,.jfPdfMarkItem,.jfEpubNoteEntry,
+  .jfEpubMarkEntry,.jfEpubTocEntry,.jfInferenceHero,.jfInferenceGrid,.jfTransEntry,.jfAsrSetup,.jfDeskFlowQuote) {
+  color:var(--jf-text)!important;background:#eef0fc!important;border-color:var(--jf-line)!important;
+}
+html[data-jf-clay="on"] :is(.clipShelfRow,.jfCurrentMark,.jfLearnEntry,.jfPdfMarkItem,.jfEpubTocEntry):is(.current,.active,:hover) {
+  color:var(--clay-focus)!important;background:var(--jf-amber-soft)!important;
+}
+
+/* The stage and letterboxing stay dark; the actual controls get a light,
+   opaque shell. No change to opacity, pointer events, gestures or transform. */
+html[data-jf-clay="on"] #feedOverlay :is(.feedHeader>button,#feedToolPanel,#studioRatingDock,#feedFilmstrip,#feedABQuickActions,.jfFilterPanel,.jfTimeline,.jfRatePopup),
+html[data-jf-clay="on"] #assetView :is(#assetClose,#jfPhotoSurface,#photoMoreToggle,#photoMorePanel,#photoFilterToggle,#photoRailToggle,.jfLivePhotoVolume,.jfFilterPanel,.photoSideArrow),
+html[data-jf-clay="on"] :is(#miniSyncStart,#miniVisibilityToggle,.miniHead,.miniAdvanced,.shotTop,.shotFoot,.portraitDialogTop,
+  .portraitDialogBottom,.portraitPlayerBar,.jfPhotoCropTop,.jfPhotoCropBottom),
+html[data-jf-clay="on"] #audioDock:is(.audioDock,.isMinimized),
+html[data-jf-clay="on"] #audioDock :is(.audioSpeedPopup,.audioVolumePopup,.bgmMini) {
+  color:var(--jf-text)!important;background:var(--clay-porcelain)!important;border-color:transparent!important;
+  box-shadow:var(--jf-shadow-card),0 4px 18px #11133026!important;
+  -webkit-backdrop-filter:none!important;backdrop-filter:none!important;color-scheme:light;
+}
+html[data-jf-clay="on"] #feedOverlay :is(#feedToolPanel,.jfTimeline,#studioRatingDock,#feedFilmstrip,.jfFilterPanel,.jfRatePopup),
+html[data-jf-clay="on"] #assetView :is(.jfFilterPanel,#photoMorePanel),
+html[data-jf-clay="on"] #audioDock:not(.isMinimized) {border-radius:23px!important}
+html[data-jf-clay="on"] #multiDock .miniPlayer {border-color:#ebeaff!important;box-shadow:0 0 0 2px #dcd9fc,0 12px 30px #1b164a7a!important}
+html[data-jf-clay="on"] #feedOverlay #feedToolPanel .feedTool,
+html[data-jf-clay="on"] #feedOverlay :is(.jfTimeline button,.jfRatePopup button,#feedABQuickActions button),
+html[data-jf-clay="on"] #assetView :is(#photoMorePanel button,.jfLivePhotoMute),
+html[data-jf-clay="on"] :is(#multiDock .miniHead,.shotTop,.shotFoot,.portraitDialogTop,.portraitDialogBottom,
+  .portraitPlayerBar,.jfPhotoCropTop,.jfPhotoCropBottom,.jfCmpTop,.jfCmpAdjust,.jfFilterPanel) button,
+html[data-jf-clay="on"] #audioDock :is(.audioIconBtn,.audioABBtn,.audioSpeedChoice,.audioDockClose,.audioDockMinimize,.audioAdvancedToggle,.bgmMiniPlay,.bgmMiniOpen,.jfAudioShelf) {
+  color:var(--jf-text-dim)!important;background:var(--clay-porcelain)!important;
+  border-radius:14px!important;box-shadow:var(--clay-key)!important;border-color:transparent!important;
+  -webkit-backdrop-filter:none!important;backdrop-filter:none!important;
+}
+html[data-jf-clay="on"] :is(#feedOverlay,#assetView,#audioDock,.miniPlayer) :is(
+  .feedToolGlyph,.feedToolLetter,.feedToolLabel,.audioControlLabel,.audioLetterIcon,.jfPhotoZoomSpeed,.jfPhotoZoomSpeed output,
+  .jfFilterStrength,.jfFilterPanel small,.jfFilterTop,.miniLabel,.jfTimelineTime,#studioRatingDockName,.audioTitle,
+  .audioTime,.audioMessage,.audioABInfo,.audioMeta,.audioSpeed,.audioTrackInfo,.audioControlIcon) {
+  color:inherit!important;text-shadow:none!important;
+}
+html[data-jf-clay="on"] #feedOverlay #feedToolPanel .feedTool:enabled:hover,
+html[data-jf-clay="on"] :is(#feedOverlay,#assetView,#multiDock,#audioDock)
+  :is(.jfTimeline,.feedHeader,.miniHead,.audioTools,.audioTrackHeader,.jfFilterPanel,#photoMorePanel) button:enabled:hover {
+  background:var(--clay-foam)!important;color:#134452!important;box-shadow:var(--clay-key)!important;
+}
+html[data-jf-clay="on"] #feedOverlay #feedToolPanel .feedTool:is(.active,.set,.done,[aria-pressed=true],[aria-busy=true]),
+html[data-jf-clay="on"] :is(#assetView,#feedOverlay,#multiDock,#audioDock)
+  :is(.feedHeader,.miniHead,.jfTimeline,.jfFilterPanel,.audioTrack,.audioTools) button:is(.active,.set,.done,[aria-pressed=true],[aria-expanded=true]),
+html[data-jf-clay="on"] #assetView :is(#photoRailToggle,#photoMoreToggle,#photoFilterToggle):is([aria-pressed=true],[aria-expanded=true]),
+html[data-jf-clay="on"] #audioDock :is(.audioPlay,.audioSpeedChoice.on,.bgmMiniPlay),
+html[data-jf-clay="on"] :is(#jfPhotoCropSave,#portraitSubmit,.shotSave) {
+  color:white!important;background:var(--clay-berry)!important;box-shadow:var(--clay-pop)!important;
+}
+html[data-jf-clay="on"] #feedOverlay #feedToolPanel #feedDelete,
+html[data-jf-clay="on"] #assetView #photoMorePanel .photoDestructive,
+html[data-jf-clay="on"] #multiDock .miniHead .miniClose {
+  color:#8b1841!important;background:var(--clay-blush)!important;
+}
+html[data-jf-clay="on"] #feedOverlay #feedToolPanel #feedDelete.armed,
+html[data-jf-clay="on"] :is(#audioDock,#multiDock,#assetView) button.armed {
+  color:white!important;background:#b42247!important;box-shadow:var(--clay-down)!important;
+}
+html[data-jf-clay="on"] #feedOverlay .jfTimeline .jfVideoSeek {
+  background:linear-gradient(90deg,#6e48de var(--jf-video-progress,0%),#bac4e6 var(--jf-video-progress,0%))!important;
+}
+html[data-jf-clay="on"] :is(#feedOverlay,#assetView,#audioDock) input[type=range] {accent-color:var(--jf-amber)!important}
+html[data-jf-clay="on"] :is(#feedOverlay,#assetView) :is(.feedFilmTile,.photoFilmstrip button):is(.on,.active,.current,.isCurrent,[aria-current=true]) {
+  border-color:#825aec!important;box-shadow:0 0 0 2px #825aec!important;
+}
+html[data-jf-clay="on"] :is(#audioDock .audioTrack,#audioDock .audioABTools,.jfTimelineMarkActions,#feedOverlay .feedToolGroup) {
+  color:var(--jf-text)!important;background:transparent!important;border-color:var(--jf-line)!important;
+}
+html[data-jf-clay="on"] #jfVideoCompare {
+  --a:#4e35af;--b:#9f4511;--soft:var(--jf-text-dim);--line:var(--jf-line);
+  background:var(--clay-porcelain);color:var(--jf-text);color-scheme:light;
+  box-shadow:var(--jf-shadow-pop);border-color:transparent;
+}
+html[data-jf-clay="on"] #jfVideoCompare .jfCmpStage {--a:#bde9ff;--b:#ffda98;color:#fff}
+html[data-jf-clay="on"] #jfVideoCompare :is(.jfCmpAdvice strong,#jfCmpVerify) {color:var(--a)!important}
+html[data-jf-clay="on"] #jfVideoCompare #jfCmpOffset {
+  background:#e5eafd;box-shadow:var(--clay-scoop);color:var(--jf-text);
+}
+html[data-jf-clay="on"] #jfVideoCompare :is(.jfCmpAdjust,.jfCmpTop,.jfCmpSeek) button:is([aria-pressed=true],:enabled:hover) {
+  background:var(--clay-peach)!important;box-shadow:var(--clay-key)!important;color:#60390e!important;
+}
+html[data-jf-clay="on"] #jfVideoCompare .jfCmpSeek button {color:var(--jf-amber);box-shadow:var(--clay-key)}
+html[data-jf-clay="on"] :is(.jfPhotoCropTop,.jfPhotoCropBottom,.portraitDialogTop,.portraitDialogBottom,.shotTop,.shotFoot)
+  :is(span,small,label,output,.shotInfo,.shotHeading,.shotTime,.shotIndex,.portraitDialogHelp) {color:var(--jf-text-dim)!important}
+html[data-jf-clay="on"] #assetView .photoDetailRail {
+  background:linear-gradient(90deg,#eceeff30,transparent)!important;
+}
+html[data-jf-clay="on"] #assetView .photoFilmstrip button {
+  border-color:#eaeaff80!important;box-shadow:0 2px 7px #06053659!important;
+}
+html[data-jf-clay="on"] #assetView .photoFilmstrip button:is(.on,.active,.current,.isCurrent,[aria-current=true]) {
+  border-color:#ae9cff!important;box-shadow:0 0 0 2px #7753ec!important;
+}
+
+/* Reading and note taking. Leave the renderer, user-selected paper, PDF
+   night filters, typesetting, and text highlights in their own colour space. */
+html[data-jf-clay="on"] #jfBooksWorkspace :is(.jfBookTileTitle,.jfBookTileInfo,.jfBooksEmpty,.jfBooksCount,.jfBookReadingLabel,.jfBooksCompactHead,.jfWebSource) {
+  color:var(--jf-text-dim)!important;text-shadow:none!important;
+}
+html[data-jf-clay="on"] #jfBooksGrid .jfBookCover {
+  border-radius:8px 18px 18px 8px;
+  box-shadow:inset 4px 0 2px #ffffff40,inset 8px 0 2px #30246942,0 8px 18px -6px #29255368;
+}
+html[data-jf-clay="on"] #jfBooksGrid .jfBookTile:hover .jfBookCover {box-shadow:var(--jf-shadow-pop)}
+html[data-jf-clay="on"] #jfReader :is(.jfReaderHeader,#jfReadFooter) {
+  background:var(--clay-porcelain)!important;color:var(--jf-text)!important;
+  border-color:transparent!important;box-shadow:var(--jf-shadow-card)!important;
+  -webkit-backdrop-filter:none!important;backdrop-filter:none!important;
+}
+html[data-jf-clay="on"] #jfReader :is(.jfReaderIdentity,.jfReaderIdentity span,#jfReadTitle,#jfReadProgress,#jfReadChapters,
+  #jfPdfGoControl,#jfPdfGoTotal,#jfReadTypographyTitle,.jfReadSideControl,.jfReadSideValue,.jfPdfMarkText,.jfEpubTocEntry) {
+  color:var(--jf-text-dim)!important;text-shadow:none!important;
+}
+html[data-jf-clay="on"] #jfReader :is(.jfReaderHeader,#jfReadFooter) :is(button.jfReadIcon,#jfReadPrev,#jfReadNext,#jfReadBack) {
+  color:var(--jf-text)!important;background:var(--clay-porcelain)!important;
+  box-shadow:var(--clay-key)!important;border-color:transparent!important;border-radius:16px!important;
+}
+html[data-jf-clay="on"] #jfReader :is(.jfReaderHeader,#jfReadFooter) :is(button.jfReadIcon,#jfReadPrev,#jfReadNext,#jfReadBack):enabled:hover {
+  color:#144557!important;background:var(--clay-foam)!important;
+}
+html[data-jf-clay="on"] #jfReader .jfReaderHeader .jfReadIcon:is([aria-pressed=true],[aria-expanded=true]),
+html[data-jf-clay="on"] #jfReader #jfReadProgressFill {background:var(--clay-berry)!important;box-shadow:var(--clay-pop)!important;color:white!important}
+html[data-jf-clay="on"] #jfDeskNotes {
+  background:var(--clay-porcelain)!important;color:var(--jf-text)!important;border-color:var(--jf-line)!important;
+  box-shadow:var(--jf-shadow-pop)!important;-webkit-backdrop-filter:none!important;backdrop-filter:none!important;
+}
+html[data-jf-clay="on"] body.jfNotesMode #jfDeskNotes {background:transparent!important;box-shadow:none!important}
+html[data-jf-clay="on"] #jfDeskNotes :is(.jfDeskNoteItem,.jfNoteCommandBar,.jfNoteFormatTools,#jfDeskNoteTitle,
+  .jfDeskEditorBottom,.jfDeskNoteList,.jfDeskNoteActions,.jfDeskEditor) {
+  background:transparent!important;color:var(--jf-text)!important;border-color:var(--jf-line)!important;box-shadow:none!important;
+}
+html[data-jf-clay="on"] body.jfNotesMode #jfDeskNotes #jfDeskNoteTitle {
+  color:var(--jf-text)!important;border-color:var(--jf-line)!important;background:transparent!important;box-shadow:none!important;
+}
+html[data-jf-clay="on"] #jfDeskNotes :is(.jfDeskNoteItem small,.jfNoteFormatHelp,.jfNoteImageBulk,.jfNoteImageBulkLabel,.jfNoteImageBulkPercent,
+  .jfNoteImagePercent,.jfDeskQuoteSource,.jfDeskQuoteCaption,.jfDeskNotesEmpty,#jfDeskNotesEmpty,.jfDeskStatus) {color:var(--jf-text-dim)!important}
+html[data-jf-clay="on"] #jfDeskNotes .jfDeskNoteItem.active {background:var(--clay-peach)!important;color:#563412!important;box-shadow:var(--clay-key)!important}
+html[data-jf-clay="on"] #jfDeskNotes .jfDeskNoteItem.active small {color:#604614!important}
+html[data-jf-clay="on"] #jfDeskNotes .jfDeskNoteCanvas {
+  background:var(--clay-porcelain)!important;border-radius:20px;box-shadow:var(--jf-shadow-card)!important;
+}
+html[data-jf-clay="on"] #jfDeskNotes .jfDeskNoteCanvas :is(.jfNoteRendered,.jfNoteRichField,.jfNoteTextChunk,.jfDeskExcerpt,textarea) {
+  color:var(--jf-text)!important;background:transparent!important;caret-color:var(--jf-amber)!important;box-shadow:none!important;
+}
+html[data-jf-clay="on"] #jfDeskNotes .jfNoteRendered :is(h1,h2,h3,blockquote) {color:var(--jf-text)!important}
+html[data-jf-clay="on"] #jfDeskNotes .jfNoteRendered a {color:var(--clay-focus)!important}
+html[data-jf-clay="on"] #jfDeskNotes .jfNoteRichField:focus-visible {outline:2px solid var(--clay-focus);outline-offset:-2px}
+html[data-jf-clay="on"] #jfDeskNotes :is(.jfDeskNotesDivider:hover,.jfDeskNotesDivider:focus-visible)::after {background:var(--jf-amber)}
+
+/* The drag surface keeps its coordinates, perspective and card geometry. */
+html[data-jf-clay="on"] #jfSurface {
+  --lens:var(--clay-porcelain);--edge:var(--clay-key);background:var(--clay-desk);
+  color-scheme:light;color:var(--jf-text);
+}
+html[data-jf-clay="on"] #jfSurface::before {background:none}
+html[data-jf-clay="on"] #jfSurface::after {background:radial-gradient(#8882c655 1.1px,transparent 1.4px) center/24px 24px}
+html[data-jf-clay="on"] #jfSurface :is(.jfSurfaceCard,.jfSurfaceTools,.jfSurfaceDock,.jfSurfacePicker,#jfSurfaceClose,.jfSurfaceRemove,.jfSurfaceStatus:not(:empty)) {
+  color:var(--jf-text)!important;background:var(--clay-porcelain)!important;box-shadow:var(--jf-shadow-card)!important;
+  -webkit-backdrop-filter:none!important;backdrop-filter:none!important;
+}
+html[data-jf-clay="on"] #jfSurface .jfSurfaceTile:is(:hover,.moving,.isHere) .jfSurfaceCard {
+  box-shadow:0 0 0 2px #7d59ed,var(--jf-shadow-pop)!important;
+}
+html[data-jf-clay="on"] #jfSurface :is(.jfSurfaceLine,.jfSurfaceTab,.jfSurfaceBrand svg,#jfSurfaceAttach,.jfSurfacePicker [aria-pressed=true] svg:last-child) {
+  color:var(--jf-text-dim);filter:none;
+}
+html[data-jf-clay="on"] #jfSurface .jfSurfaceBrand {text-shadow:none}
+html[data-jf-clay="on"] #jfSurface .jfSurfaceBrand path:first-child {fill:var(--jf-amber)}
+html[data-jf-clay="on"] #jfSurface .jfSurfaceArt:not(:has(.jfSurfaceQuote)) {color:white}
+html[data-jf-clay="on"] #jfSurface :is(.jfSurfaceTools,.jfSurfaceDock,.jfSurfacePicker) button:is(:enabled:hover,.isHere,[aria-expanded=true]) {
+  background:var(--clay-peach)!important;color:#593813!important;box-shadow:var(--clay-key)!important;
+}
+html[data-jf-clay="on"] #jfSurface .jfSurfaceMeter {background:#8461ef;box-shadow:none}
+
+/* Receiver / handheld controls. Never decorate or tint the pairing QR. */
+html[data-jf-clay="on"] #jfRemotePad {
+  --remote-accent:var(--jf-amber);--remote-glass:var(--clay-key);background:var(--clay-desk);
+  color-scheme:light;color:var(--jf-text);
+}
+html[data-jf-clay="on"] #jfRemotePad .jfRemoteSurface {background:var(--clay-porcelain);box-shadow:var(--jf-shadow-pop)}
+html[data-jf-clay="on"] #jfRemotePad #jfRemoteTouch {background:radial-gradient(circle at center,#dedafe,transparent 63%)}
+html[data-jf-clay="on"] #jfRemotePad #jfRemoteTouch::before,
+html[data-jf-clay="on"] #jfRemotePad #jfRemoteTouch::after {border-color:#7966b439}
+html[data-jf-clay="on"] #jfRemotePad .jfRemoteOrb {
+  color:white;background:radial-gradient(ellipse at 35% 10%,#b5a4ff,#7c53ef 45%,#522ccb 88%);
+  box-shadow:var(--clay-pop),0 0 0 10px #a387f72b,0 20px 30px #5845bb52;
+}
+html[data-jf-clay="on"] #jfRemotePad .jfRemoteBody button:not(#jfRemoteTouch) {
+  background:var(--clay-porcelain);box-shadow:var(--clay-key);color:var(--jf-text-dim);
+}
+html[data-jf-clay="on"] #jfRemotePad .jfRemoteBody #jfRemoteStop {background:var(--clay-blush);color:var(--jf-danger)}
+html[data-jf-clay="on"] #jfRemotePad :is(#jfRemoteValue,#jfRemoteRate) {color:var(--jf-text)}
+html[data-jf-clay="on"] #jfRemotePad #jfRemoteFavorite[aria-pressed=true] svg {color:#b82759}
+html[data-jf-clay="on"] #jfRemotePad #jfRemoteFeedback {color:white;background:var(--clay-berry)}
+html[data-jf-clay="on"] #jfRelayModes {background:var(--jf-surface-2)!important;box-shadow:var(--clay-scoop)!important}
+
+html[data-jf-clay="on"] :is(.studioHeader,#assetFolders,#folderTiles,#jfBooksFolders,#studioMediaRail,
+  #jfMediaPreference,#jfBooksPreference,#jfSurface,#jfReader .jfReaderHeader,#jfDeskNotes,
+  #feedOverlay #feedToolPanel,#assetView #photoMorePanel,#audioDock,#jfRemotePad,.jfPrefDialog,#unifiedBatchBar)
+  button:enabled:active:not(#jfRemoteTouch,.jfSurfaceCard,.ratingStar,.jfDeskQuoteImage) {
+  box-shadow:var(--clay-down)!important;
+}
+@media (prefers-reduced-motion:no-preference) and (hover:hover) and (pointer:fine) {
+  html[data-jf-clay="on"] :is(.studioHeader #jfClayToggle,#assetFolders .jfFoldIconBtn,#folderTiles .folderEntry,
+    #feedOverlay #feedToolPanel .feedTool,#photoToolbar button,#jfSurface .jfSurfaceTools button,
+    #jfMediaPreference button,#jfBooksPreference button,#jfRemotePad .jfRemoteOrb) {
+    transition:box-shadow .19s ease,translate .23s cubic-bezier(.21,.76,.3,1.35),scale .18s ease;
+  }
+  html[data-jf-clay="on"] :is(.studioHeader #jfClayToggle,#assetFolders .jfFoldIconBtn,#folderTiles .folderEntry,
+    #feedOverlay #feedToolPanel .feedTool,#photoToolbar button,#jfSurface .jfSurfaceTools button):enabled:hover {translate:0 -2px}
+  html[data-jf-clay="on"] :is(.studioHeader #jfClayToggle,#assetFolders .jfFoldIconBtn,#folderTiles .folderEntry,
+    #feedOverlay #feedToolPanel .feedTool,#photoToolbar button,#jfSurface .jfSurfaceTools button):enabled:active,
+  html[data-jf-clay="on"] #jfRemotePad #jfRemoteTouch:active .jfRemoteOrb {translate:0 1px;scale:.94}
+}
+}

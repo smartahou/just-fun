@@ -429,8 +429,9 @@ function jfRenderLibraryView() {
   document.querySelector('#photoToolbar').hidden = libraryMode !== 'image';
   document.querySelector('#creatorToggle').hidden = !isVideo;
   document.querySelector('#creatorPanel').style.display = isVideo ? '' : 'none';
+  const spatial=jfSpaceSyncLibrary(isVideo);
   const videoToggle=document.getElementById('videoViewToggle');
-  videoToggle.hidden=!isVideo;
+  videoToggle.hidden=!isVideo||spatial;
   videoToggle.setAttribute('aria-pressed',String(videoViewMode==='text'));
   videoToggle.title=videoViewMode==='text'?'切换为封面视图':'切换为纯文字视图';
   document.querySelector('#assetFolders').style.display = 'flex';
@@ -510,6 +511,11 @@ function jfRenderLibraryView() {
   currentRenderedItems =
     items;
 
+  if(spatial){
+    renderStudioEntrance();
+    jfSpaceShowItems(items);
+    return;
+  }
   const grid=document.querySelector('#grid');
   if(items.length>JF_VIDEO_WINDOW_THRESHOLD){
     // Entrance/folder controls are laid out before viewport geometry is read.

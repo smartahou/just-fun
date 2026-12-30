@@ -49,6 +49,11 @@
           <button type="button" id="jfStartDuel" class="jfPrefAction" title="开始对决" aria-label="开始对决" aria-haspopup="dialog"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.82" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><g class="jfLeftBlade"><path d="M8.5 11.6 3.4 6.5 2.8 2.8l3.7.6 5.1 5.1m1 7.2 1.9 1.9m1.2-5 1.9 1.9M13.5 18.5l5-5M16 16l4.8 4.8m-1 1 2-2"/></g><g class="jfRightBlade"><path d="M6.4 14.5 17.5 3.4l3.7-.6-.6 3.7L9.5 17.6M5.5 13.5l5 5M8 16l-4.8 4.8m1 1-2-2"/></g></svg></button>
           <button type="button" id="jfManageTags" class="jfPrefAction" title="管理标签" aria-label="管理标签" aria-haspopup="dialog"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 6.5A3 3 0 0 1 6 3.4h5.1c1.2 0 1.9.2 2.8 1.1l6.6 6.6a3 3 0 0 1 0 4.2l-5.3 5.3a3 3 0 0 1-4.2 0l-6.9-6.9C3.3 13 3 12.2 3 11Z"/><circle cx="8.1" cy="8.4" r="1.8" fill="currentColor" stroke="none"/></svg></button>
           <button type="button" id="videoViewToggle" class="studioViewToggle" aria-label="切换视频列表展示方式" title="切换封面与纯文字视图" aria-pressed="false"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><g class="jfViewCover"><rect x="2.2" y="3.8" width="19.6" height="16.4" rx="4"/><circle class="jfSun" cx="15.7" cy="8.8" r="1.9" fill="currentColor" stroke="none"/><path d="m3.1 17.5 4.8-5.2a1.9 1.9 0 0 1 2.8 0l4.1 4.6m-1.6-1.8 2.4-2.4a1.9 1.9 0 0 1 2.7 0l3.1 3.4"/></g><g class="jfViewList"><path d="M9 5.5h12M9 12h12M9 18.5h12"/><path d="M3.5 5.5H4M3.5 12H4m-.5 6.5H4" stroke-width="2.7"/></g></svg></button>
+          <button type="button" id="jfSpaceToggle" hidden aria-label="空间选片" aria-controls="jfSpaceView" aria-pressed="false" title="空间选片">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round" stroke-linecap="round" aria-hidden="true">
+              <path d="M5 5.7 1.7 4.6v14.8L5 18.3"/><rect x="7.4" y="4.5" width="9.2" height="15" rx="2"/><path d="m19 5.7 3.3-1.1v14.8L19 18.3"/>
+            </svg>
+          </button>
           <button type="button" id="studioNameToggle" class="studioNameToggle" aria-label="显示或隐藏视频文件名" title="显示或隐藏视频文件名" aria-pressed="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.15" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4.4 8V5.5Q4.4 4 6 4h12q1.6 0 1.6 1.5V8M12 4.4V20m-3.3 0h6.6"/></svg></button>
           <button type="button" id="unifiedSelectTop" class="unifiedHeaderButton" aria-pressed="false" aria-label="选择媒体" title="选择媒体"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="2.8" y="2.8" width="18.4" height="18.4" rx="5.3"/><path class="jfTick" pathLength="1" d="m7.7 12.1 2.9 3.1 6-6.4" stroke-width="2.25"/></svg></button>
           <button id="creatorToggle" class="creatorToggle" type="button" aria-label="创作者" aria-expanded="false" aria-controls="creatorPanel" title="创作者"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="10.1" cy="7.5" r="4.2"/><path d="M2.5 20c0-3.7 3.4-6 7.6-6 2.5 0 4.4.7 5.7 1.8"/><path class="creatorChevron" d="m16.4 18 2.8 2.7L22 18"/></svg></button>
@@ -93,6 +98,16 @@
       <path class="jfDropGlint" d="M8.15 14.3c.02 1.73 1.27 3.15 2.87 3.52" stroke="currentColor" stroke-width="1.85" stroke-linecap="round"/>
     </svg>
   </button>
+  <button type="button" id="jfClayToggle" title="开启黏土立体" aria-label="黏土立体" aria-pressed="false">
+    <svg width="25" height="25" viewBox="0 0 26 26" fill="currentColor" aria-hidden="true">
+      <defs>
+        <radialGradient id="jfClayBall" cx="34%" cy="24%" r="82%"><stop stop-color="#fff3d5"/><stop offset=".51" stop-color="#ffac79"/><stop offset="1" stop-color="#d25561"/></radialGradient>
+        <radialGradient id="jfClayBlock" cx="33%" cy="15%" r="89%"><stop stop-color="#e9e1ff"/><stop offset=".56" stop-color="#b39aff"/><stop offset="1" stop-color="#7563cf"/></radialGradient>
+      </defs>
+      <rect x="2" y="9" width="15.5" height="15" rx="5.8" transform="rotate(-9 10 16)" fill="url(#jfClayBlock)"/>
+      <circle cx="17.4" cy="9" r="7.2" fill="url(#jfClayBall)"/>
+    </svg>
+  </button>
   <div id="creatorPanel" class="creatorPanel collapsed"><div id="creatorTags" class="creatorTags"></div></div>
   <div class="studioStatus"><span class="studioStatusDot" aria-hidden="true"></span><div id="status" class="status" role="status" aria-live="polite">读取中…</div></div>
 </header>
@@ -122,6 +137,19 @@
 <nav id="assetFolders" class="assetFolders" style="display:none"></nav>
 <div id="folderTiles" class="assetFolderTiles" style="display:none"></div>
 <div id="folderContext" class="folderContext" role="region" aria-label="当前目录" style="display:none"></div>
+<section id="jfSpaceView" role="main" aria-label="空间选片" tabindex="-1" hidden>
+  <div class="jfSpaceScene">
+    <button type="button" id="jfSpaceFilters" aria-label="目录与标签" title="展开或收起目录与标签" aria-controls="jfMediaPreference assetFolders folderTiles folderContext" aria-expanded="false"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M3 7h3m4 0h11M3 17h11m4 0h3"/><circle cx="8" cy="7" r="2.2"/><circle cx="16" cy="17" r="2.2"/></svg></button>
+    <div class="jfSpaceStage" aria-label="影片封面"></div>
+    <div class="jfSpaceBar">
+      <button type="button" class="jfSpacePrev" aria-label="上一部" title="上一部（←）"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="m15 5-7 7 7 7"/></svg></button>
+      <div class="jfSpaceCaption" aria-live="polite" aria-atomic="true"><span class="jfSpaceTitle"></span><span class="jfSpaceIndex"></span></div>
+      <button type="button" class="jfSpaceNext" aria-label="下一部" title="下一部（→）"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="m9 5 7 7-7 7"/></svg></button>
+    </div>
+    <button type="button" id="jfSpaceClose" aria-label="退出空间选片" title="退出空间选片（Esc）"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="m6 6 12 12M6 18 18 6"/></svg></button>
+    <input id="jfSpaceRange" type="range" min="1" max="1" value="1" step="1" aria-label="跳至影片">
+  </div>
+</section>
 <main id="grid" aria-label="媒体列表" tabindex="-1" class="grid"></main>
 <section id="jfBooksWorkspace" role="main" tabindex="-1" class="jfBooksWorkspace" aria-label="书房" hidden>
   <div class="jfBooksCompactHead"><span id="jfBooksSummary" role="status" aria-live="polite">正在检索书籍…</span><button type="button" id="jfDeskNotesOpen" title="打开笔记" aria-label="打开笔记" hidden>笔记</button></div>

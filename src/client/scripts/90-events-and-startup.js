@@ -773,6 +773,7 @@ document.addEventListener('pointerdown', event => {
 
 document.addEventListener('keydown', event => {
   if (event.key !== 'ArrowLeft' && event.key !== 'ArrowRight') return;
+  if (jfSpaceCanNavigate(event)) return;
   if (event.defaultPrevented || event.ctrlKey || event.altKey ||
       event.metaKey || event.shiftKey) return;
 
@@ -878,6 +879,7 @@ document.addEventListener(
       if (
         !fullscreenVideoElement()
       ) {
+        event.preventDefault();
         closeFeed();
       }
     }

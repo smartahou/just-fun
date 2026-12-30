@@ -57,6 +57,7 @@ function syncUnifiedTiles() {
   document.querySelectorAll('#grid [data-media-key]').forEach(jfSyncUnifiedTile);
   if(typeof jfPrefPaintDragging==='function')jfPrefPaintDragging(document.querySelector('#grid'));
   syncUnifiedControls();
+  if(jfSpaceReady())jfSpaceSyncSelection();
 }
 function setUnifiedSelectMode(active) {
   hideUnifiedContext();

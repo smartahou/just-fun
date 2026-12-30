@@ -1,0 +1,172 @@
+/* Material controls stay outside media-specific actions hidden by Notes. */
+body>.studioHeader #jfClayToggle{
+ flex:none;display:grid;place-items:center;position:relative;width:42px;height:42px;
+ margin-left:-10px;padding:0;border:none;border-radius:50%;cursor:pointer
+}
+html:not([data-jf-clay]) .studioHeader #jfClayToggle{background:var(--jf-glass);box-shadow:var(--jf-glass-edge)}
+#jfClayToggle svg{display:block;pointer-events:none;overflow:visible}
+#jfClayToggle:focus-visible{outline:2px solid var(--jf-amber);outline-offset:3px}
+@media(prefers-reduced-motion:no-preference){
+ #jfClayToggle svg,#jfSpaceToggle path{transition:transform .24s cubic-bezier(.23,.87,.28,1.45)}
+ #jfClayToggle:hover svg{transform:translateY(-1px) rotate(-10deg) scale(1.09)}
+ #jfClayToggle:active svg{transform:translateY(1px) scale(1.1,.85)}
+ #jfSpaceToggle:hover path:first-child{transform:translateX(-1.5px)}
+ #jfSpaceToggle:hover path:last-child{transform:translateX(1.5px)}
+}
+@media(max-width:1100px){
+ body>.studioHeader #jfClayToggle{margin:0}
+ body>.studioHeader{gap:8px!important}
+ body>.studioHeader .studioControls{gap:9px}
+ body>.studioHeader .studioControls .studioSearchWrap{min-width:80px!important}
+}
+@media(max-width:930px){
+ body>.studioHeader .studioActions{--jf-action-width:clamp(32px,4.45vw,42px)}
+}
+@media(max-width:760px){
+ body>.studioHeader:has(#jfSurfaceToggle){grid-template-columns:auto minmax(0,1fr) auto auto auto}
+ body>.studioHeader #jfClayToggle{grid-area:1/5;width:38px;height:38px}
+ body>.studioHeader .studioActions{--jf-action-width:min(42px,calc((100vw - 46px) / 9))}
+ body>.studioHeader .studioActions:has(#jfSpaceToggle:not([hidden])):has(#videoViewToggle:not([hidden])){
+   --jf-action-width:min(42px,calc((100vw - 46px) / 10))
+ }
+}
+body.jfSpaceActive:not(.jfSpaceFiltersOpen)>:is(#jfMediaPreference,#assetFolders,#folderTiles,#folderContext),
+#jfSpaceToggle[hidden],body.jfSpaceActive #grid.grid[hidden],#jfSpaceView[hidden],#jfSpaceView [hidden]{display:none!important}
+body>.studioHeader .studioActions #jfSpaceToggle[aria-pressed=true]{
+ color:var(--jf-amber)!important;background:var(--jf-amber-soft)!important;box-shadow:var(--jf-glass-rim)!important
+}
+#jfSpaceView{
+ margin:0 auto;position:relative;isolation:isolate;outline-offset:-3px;
+ --space-a:#324451;--space-b:#2c3845;--space-c:#344347;
+ --space-circle:inset 0 0 0 1px #ffffff45;
+ --space-pad:clamp(12px,2.2vw,30px);color:#f9fafc
+}
+.jfSpaceScene{
+ position:relative;display:flex;flex-direction:column;overflow:hidden;isolation:isolate;
+ height:clamp(320px,calc(100dvh - var(--space-top,180px)),1100px);
+ padding-bottom:max(9px,env(safe-area-inset-bottom));box-sizing:border-box;
+ background:radial-gradient(ellipse 77% 92% at 0 0,var(--space-a),transparent),
+  radial-gradient(ellipse 69% 93% at 100% 95%,var(--space-c),transparent),
+  linear-gradient(155deg,#17232f,var(--space-b))
+}
+#jfSpaceView.jfSpaceSelecting .jfSpaceScene{margin-bottom:78px}
+.jfSpaceStage{
+ position:relative;min-height:0;flex:1;perspective:max(820px,130vw);
+ touch-action:pan-y pinch-zoom;user-select:none;-webkit-user-select:none;
+ margin:var(--space-pad) 0 0;isolation:isolate
+}
+#jfSpaceView button{
+ display:grid;place-items:center;cursor:pointer;margin:0;border:none;
+ min-width:0;min-height:0;padding:0;color:inherit;background:transparent;outline-offset:3px
+}
+#jfSpaceView .jfSpaceCard{
+ position:absolute;left:50%;top:50%;width:var(--sw);height:var(--sh);
+ border-radius:clamp(12px,1.6vw,25px);isolation:isolate;overflow:hidden;
+ background:linear-gradient(145deg,#3c495e,#162430);box-shadow:0 18px 55px #02071138,0 1px 3px #0003;
+ transform:translate(-50%,-50%) translateX(var(--sx)) rotateY(var(--sy)) scale(var(--ss));
+ backface-visibility:hidden;-webkit-tap-highlight-color:transparent;
+ transition:transform 380ms cubic-bezier(.19,.76,.21,1),opacity .24s
+}
+#jfSpaceView .jfSpaceCard[data-hop="0"]{z-index:3}
+#jfSpaceView .jfSpaceCard[data-hop="1"],#jfSpaceView .jfSpaceCard[data-hop="-1"]{z-index:2}
+#jfSpaceView .jfSpaceCard[data-hop="2"],#jfSpaceView .jfSpaceCard[data-hop="-2"]{pointer-events:none;opacity:0}
+#jfSpaceView .jfSpaceCard img{width:100%;height:100%;position:absolute;inset:0;pointer-events:none;object-fit:cover}
+#jfSpaceView .jfSpaceCard::after{
+ position:absolute;content:"";inset:0;pointer-events:none;box-shadow:inset 0 0 0 1px #ffffff21;
+ background:#05081340;border-radius:inherit;transition:background .22s
+}
+#jfSpaceView .jfSpaceCard:is([data-hop="0"],:hover)::after{background:transparent}
+#jfSpaceView .jfSpaceFallback{
+ color:#e8eaf5cc;display:-webkit-box;-webkit-line-clamp:3;-webkit-box-orient:vertical;
+ overflow:hidden;word-break:break-all;max-width:70%;font-size:clamp(15px,2.1vw,28px);line-height:1.55
+}
+#jfSpaceView .jfSpaceCard[aria-pressed=true]::after{box-shadow:inset 0 0 0 4px #ffe1a7;background:#40301b27}
+#jfSpaceView .jfSpaceCard[aria-pressed=true]::before{
+ position:absolute;top:13px;right:13px;z-index:1;content:"✓";border-radius:50%;padding:5px;
+ width:22px;height:22px;background:#ffe1a7;color:#241902;line-height:22px;font-size:18px;font-weight:bold
+}
+#jfSpaceView .jfSpaceCue{
+ opacity:0;transition:opacity .2s,transform .2s;transform:scale(.87);
+ display:grid;place-items:center;position:absolute;z-index:2;background:#070b1461;
+ width:60px;height:60px;border-radius:50%;box-shadow:inset 0 0 0 1px #fff5
+}
+#jfSpaceView .jfSpaceCue::before{content:"";border:10px solid transparent;border-left:16px solid white;transform:translateX(7px)}
+#jfSpaceView:not(.jfSpaceSelecting) .jfSpaceCard[data-hop="0"]:focus-visible .jfSpaceCue{opacity:1;transform:none}
+@media(hover:hover){
+ #jfSpaceView:not(.jfSpaceSelecting) .jfSpaceCard[data-hop="0"]:hover .jfSpaceCue{opacity:1;transform:none}
+}
+#jfSpaceView .jfSpaceBar{
+ display:flex;flex:none;align-items:center;justify-content:center;gap:clamp(8px,2.3vw,36px);
+ align-self:center;padding:var(--space-pad) 0 0;max-width:82%
+}
+#jfSpaceView :is(.jfSpaceBar button,#jfSpaceClose,#jfSpaceFilters){
+ flex:none;border-radius:50%;box-shadow:var(--space-circle);width:clamp(44px,4vw,58px);aspect-ratio:1;
+ background:#141c2826;transition:background .2s,transform .18s,box-shadow .2s
+}
+#jfSpaceView :is(#jfSpaceClose,#jfSpaceFilters){position:absolute;top:12px;right:14px;width:44px;background:#0c142276;z-index:4}
+#jfSpaceView #jfSpaceFilters{left:14px;right:auto}
+#jfSpaceView #jfSpaceFilters[aria-expanded=true]{background:#ffe3ab;color:#513019}
+#jfSpaceView :is(.jfSpaceBar button,#jfSpaceClose,#jfSpaceFilters):hover{background:#ffffff38}
+#jfSpaceView :is(.jfSpaceBar button,#jfSpaceClose,#jfSpaceFilters):active{transform:scale(.9)}
+#jfSpaceView button:focus-visible,#jfSpaceRange:focus-visible{outline:2px solid #ffe4ad}
+#jfSpaceView button svg{width:21px;height:21px;fill:none;stroke:currentColor;stroke-width:1.6;stroke-linecap:round;stroke-linejoin:round}
+.jfSpaceCaption{display:flex;min-width:0;align-items:baseline;gap:16px;text-shadow:0 2px 6px #03092055}
+.jfSpaceTitle{font-size:clamp(17px,1.6vw,24px);line-height:1.45;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.jfSpaceIndex{font:600 clamp(12px,1.22vw,16px) ui-monospace,Consolas,monospace;opacity:.76;white-space:nowrap}
+#jfSpaceRange{
+ flex:none;align-self:center;display:block;width:min(420px,52vw);height:28px;padding:0;border:0;
+ margin:4px 0 0;background:transparent;accent-color:#f0f4ff;cursor:ew-resize;opacity:.7;appearance:none
+}
+#jfSpaceRange::-webkit-slider-runnable-track{height:3px;background:#ffffff47;border-radius:4px}
+#jfSpaceRange::-webkit-slider-thumb{appearance:none;width:13px;height:13px;margin-top:-5px;background:#fff;box-shadow:0 2px 6px #0004;border-radius:50%}
+#jfSpaceRange::-moz-range-track{height:3px;background:#ffffff47}
+#jfSpaceRange::-moz-range-thumb{width:13px;height:13px;background:#fff;border:none}
+@media(max-width:640px){
+ #jfSpaceView .jfSpaceBar{max-width:calc(100% - 34px)}
+ .jfSpaceCaption{flex-direction:column;align-items:center;gap:2px}
+ .jfSpaceTitle{max-width:100%}
+ #jfSpaceRange{height:36px}
+ #jfSpaceView .jfSpaceStage{margin-top:54px}
+ #jfSpaceView :is(#jfSpaceClose,#jfSpaceFilters){top:7px;right:8px;width:40px}
+}
+html[data-jf-glass] #jfSpaceView{--space-circle:inset 0 1px 2px #fffe,inset 0 -2px 2px #97e6ff91,inset 0 0 0 1px #ffeaff6b,0 6px 19px #050d254d}
+/* Only the strip under the toolbar is visible above the opaque scene.
+   Keep the original optical pattern at viewport scale, with a small
+   paint area. Opening the directory restores the full wallpaper. */
+html[data-jf-glass] body.jfSpaceActive:not(.jfSpaceFiltersOpen)::before{
+ height:124px;background-size:100vw 100dvh
+}
+html[data-jf-glass] #jfSpaceView :is(.jfSpaceBar button,#jfSpaceClose,#jfSpaceFilters){
+ backdrop-filter:blur(10px) saturate(160%);
+ background:radial-gradient(ellipse at 30% 0,#ffffff4d,transparent 55%),linear-gradient(150deg,#c8edff28,#11264026)
+}
+html[data-jf-glass] #jfSpaceView .jfSpaceCard:not([aria-pressed=true])::after{
+ box-shadow:inset 0 1px 1px #fffc,inset 0 -1px 2px #a0d9ff90,inset 0 0 0 1px #fff3
+}
+html[data-jf-clay] #jfSpaceView{
+ --space-circle:inset 0 3px 4px #fff,inset 0 -5px 8px #a698da63,0 6px 10px #584d8352;
+ color:#382f58
+}
+html[data-jf-clay] .jfSpaceScene{background:linear-gradient(#fcf8ffce,#eeeaffdd),radial-gradient(ellipse at top left,var(--space-a),var(--space-b) 55%,var(--space-c))}
+html[data-jf-clay] #jfSpaceView :is(.jfSpaceBar button,#jfSpaceClose,#jfSpaceFilters){background:#faf6ff;color:#564a83}
+html[data-jf-clay] #jfSpaceView .jfSpaceCard{
+ border-radius:24px;box-shadow:0 0 0 6px #fff7f7,0 2px 0 7px #d4bce8,0 14px 24px #6855845e
+}
+html[data-jf-clay] #jfSpaceView .jfSpaceTitle{text-shadow:none}
+html[data-jf-clay] #jfSpaceRange{accent-color:#7a54ba}
+html[data-jf-clay] #jfSpaceRange::-webkit-slider-runnable-track{background:#8263ac65}
+html[data-jf-clay] #jfSpaceRange::-webkit-slider-thumb{background:#754fbe}
+@media(prefers-reduced-motion:reduce){#jfSpaceView *{transition:none!important}}
+@media(prefers-reduced-transparency:reduce){#jfSpaceView :is(.jfSpaceBar button,#jfSpaceClose,#jfSpaceFilters){backdrop-filter:none!important;background:#292936!important;color:#fff!important}}
+
+/* During rapid stepping keep the coloured specular edges but avoid backdrop
+   passes on every frame. The actual player is never inside this rule. */
+html[data-jf-glass] body.jfSpaceRush>.studioHeader::before,
+html[data-jf-glass] body.jfSpaceRush>.studioHeader :is(.studioSearchWrap,.studioBrandLogoOnly,.studioTools,.studioSort,#jfGlassToggle,#jfClayToggle,#jfSurfaceToggle),
+html[data-jf-glass] body.jfSpaceRush :is(#studioRailToggle,#studioMediaRail,#jfSpaceView button){
+ -webkit-backdrop-filter:none!important;backdrop-filter:none!important
+}
+body.jfSpaceRush #jfSpaceView .jfSpaceCard{transition-duration:105ms,80ms;box-shadow:0 5px 15px #07082625}
+body.jfSpaceRush #jfSpaceView .jfSpaceCard::after{transition:none}
+html[data-jf-glass] body.jfSpaceRush #jfSpaceView .jfSpaceCard:not([aria-pressed=true])::after{box-shadow:none}
+html[data-jf-clay] body.jfSpaceRush #jfSpaceView .jfSpaceCard{box-shadow:0 0 0 6px #fff7f7,0 2px 0 7px #d4bce8,0 7px 12px #6855843e}

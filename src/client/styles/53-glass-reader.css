@@ -3,9 +3,9 @@
 .jfReaderBook{display:contents}
 .jfGlassGlyph{display:none}
 html[data-jf-glass] #jfReader{
-  --jf-desk-shade:linear-gradient(180deg,#060f2442,transparent 16%,transparent 82%,#0b17342b);
-  --jf-reader-edge:radial-gradient(ellipse 49% 66% at -28% 73%,#5b9cbc3d 55%,#80c9ef49 77%,#9ddfff80 78%,transparent 78.4%),
-    radial-gradient(ellipse 50% 84% at 130% 84%,#536ba549 72%,#b0bdff73 83%,transparent 83.5%);
+  --jf-desk-shade:linear-gradient(180deg,#060f2433,#060f2485 17% 82%,#0b17343d);
+  --jf-reader-edge:radial-gradient(ellipse 49% 66% at -28% 73%,#5b9cbc38 55%,#80c9ef33 77%,#9ddfff61 78%,transparent 78.4%),
+    radial-gradient(ellipse 50% 84% at 130% 84%,#536ba538 72%,#b0bdff55 83%,transparent 83.5%);
   background:var(--jf-desk-shade),var(--jf-reader-edge),var(--jf-glass-wallpaper);
 }
 html[data-jf-glass] #jfReader.jfPdfMode:has(#jfPdfNight[aria-pressed=true]){
@@ -20,7 +20,7 @@ html[data-jf-glass] #jfReader .jfPdfVirtualPage{
   box-shadow:0 1px 2px #0610254a,0 10px 32px -8px #02071899,0 0 0 1px #e7f3ff45;
 }
 html[data-jf-glass] #jfReader #jfReadProgressFill{
-  background:linear-gradient(90deg,#76d6f4,#c6ebff);box-shadow:0 0 10px #85ddff73;
+  background:linear-gradient(90deg,#71fbeb,#83ccff 58%,#e4d0ff);box-shadow:0 0 10px #85ddff73;
 }
 
 /* The title and tools are separate lenses, leaving the middle open. */
@@ -30,13 +30,15 @@ html[data-jf-glass] #jfReader .jfReaderHeader{
 }
 html[data-jf-glass] #jfReader :is(.jfReaderBook,.jfReaderTools,#jfReadFooter){
   --jf-reader-light:
+    radial-gradient(65px 10px at var(--jf-shine-x,25%) -2px,rgb(252 255 255 / calc(.68 * (1 - var(--jf-shine-return,0)))),transparent),
+    radial-gradient(65px 10px at 25% -2px,rgb(252 255 255 / calc(.68 * var(--jf-shine-return,0))),transparent),
     radial-gradient(106px 54px at var(--jf-shine-x,25%) var(--jf-shine-y,-32px),rgb(246 252 255 / calc(.259 * (1 - var(--jf-shine-return,0)))),transparent),
     radial-gradient(106px 54px at 25% -32px,rgb(246 252 255 / calc(.259 * var(--jf-shine-return,0))),transparent);
   background:var(--jf-reader-light),var(--jf-glass);
   box-shadow:var(--jf-glass-edge),inset 1px 0 1px #daf7ff42,inset -1px 0 1px #e0ecff3b;
   border:0;border-radius:999px;box-sizing:border-box;
   -webkit-backdrop-filter:blur(14px) saturate(150%);
-  backdrop-filter:blur(5px) saturate(150%) var(--jf-lens,blur(7px));
+  backdrop-filter:blur(3px) saturate(155%) var(--jf-lens,blur(7px));
   color:#f4f8ff;
 }
 html[data-jf-glass] #jfReader .jfReaderBook{
@@ -53,7 +55,8 @@ html[data-jf-glass] #jfReader .jfReadIcon{
   width:38px;height:38px;padding:0;color:#f5f9ff;border-radius:50%;border-color:transparent;
 }
 html[data-jf-glass] #jfReader #jfReadBack{
-  background:#e1f3ff10!important;border-color:#f0faff24!important;
+  background:var(--jf-media-key)!important;border-color:transparent!important;
+  box-shadow:var(--jf-media-key-edge);
 }
 html[data-jf-glass] #jfReader .jfReadIcon svg{
   display:block;width:20px;height:20px;filter:drop-shadow(0 1px 2px #03132e61);

@@ -72,6 +72,8 @@
     "src/client/styles/56-surface.css",
     "src/client/styles/57-web-reading.css",
     "src/client/styles/57-video-compare.css",
+    "src/client/styles/59-clay.css",
+    "src/client/styles/60-space-view.css",
     "src/client/styles/58-accessibility.css"
   ],
   "scripts": [
@@ -92,6 +94,8 @@
     "src/client/scripts/80a-video-compare.js",
     "src/client/scripts/81-starry-night.js",
     "src/client/scripts/82-liquid-glass.js",
+    "src/client/scripts/83-space-view.js",
+    "src/client/scripts/84-space-library.js",
     "src/client/scripts/99e-library-preference.js",
     "src/client/scripts/90-events-and-startup.js",
     "src/client/scripts/95-annotations.js",

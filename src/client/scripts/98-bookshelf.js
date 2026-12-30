@@ -284,6 +284,7 @@ async function jfBooksLoad(force=false,afterWrite=false){
 }
 function jfOpenBooks(mode='books'){
   if(document.body.classList.contains('jfBooksMode')){jfBooksSetMode(mode);return jfBooksWorkspaceReady;}
+  jfSpaceSyncLibrary(false);
   // End the photo workspace before entering Books/Notes. A stale visible
   // toolbar can activate :has(#photoToolbar:not([hidden])) gallery layout rules
   // and leak album tiles into the bookshelf even when the grid is hidden.
