@@ -120,8 +120,8 @@ html[data-jf-clay="on"] :is(#assetFolders,#folderContext,#photoToolbar,.jfPrefer
 html[data-jf-clay="on"] #assetFolders :is(button,.jfFoldIconBtn,.unifiedFolderNew),
 html[data-jf-clay="on"] #folderTiles .unifiedFolderTile>.folderEntry,
 html[data-jf-clay="on"] #photoToolbar :is(button,.photoZoomControl),
-html[data-jf-clay="on"] :is(#jfMediaPreference,#jfBooksPreference,#jfBooksFolders,#jfBooksPager,#creatorPanel) button,
-html[data-jf-clay="on"] :is(#jfBooksMore,.jfBookTagButton,.creatorTag,.jfBooksIconBtn,.jfPrefDragCount) {
+html[data-jf-clay="on"] :is(#jfMediaPreference,#jfBooksPreference,#jfBooksFolders,#creatorPanel) button,
+html[data-jf-clay="on"] :is(#jfShelfRetry,.jfBookTagButton,.creatorTag,.jfBooksIconBtn,.jfPrefDragCount) {
   color:var(--jf-text-dim)!important;background:var(--clay-porcelain)!important;
   border-color:transparent!important;box-shadow:var(--clay-key)!important;
 }
@@ -134,12 +134,12 @@ html[data-jf-clay="on"] #photoToolbar :is(.photoSummary,strong,.photoSelectionBa
 html[data-jf-clay="on"] #creatorPanel :is(.creatorTagGroup,.creatorTag span) {
   color:inherit!important;text-shadow:none!important;
 }
-html[data-jf-clay="on"] :is(#assetFolders,#folderTiles,#photoToolbar,#jfMediaPreference,#jfBooksPreference,#jfBooksFolders,#jfBooksPager,#creatorPanel)
+html[data-jf-clay="on"] :is(#assetFolders,#folderTiles,#photoToolbar,#jfMediaPreference,#jfBooksPreference,#jfBooksFolders,#creatorPanel)
   :is(button,.folderEntry,.creatorTag):enabled:hover,
 html[data-jf-clay="on"] #folderTiles .unifiedFolderTile>.folderEntry:hover {
   background:var(--clay-foam)!important;color:#134452!important;
 }
-html[data-jf-clay="on"] :is(#assetFolders,#photoToolbar,#jfMediaPreference,#jfBooksPreference,#jfBooksFolders,#jfBooksPager,#creatorPanel)
+html[data-jf-clay="on"] :is(#assetFolders,#photoToolbar,#jfMediaPreference,#jfBooksPreference,#jfBooksFolders,#creatorPanel)
   :is(button,.creatorTag):is(.on,.active,.selected,[aria-pressed=true],[aria-current=page]) {
   background:var(--clay-peach)!important;color:#67370b!important;box-shadow:var(--clay-key)!important;
 }
@@ -376,7 +376,7 @@ html[data-jf-clay="on"] #assetView .photoFilmstrip button:is(.on,.active,.curren
 
 /* Reading and note taking. Leave the renderer, user-selected paper, PDF
    night filters, typesetting, and text highlights in their own colour space. */
-html[data-jf-clay="on"] #jfBooksWorkspace :is(.jfBookTileTitle,.jfBookTileInfo,.jfBooksEmpty,.jfBooksCount,.jfBookReadingLabel,.jfBooksCompactHead,.jfWebSource) {
+html[data-jf-clay="on"] #jfBooksWorkspace :is(.jfBookTileTitle,.jfBookTileInfo,.jfBooksEmpty,.jfBookReadingLabel,.jfBooksCompactHead,.jfWebSource) {
   color:var(--jf-text-dim)!important;text-shadow:none!important;
 }
 html[data-jf-clay="on"] #jfBooksGrid .jfBookCover {

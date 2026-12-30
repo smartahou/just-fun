@@ -14,8 +14,25 @@ const jfSpaceViewport=(()=>{
   const number=n=>String(n).padStart(2,'0');
   const palette=['--space-a','--space-b','--space-c'];
 
-  // Static colour wash from a tiny sample of the settled poster. No live
-  // backdrop blur, full-window canvas, video decoder or animation loop.
+  // A white screen, black bars and grey credits have no light colour of
+  // their own. Only chromatic pixels can tint the theme's base lighting.
+  // Sample three bands once per settled poster, never during a drag.
+  function tint(pixels,band){
+    const sum=[0,0,0];
+    let total=0;
+    for(let y=0;y<9;y++)for(let x=band*4;x<band*4+4;x++){
+      const i=(y*12+x)*4;
+      const r=pixels[i],g=pixels[i+1],b=pixels[i+2];
+      const chroma=Math.max(r,g,b)-Math.min(r,g,b);
+      const weight=Math.max(0,chroma-22)*pixels[i+3]/255;
+      if(!weight)continue;
+      total+=weight;
+      sum[0]+=r*weight;sum[1]+=g*weight;sum[2]+=b*weight;
+    }
+    if(!total)return 'transparent';
+    const opacity=Math.min(.23,total/(36*325)).toFixed(3);
+    return 'rgba('+sum.map(value=>Math.round(value/total)).join(',')+','+opacity+')';
+  }
   function wash(){
     settle=0;
     const card=cards.get(key()), img=card?.querySelector('img');
@@ -26,15 +43,12 @@ const jfSpaceViewport=(()=>{
     if(!card.tones){
       try{
         const canvas=document.createElement('canvas');
-        canvas.width=3;canvas.height=1;
+        canvas.width=12;canvas.height=9;
         const ctx=canvas.getContext('2d');
-        ctx.drawImage(img,0,0,3,1);
-        const rgb=ctx.getImageData(0,0,3,1).data;
-        card.tones=palette.map((_,i)=>{
-          const c=rgb.slice(4*i,4*i+3).map(x=>Math.round(x*.42+14));
-          return 'rgb('+c.join(',')+')';
-        });
-      }catch{card.tones=['#2c3949','#152233','#253e42'];}
+        ctx.drawImage(img,0,0,12,9);
+        const pixels=ctx.getImageData(0,0,12,9).data;
+        card.tones=palette.map((_,i)=>tint(pixels,i));
+      }catch{card.tones=palette.map(()=>'transparent');}
     }
     palette.forEach((prop,i)=>host.style.setProperty(prop,card.tones[i]));
   }

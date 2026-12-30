@@ -74,6 +74,7 @@
     "src/client/styles/57-video-compare.css",
     "src/client/styles/59-clay.css",
     "src/client/styles/60-space-view.css",
+    "src/client/styles/61-toolbar-spacing.css",
     "src/client/styles/58-accessibility.css"
   ],
   "scripts": [
@@ -102,6 +103,7 @@
     "src/client/scripts/96-ai-preparation.js",
     "src/client/scripts/97-ai-learning.js",
     "src/client/scripts/98-bookshelf.js",
+    "src/client/scripts/98-shelf-window.js",
     "src/client/scripts/98f-book-export.js",
     "src/client/scripts/98g-web-import.js",
     "src/client/scripts/98a-txt-presentation.js",

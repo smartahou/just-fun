@@ -24,7 +24,6 @@ body.jfBooksMode #jfBooksWorkspace{display:block!important}
 .jfBooksFolder{border-radius:10px;padding:8px 13px;white-space:nowrap;border:1px solid #aed5e214;color:#8c9faa;font-size:12px;background:#aabac40a;cursor:pointer;flex:none}
 .jfBooksFolder:hover{color:#d3eceb;background:#accacf16}
 .jfBooksFolder.selected{border-color:#8be4d84c;color:#b5f6e8;background:#80d6ca18}
-.jfBooksCount{font-size:11px;color:#8499a6;letter-spacing:.05em;margin:0 0 19px}
 .jfBooksGrid{display:grid;grid-template-columns:repeat(auto-fill,minmax(155px,1fr));gap:clamp(17px,2.5vw,34px) clamp(16px,2vw,32px)}
 .jfBookTile{min-width:0;display:flex;flex-direction:column;gap:7px;text-align:left;color:inherit;background:transparent;border:0;padding:0;cursor:pointer}
 .jfBookCover{position:relative;display:flex;flex-direction:column;justify-content:space-between;gap:12px;width:100%;aspect-ratio:.74;border-radius:6px 11px 11px 6px;padding:18px 14px 14px 18px;box-sizing:border-box;overflow:hidden;color:#eefafa;background:linear-gradient(130deg,hsla(var(--jf-book-hue),23%,43%,.87),hsla(var(--jf-book-hue),30%,14%,.9) 63%,#091018);box-shadow:inset 3px 0 #ffffff27,inset 7px 0 #090b1280,inset 0 1px #ffffff42,0 9px 25px #0006;border:1px solid #ffffff20;transition:transform .24s cubic-bezier(.2,.8,.2,1),box-shadow .24s}
@@ -35,8 +34,6 @@ body.jfBooksMode #jfBooksWorkspace{display:block!important}
 .jfBookCoverFormat{align-self:flex-start;color:#d6e7e9a8;letter-spacing:.17em;font-size:9px;font-weight:650}
 .jfBookTileTitle{color:#d5e1e8;font-size:13px;line-height:1.4;margin-top:7px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;width:100%}
 .jfBookTileInfo{color:#6f8794;font-size:11px}
-.jfBooksMore{display:block;border:1px solid #abcbd43a;background:#ffffff0d;color:#afcbd4;border-radius:11px;margin:32px auto;padding:10px 24px;cursor:pointer}
-.jfBooksMore[hidden]{display:none!important}
 .jfBooksEmpty{display:flex;flex-direction:column;align-items:center;gap:14px;padding:70px 10px;color:#839bac;text-align:center}
 .jfBooksEmpty[hidden]{display:none!important}
 .jfBooksEmpty svg{width:64px;height:64px;color:#719a9b;opacity:.6;margin-bottom:4px}.jfBooksEmpty strong{color:#d3e4eb;font-size:17px;font-weight:500}.jfBooksEmpty span{font-size:12px}
@@ -80,7 +77,6 @@ body.jfBooksMode .jfBookCover{border-radius:5px 9px 9px 5px}
 .jfBookCoverImage{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;object-position:center top;background:#e9e7e2;z-index:1}
 .jfBookCover:has(.jfBookCoverImage) .jfBookCoverText,.jfBookCover:has(.jfBookCoverImage) .jfBookCoverLine,.jfBookCover:has(.jfBookCoverImage) .jfBookCoverFormat{visibility:hidden}
 .jfBookCover:has(.jfBookCoverImage) .jfBookReadingLabel,.jfBookCover:has(.jfBookCoverImage) .jfBookReadingTrack{z-index:2}
-.jfBooksCount:empty{display:none}
 
 body.jfBooksMode .jfBookTileInfo{display:none}
 .jfBooksFolders[hidden]{display:none!important}
@@ -237,14 +233,17 @@ html[data-jf-glass] .jfBookExportButton{background:var(--jf-glass);box-shadow:va
   #jfWebImport:hover svg path:last-child{transform:rotate(90deg) scale(1.14)}
 }
 
-#jfBooksPager:not([hidden]){position:sticky;bottom:calc(18px + env(safe-area-inset-bottom,0px));z-index:5;display:flex;align-items:center;gap:5px;width:max-content;margin:26px auto 0;padding:4px;border:1px solid #d5eaff55;border-radius:30px;color:#eaf4ff;background:#14253edb;backdrop-filter:blur(18px) saturate(145%);box-shadow:inset 0 1px 2px #fff3,0 6px 20px #08142855;font:500 14px system-ui;font-variant-numeric:tabular-nums}
-#jfBooksPager button,#jfBooksPager input{border-radius:24px;color:inherit;background:transparent;border:0;height:36px;width:36px;display:grid;place-items:center;transition:background .18s}
-#jfBooksPager button:not(:disabled){cursor:pointer}
-#jfBooksPager button:not(:disabled):hover{background:#fff2}
-#jfBooksPager button:disabled{opacity:.35}
 .jfBooksFolder.jfFolderStep{display:grid;place-items:center;padding:6px 9px}
 .jfBooksFolder.jfFolderStep:disabled{opacity:.4;cursor:default}
-.jfFolderStep svg,#jfBooksPager svg{width:18px;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
-#jfBooksPager input{appearance:textfield;background:#070f233d;width:4em;text-align:center;font:inherit;color:white;padding:0}
-#jfBooksPager input::-webkit-inner-spin-button,#jfBooksPager input::-webkit-outer-spin-button{appearance:none;margin:0}
-#jfBooksPager span{padding-inline:2px 6px}
+.jfFolderStep svg{width:18px;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
+
+/* Keep the responsive grid columns. Use a stable vertical scroll extent,
+   including while a distant slice is in flight. */
+#jfBooksGrid.jfShelfWindow{position:relative;overflow-anchor:none}
+#jfBooksGrid.jfShelfWindow>:is(.jfBookTileWrap,.jfShelfPlaceholder){position:absolute;inset-inline:0}
+.jfShelfPlaceholder{aspect-ratio:.74;border-radius:6px 10px 10px 6px;pointer-events:none;background:currentColor;opacity:.065}
+#jfShelfRetry:not([hidden]){
+  position:fixed;bottom:max(24px,env(safe-area-inset-bottom));left:50%;transform:translateX(-50%);
+  z-index:12;border:1px solid var(--jf-line);color:var(--jf-text);background:var(--jf-surface);
+  border-radius:24px;box-shadow:var(--jf-shadow-pop);padding:10px 20px;cursor:pointer
+}

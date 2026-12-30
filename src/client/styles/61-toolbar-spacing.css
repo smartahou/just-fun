@@ -1,0 +1,21 @@
+/* Keep the original hit rectangles and translation pitch, including the
+   fractional widths on narrow screens. Only the illuminated area contracts.
+   A transparent border also moves each inset highlight to the new rim. */
+@media (forced-colors:none){
+  .studioHeader .studioActions{
+    --jf-key-gutter:clamp(2px,calc((var(--jf-action-width) - 36px) / 2),3px);
+    --jf-key-inset:clamp(0px,calc((40px - var(--jf-action-width)) / 2),5px);
+  }
+  /* The old text button reserves 12px per side, which would widen the
+     icon button when ten controls share a 320px viewport. */
+  .studioHeader .studioTools>#creatorToggle{padding-inline:calc(12px - var(--jf-key-gutter))!important}
+  html body>.studioHeader .studioActions :is(.studioTools,.studioSort)>:is(button,#jfSpaceToggle),
+  html body>.studioHeader .studioActions .studioTools>button#jfSpaceToggle[aria-pressed=true],
+  .studioHeader .studioActions :is(.studioTools,.studioSort)::before{
+    box-sizing:border-box;
+    border:solid transparent!important;
+    border-width:var(--jf-key-inset) var(--jf-key-gutter)!important;
+    background-clip:padding-box!important;
+    background-origin:padding-box!important;
+  }
+}

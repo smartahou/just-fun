@@ -35,19 +35,46 @@ body.jfSpaceActive:not(.jfSpaceFiltersOpen)>:is(#jfMediaPreference,#assetFolders
 body>.studioHeader .studioActions #jfSpaceToggle[aria-pressed=true]{
  color:var(--jf-amber)!important;background:var(--jf-amber-soft)!important;box-shadow:var(--jf-glass-rim)!important
 }
+/* A single stationary background runs under both the controls and posters.
+   Keep the host out of its own stacking context so the fixed negative layer
+   also sits behind the folder strip when it is expanded. */
+html body.jfSpaceActive{background:transparent!important}
+html[data-jf-glass] body.jfSpaceActive::before,
+html body.jfSpaceActive>.studioHeader::before{content:none}
+html body.jfSpaceActive>.studioHeader{
+ background:transparent!important;box-shadow:none!important;border-color:transparent!important;
+ backdrop-filter:none!important;-webkit-backdrop-filter:none!important
+}
 #jfSpaceView{
- margin:0 auto;position:relative;isolation:isolate;outline-offset:-3px;
- --space-a:#324451;--space-b:#2c3845;--space-c:#344347;
+ margin:0 auto;position:relative;
+ --space-a:transparent;--space-b:transparent;--space-c:transparent;
+ --space-room:
+  radial-gradient(ellipse 75% 84% at 48% 39%,#26354b,transparent 93%),
+  linear-gradient(145deg,#101826,#080c15 92%);
  --space-circle:inset 0 0 0 1px #ffffff45;
  --space-pad:clamp(12px,2.2vw,30px);color:#f9fafc
 }
+#jfSpaceView::before{
+ content:"";position:fixed;inset:0;z-index:-1;pointer-events:none;
+ background:
+  var(--space-diffuser,linear-gradient(transparent,transparent)),
+  radial-gradient(ellipse 60% 74% at 7% 52%,var(--space-a),transparent),
+  radial-gradient(ellipse 58% 53% at 50% 69%,var(--space-b),transparent),
+  radial-gradient(ellipse 60% 74% at 93% 54%,var(--space-c),transparent),
+  var(--space-room)
+}
+/* Folders can scroll under the sticky controls. Feather the shade below
+   the buttons rather than cutting a hard stripe across the room. */
+html body.jfSpaceActive.jfSpaceFiltersOpen>.studioHeader::before{
+ content:"";position:absolute;inset:0 0 -14px;z-index:-1;pointer-events:none;
+ background:linear-gradient(var(--space-header,#101623) 4%,transparent 100%);
+ mask-image:none;backdrop-filter:none;-webkit-backdrop-filter:none
+}
+html[data-jf-clay] body.jfSpaceActive{--space-header:#e9edff}
 .jfSpaceScene{
  position:relative;display:flex;flex-direction:column;overflow:hidden;isolation:isolate;
  height:clamp(320px,calc(100dvh - var(--space-top,180px)),1100px);
- padding-bottom:max(9px,env(safe-area-inset-bottom));box-sizing:border-box;
- background:radial-gradient(ellipse 77% 92% at 0 0,var(--space-a),transparent),
-  radial-gradient(ellipse 69% 93% at 100% 95%,var(--space-c),transparent),
-  linear-gradient(155deg,#17232f,var(--space-b))
+ padding-bottom:max(9px,env(safe-area-inset-bottom));box-sizing:border-box
 }
 #jfSpaceView.jfSpaceSelecting .jfSpaceScene{margin-bottom:78px}
 .jfSpaceStage{
@@ -108,6 +135,12 @@ body>.studioHeader .studioActions #jfSpaceToggle[aria-pressed=true]{
 #jfSpaceView #jfSpaceFilters[aria-expanded=true]{background:#ffe3ab;color:#513019}
 #jfSpaceView :is(.jfSpaceBar button,#jfSpaceClose,#jfSpaceFilters):hover{background:#ffffff38}
 #jfSpaceView :is(.jfSpaceBar button,#jfSpaceClose,#jfSpaceFilters):active{transform:scale(.9)}
+/* The section takes keyboard focus on entry and after playback. Indicate
+   the active poster instead of drawing a frame around the viewport. */
+@media(forced-colors:none){
+ #jfSpaceView:focus-visible:has(.jfSpaceCard){outline:none!important}
+}
+#jfSpaceView:focus-visible .jfSpaceCard[data-hop="0"],
 #jfSpaceView button:focus-visible,#jfSpaceRange:focus-visible{outline:2px solid #ffe4ad}
 #jfSpaceView button svg{width:21px;height:21px;fill:none;stroke:currentColor;stroke-width:1.6;stroke-linecap:round;stroke-linejoin:round}
 .jfSpaceCaption{display:flex;min-width:0;align-items:baseline;gap:16px;text-shadow:0 2px 6px #03092055}
@@ -129,12 +162,13 @@ body>.studioHeader .studioActions #jfSpaceToggle[aria-pressed=true]{
  #jfSpaceView .jfSpaceStage{margin-top:54px}
  #jfSpaceView :is(#jfSpaceClose,#jfSpaceFilters){top:7px;right:8px;width:40px}
 }
-html[data-jf-glass] #jfSpaceView{--space-circle:inset 0 1px 2px #fffe,inset 0 -2px 2px #97e6ff91,inset 0 0 0 1px #ffeaff6b,0 6px 19px #050d254d}
-/* Only the strip under the toolbar is visible above the opaque scene.
-   Keep the original optical pattern at viewport scale, with a small
-   paint area. Opening the directory restores the full wallpaper. */
-html[data-jf-glass] body.jfSpaceActive:not(.jfSpaceFiltersOpen)::before{
- height:124px;background-size:100vw 100dvh
+html[data-jf-glass] #jfSpaceView{
+ --space-room:
+  radial-gradient(ellipse 62% 84% at 0 -14%,#167298c4,transparent 92%),
+  radial-gradient(ellipse 62% 76% at 102% -8%,#98478999,transparent 92%),
+  radial-gradient(ellipse 78% 89% at 51% -12%,#373888,transparent 95%),
+  linear-gradient(160deg,#14284e,#10142b 70%,#111d39);
+ --space-circle:inset 0 1px 2px #fffe,inset 0 -2px 2px #97e6ff91,inset 0 0 0 1px #ffeaff6b,0 6px 19px #050d254d
 }
 html[data-jf-glass] #jfSpaceView :is(.jfSpaceBar button,#jfSpaceClose,#jfSpaceFilters){
  backdrop-filter:blur(10px) saturate(160%);
@@ -144,15 +178,16 @@ html[data-jf-glass] #jfSpaceView .jfSpaceCard:not([aria-pressed=true])::after{
  box-shadow:inset 0 1px 1px #fffc,inset 0 -1px 2px #a0d9ff90,inset 0 0 0 1px #fff3
 }
 html[data-jf-clay] #jfSpaceView{
+ --space-room:var(--clay-desk,#edf0ff);
+ --space-diffuser:linear-gradient(#fafaff21,#f5f1ff59);
  --space-circle:inset 0 3px 4px #fff,inset 0 -5px 8px #a698da63,0 6px 10px #584d8352;
  color:#382f58
 }
-html[data-jf-clay] .jfSpaceScene{background:linear-gradient(#fcf8ffce,#eeeaffdd),radial-gradient(ellipse at top left,var(--space-a),var(--space-b) 55%,var(--space-c))}
 html[data-jf-clay] #jfSpaceView :is(.jfSpaceBar button,#jfSpaceClose,#jfSpaceFilters){background:#faf6ff;color:#564a83}
 html[data-jf-clay] #jfSpaceView .jfSpaceCard{
  border-radius:24px;box-shadow:0 0 0 6px #fff7f7,0 2px 0 7px #d4bce8,0 14px 24px #6855845e
 }
-html[data-jf-clay] #jfSpaceView .jfSpaceTitle{text-shadow:none}
+html[data-jf-clay] #jfSpaceView .jfSpaceCaption{text-shadow:none}
 html[data-jf-clay] #jfSpaceRange{accent-color:#7a54ba}
 html[data-jf-clay] #jfSpaceRange::-webkit-slider-runnable-track{background:#8263ac65}
 html[data-jf-clay] #jfSpaceRange::-webkit-slider-thumb{background:#754fbe}
@@ -161,7 +196,6 @@ html[data-jf-clay] #jfSpaceRange::-webkit-slider-thumb{background:#754fbe}
 
 /* During rapid stepping keep the coloured specular edges but avoid backdrop
    passes on every frame. The actual player is never inside this rule. */
-html[data-jf-glass] body.jfSpaceRush>.studioHeader::before,
 html[data-jf-glass] body.jfSpaceRush>.studioHeader :is(.studioSearchWrap,.studioBrandLogoOnly,.studioTools,.studioSort,#jfGlassToggle,#jfClayToggle,#jfSurfaceToggle),
 html[data-jf-glass] body.jfSpaceRush :is(#studioRailToggle,#studioMediaRail,#jfSpaceView button){
  -webkit-backdrop-filter:none!important;backdrop-filter:none!important

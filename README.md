@@ -10,7 +10,9 @@ https://github.com/user-attachments/assets/783f078f-68bd-406c-877d-fa8b89fae601
 
 58 秒 · [1080p 原片](assets/demo/just-fun-trailer.mp4) · [720p 轻量版](assets/demo/just-fun-preview.mp4) · [用宣传片开发和测试](assets/demo/README.md)
 
-**当前版本：v7.257.0 / Current version: v7.257.0** · 持续迭代 / Actively evolving
+**当前版本：v7.258.0 / Current version: v7.258.0** · 持续迭代 / Actively evolving
+
+**v7.258 · 连续书架与空间选片**　书架可以一路滚到底，也可以直接拖滚动条找书。打开书再返回，接着从原处浏览。大书架只加载附近的书卡，搜索、目录和标签仍覆盖全部书籍。空间选片的顶栏和封面共用背景，黑白封面保留主题底色，工具栏相邻的选中按钮也留出了间距。[验证记录](GOVERNANCE-CHECKPOINT-v7.258.md)。
 
 **v7.257 · 空间选片、液态玻璃与黏土立体**　在视频库点「T」左侧的三张画框，左右滑动、滚轮或方向键翻片，拖底部滑条可直达远处。点中间的封面播放，退出播放回到当前影片，再按 Esc 回到原列表。左上角可以展开目录和标签。顶部水滴和彩色黏土按钮切换材质，再点当前材质恢复默认。只记住材质，空间选片仅本次使用。[验证记录](GOVERNANCE-CHECKPOINT-v7.257.md)。
 

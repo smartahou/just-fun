@@ -346,13 +346,18 @@ async function jfBookShelfResponse(params,local){
   if(view==='duel')return {ok:true,books:rows.map(b=>({id:b.id,title:b.title,preference:index.entries[b.id]}))};
   const pages=Math.max(1,Math.ceil(rows.length/pageSize));
   const page=Math.max(1,Math.min(pages,Math.floor(Number(params.get('page'))||1)));
-  const slice=rows.slice((page-1)*pageSize,page*pageSize);
+  // The shelf can center the same bounded read anywhere in the result
+  // set. Keep the numbered API for existing clients.
+  const requested=Number(params.get('start'));
+  const start=params.has('start')&&Number.isSafeInteger(requested)
+    ?Math.max(0,Math.min(rows.length-pageSize,requested)):(page-1)*pageSize;
+  const slice=rows.slice(start,start+pageSize);
   await jfBookVerifyVisible(slice);
   const folderPage=Math.max(1,Math.min(Math.ceil(index.folders.length/80),Math.floor(Number(params.get('dirs'))||1)));
   const folders=index.folders.slice((folderPage-1)*80,folderPage*80);
   const active=params.get('folder');
   if(active&&active!=='all'&&index.folders.includes(active)&&!folders.includes(active))folders.unshift(active);
-  return {...common,paged:true,page,pages,pageSize,matches:rows.length,folders,folderPage,folderCount:index.folders.length,
+  return {...common,paged:true,start,page:Math.floor(start/pageSize)+1,pages,pageSize,matches:rows.length,folders,folderPage,folderCount:index.folders.length,
     hosts:index.hosts,tagCounts:index.tagCounts,hasPdf:index.hasPdf,
     books:slice.map(b=>({...detail(b),edition:index.numbers.get(b.id)}))};
 }

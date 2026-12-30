@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Isolated large-shelf regression. --large also crosses the old 50,000 entry ceiling."""
 import json
-import math
+import os
 import pathlib
 import sqlite3
 import sys
@@ -14,6 +14,40 @@ from playwright.sync_api import sync_playwright, expect
 from isolated import BUILD, launch, stop, urlopen
 
 
+CHROMIUM = os.getenv('CHROMIUM', '/usr/bin/chromium')
+
+
+def check_window(page, grid):
+    page.wait_for_function('!jfBooksLoading')
+    ids = grid.evaluate_all('tiles=>tiles.map(t=>t.parentElement.dataset.jfBookRank)')
+    print('mounted',len(ids),'tiles at width',page.viewport_size['width'],flush=True)
+    assert 0 < len(ids) <= 120 and all(ids) and len(set(ids)) == len(ids), len(ids)
+    expect(page.locator('#jfBooksPager:visible, #jfBooksMore:visible, [aria-label="书架页码"]:visible')).to_have_count(0)
+
+
+def cross_batch(page, grid, ranked=False):
+    # Measure the first two rows after reflow. The target tiles need not be
+    # mounted until the scrollbar reaches them. Both sides of the initial
+    # 120-book response must appear together without having to click a pager.
+    page.evaluate("""async()=>{
+      await new Promise(requestAnimationFrame);
+      await new Promise(requestAnimationFrame);
+      const tiles=[...document.querySelectorAll('#jfBooksGrid .jfBookTileWrap')];
+      const first=tiles[0].getBoundingClientRect();
+      const cols=tiles.findIndex(t=>t.getBoundingClientRect().top>first.top+1);
+      if(cols<1)throw Error('Bookshelf did not render two rows');
+      const stride=tiles[cols].getBoundingClientRect().top-first.top;
+      const row=(Math.floor(119/cols)+Math.floor(120/cols))/2;
+      const top=scrollY+first.top+stride*row+(first.height-innerHeight)/2;
+      window.scrollTo({top,behavior:'instant'});
+    }""")
+    # Pinning the last volume at the top shifts all earlier volumes by one.
+    for number in (119, 120) if ranked else (120, 121):
+        tile = page.locator(f'#jfBooksGrid .jfBookTile[title="Volume-{number:06}.txt"]')
+        expect(tile).to_be_in_viewport(timeout=15000)
+    check_window(page, grid)
+
+
 def check_shelf(page, base, count):
     errors = []
     page.on('pageerror', lambda e: errors.append(str(e)))
@@ -21,64 +55,106 @@ def check_shelf(page, base, count):
     page.locator('#studioRailToggle').click()
     page.locator('[data-media-kind=books]').click()
     grid = page.locator('#jfBooksGrid .jfBookTile')
-    pager = page.locator('#jfBooksPager')
-    expect(grid).to_have_count(120, timeout=30000)
-    expect(pager).to_be_visible()
-    first_id = grid.first.locator('..').get_attribute('data-jf-book-rank')
+    first = page.locator('#jfBooksGrid .jfBookTile[title="Volume-000001.txt"]')
+    last = page.locator(f'#jfBooksGrid .jfBookTile[title="Volume-{count:06}.txt"]')
+    expect(first).to_be_in_viewport(timeout=30000)
+    check_window(page, grid)
+    first_id = first.locator('..').get_attribute('data-jf-book-rank')
     page.evaluate('''async id=>{
       const note={id:'test',quotes:[{bookId:id,chapter:0,text:'Example'}]};
       jfDeskWorkspace.notes.push(note);
-      await jfShelfLoadReferences();
-      jfDeskWorkspace.notes.pop();
+      try { await jfShelfLoadReferences(); }
+      finally { jfDeskWorkspace.notes.pop(); }
     }''',first_id)
-    pages = math.ceil(count / 120)
-    expect(pager.locator('span')).to_have_text('/ '+str(pages))
-    pager.locator('input').fill(str(pages))
-    pager.locator('input').press('Enter')
-    expect(grid).to_have_count(count % 120 or 120)
-    expect(grid.last).to_have_attribute('title', f'Volume-{count:06}.txt')
+    cross_batch(page, grid)
+
+    # A single scrollbar jump should reach the last book, including --large.
+    reads = []
+    def track(request):
+        if '/api/books?view=shelf' in request.url:
+            reads.append(request.url)
+    page.on('request', track)
+    page.evaluate("window.scrollTo({top:document.documentElement.scrollHeight,behavior:'instant'})")
+    expect(last).to_be_in_viewport(timeout=15000)
+    expect(first).to_have_count(0)
+    check_window(page, grid)
+    page.remove_listener('request', track)
+    assert len(reads)==1 and 'start='+str(count-120) in reads[0], reads
+    print('PASS direct end, one read',flush=True)
     assert page.evaluate('id=>!!jfShelfLookup(id)',first_id)
-    last_id = grid.last.locator('..').get_attribute('data-jf-book-rank')
-    grid.last.click()
-    page.wait_for_function("jfDeskBook && !jfReader.hidden && jfDeskOutline && !jfDeskRestoring")
+    last_id = last.locator('..').get_attribute('data-jf-book-rank')
+    last.click()
+    expect(page.locator('#jfReadCenter:not(.jf-reading-opening) #jfReadText')).to_contain_text(
+        f'Test chapter {count}', timeout=15000)
     page.locator('#jfReadBack').click()
-    page.wait_for_function("jfReader.hidden")
-    expect(pager.locator('input')).to_have_value(str(pages))
-    page.wait_for_function('id=>!!jfDeskWorkspace.progress[id]',arg=last_id)
-    # One tag on the last page must appear in the global filter on the first.
-    page.evaluate("""async id=>{
-      await jfPrefPost({action:'tags',kind:'books',tag:'来自末页',ids:[id],add:true});
-      await jfBooksLoad(false,true)
-    }""", last_id)
-    pager.locator('input').fill('1')
-    pager.locator('input').press('Enter')
-    expect(grid).to_have_count(120)
-    page.locator('#jfBooksPreference .jfPrefChips button').filter(has_text='来自末页').click()
+    expect(page.locator('#jfReader')).to_be_hidden()
+    expect(last).to_be_in_viewport()
+    expect(last.locator('.jfBookReadingLabel')).to_have_count(1)
+    # One tag on the final book must be available even after it leaves the DOM.
+    last.locator('..').locator('.jfBookTagButton').click()
+    dialog = page.locator('dialog.jfPrefDialog[open]')
+    dialog.locator('form input').fill('来自末页')
+    dialog.locator('form input').press('Enter')
+    tag = page.locator('#jfBooksPreference .jfPrefChips button').filter(has_text='来自末页')
+    expect(tag).to_have_count(1, timeout=15000)
+    dialog.locator('header button').click()
+    page.evaluate("window.scrollTo({top:0,behavior:'instant'})")
+    expect(first).to_be_in_viewport(timeout=15000)
+    expect(last).to_have_count(0)
+    tag.click()
     expect(grid).to_have_count(1)
     assert grid.first.locator('..').get_attribute('data-jf-book-rank') == last_id
-    expect(pager).to_be_hidden()
+    check_window(page, grid)
     page.locator('#jfBooksPreference [aria-pressed=true]').click()
-    expect(grid).to_have_count(120)
+    expect(first).to_be_in_viewport()
+    # Narrow a deep shelf to another long list. Measuring the new grid at
+    # the previous scroll offset would request its tail before returning home.
+    page.evaluate("window.scrollTo({top:document.documentElement.scrollHeight,behavior:'instant'})")
+    expect(last).to_be_in_viewport(timeout=15000)
+    reads.clear()
+    page.on('request', track)
+    page.evaluate("""()=>{
+      const input=document.getElementById('jfBooksSearch');
+      input.value='Volume-000';
+      input.dispatchEvent(new Event('input',{bubbles:true}));
+    }""")
+    expect(first).to_be_in_viewport(timeout=15000)
+    page.wait_for_function('!jfBooksLoading')
+    page.remove_listener('request', track)
+    assert len([u for u in reads if 'q=Volume-000' in u])==1, reads
+    print('PASS deep shelf search, one read',flush=True)
+    page.locator('#jfBooksSearch').fill('')
+    page.wait_for_function("!jfBooksLoading && jfShelfPage.matches===jfShelfPage.total")
+    # Changing folders must discard cached neighbours from the old result set.
+    page.locator('#jfBooksFolders [title="Group 02"]').click()
+    expect(grid.first).to_have_attribute('title', 'Volume-000002.txt')
+    check_window(page, grid)
+    assert grid.evaluate_all("tiles=>tiles.every(t=>Number(t.title.slice(7,13))%84===2)")
+    page.locator('#jfBooksFolders [title="全部目录"]').click()
+    expect(first).to_be_in_viewport()
     # Rapid filters during an outstanding request must display only the last one.
     search = page.locator('#jfBooksSearch')
     page.evaluate("""()=>{
       const old=window.fetch;
       window.fetch=async (...args)=>{
-        if(String(args[0]).includes('q=Volume-000001'))await new Promise(r=>setTimeout(r,400));
+        if(String(args[0]).includes('q=Volume-000001')){
+          window.fetch=old;
+          await new Promise(resolve=>{window.releaseTestSearch=resolve});
+        }
         return old(...args);
       }
     }""")
     search.fill('Volume-000001')
-    page.wait_for_function('jfBooksLoading')
+    page.wait_for_function('!!window.releaseTestSearch')
     search.fill(f'Volume-{count:06}')
+    page.evaluate('window.releaseTestSearch();delete window.releaseTestSearch')
     expect(grid).to_have_count(1)
     expect(grid.first).to_have_attribute('title', f'Volume-{count:06}.txt')
+    # Rank a result that would normally be far outside the mounted range.
+    with page.expect_response('**/api/library-preference'):
+        last.locator('..').locator('[data-jf-pref-top]').click()
     search.fill('')
-    expect(grid).to_have_count(120)
-    page.evaluate("""async id=>{
-      jfPrefSort.books=true;
-      await jfPrefCommitOrder({action:'top',kind:'books',moved:id})
-    }""", last_id)
+    expect(first).to_be_in_viewport(timeout=15000)
     expect(grid.first).to_have_attribute('title', f'Volume-{count:06}.txt')
     pairs, votes = [], []
     def received(response):
@@ -87,7 +163,7 @@ def check_shelf(page, base, count):
         if response.url.endswith('/api/library-preference'):
             votes.append(response)
     page.on('response', received)
-    page.evaluate("jfPrefDuel('books')")
+    page.locator('#jfStartDuel').click()
     duel = page.locator('.jfDuelDialog')
     progress = duel.locator('.jfDuelCoverageText')
     expected = ' / '+str(count)
@@ -110,10 +186,8 @@ def check_shelf(page, base, count):
     expect(duel).to_have_count(0)
     page.wait_for_function('!jfBooksLoading')
     page.set_viewport_size({'width':390,'height':844})
-    expect(pager).to_be_in_viewport(ratio=.98)
-    pager.locator('button').last.click()
-    expect(pager.locator('input')).to_have_value('2')
-    page.wait_for_function("jfShelfPage.page===2&&!jfBooksLoading")
+    expect(grid.first).to_be_in_viewport()
+    cross_batch(page, grid, ranked=True)
     assert page.evaluate("document.documentElement.scrollWidth<=innerWidth")
     assert not errors, errors
     return last_id
@@ -149,17 +223,18 @@ def check_replacement_and_pdf():
                 assert err.code==409,err
             assert source.read_bytes()==b'Replacement from a different window'
             with sync_playwright() as pw:
-                browser = pw.chromium.launch(executable_path='/usr/bin/chromium',args=['--no-sandbox'])
+                browser = pw.chromium.launch(executable_path=CHROMIUM,args=['--no-sandbox'])
                 try:
                     page = browser.new_page(viewport={'width':390,'height':844},has_touch=True)
                     page.goto(base,wait_until='domcontentloaded')
                     page.locator('#studioRailToggle').click()
                     page.locator('[data-media-kind=books]').click()
                     grid = page.locator('#jfBooksGrid .jfBookTile')
-                    expect(grid).to_have_count(120)
+                    expect(grid.first).to_be_visible()
+                    check_window(page, grid)
                     page.locator('#jfBooksSearch').fill('Manual-')
                     expect(grid).to_have_count(2)
-                    page.evaluate("jfPrefDuel('books')")
+                    page.locator('#jfStartDuel').click()
                     expect(page.locator('.jfDuelCoverageText')).to_have_text('已参与 0 / 2')
                     expect(page.locator('.jfDuelItem .jfBookCoverImage')).to_have_count(2, timeout=15000)
                     page.locator('.jfDuelDialog header button').click()
@@ -246,7 +321,7 @@ def exercise():
                 assert len(result['folders'])==80 and len(query(dirs=2)[0]['folders'])==4
                 if not attempt:
                     with sync_playwright() as pw:
-                        browser = pw.chromium.launch(executable_path='/usr/bin/chromium',args=['--no-sandbox'])
+                        browser = pw.chromium.launch(executable_path=CHROMIUM,args=['--no-sandbox'])
                         try:
                             last_id = check_shelf(browser.new_page(viewport={'width':1360,'height':800}),base,count)
                         finally:
@@ -275,7 +350,7 @@ def exercise():
                 path.write_bytes(saved+b'new bytes')
             if attempt==1:
                 cache.write_bytes(b'corrupt derived index')
-    print('PASS bounded shelf, paging, global tags, ranking, duel, rapid search, restart and corrupt-cache fallback')
+    print('PASS continuous shelf, direct jump, folders, global tags, ranking, duel, rapid search, restart and corrupt-cache fallback')
 
 
 if __name__=='__main__':
