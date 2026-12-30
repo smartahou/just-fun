@@ -1147,6 +1147,10 @@ function syncUnifiedControls() {
   document.querySelector('#unifiedDelete').disabled=count===0;
   document.querySelector('#unifiedFavorite').disabled=count===0;
   document.querySelector('#unifiedMove').disabled=count===0;
+  const compare=document.querySelector('#jfCompareVideos');
+  compare.hidden=libraryMode!=='video';
+  compare.disabled=count!==2;
+  compare.title=count===2?'对比影片':'选择两部视频进行对比';
   const extract=document.querySelector('#unifiedExtractAudio');
   if(extract){extract.hidden=libraryMode!=='video';extract.disabled=libraryMode!=='video'||!count||jfBatchAudioRunning;
     extract.textContent=jfBatchAudioRunning?'正在提取音轨…':'提取音轨';}

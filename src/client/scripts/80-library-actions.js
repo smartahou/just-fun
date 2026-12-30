@@ -597,7 +597,7 @@ document.addEventListener('pointerdown',event=>{
   if(!event.target.closest('#unifiedContext,[data-media-more]'))hideUnifiedContext();
 });
 document.addEventListener('keydown',event=>{
-  if(document.querySelector('.jfPrefDialog[open]')||event.target?.closest?.('[data-jf-edit-tags]'))return;
+  if(document.querySelector('.jfPrefDialog[open],#jfVideoCompare[open]')||event.target?.closest?.('[data-jf-edit-tags]'))return;
   const tag=event.target?.tagName;
   const editable=event.target?.isContentEditable||['INPUT','TEXTAREA','SELECT'].includes(tag);
   if(event.key==='Escape'){

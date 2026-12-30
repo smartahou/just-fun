@@ -10,7 +10,9 @@ https://github.com/user-attachments/assets/783f078f-68bd-406c-877d-fa8b89fae601
 
 58 秒 · [1080p 原片](assets/demo/just-fun-trailer.mp4) · [720p 轻量版](assets/demo/just-fun-preview.mp4) · [用宣传片开发和测试](assets/demo/README.md)
 
-**当前版本：v7.255.0 / Current version: v7.255.0** · 持续迭代 / Actively evolving
+**当前版本：v7.256.0 / Current version: v7.256.0** · 持续迭代 / Actively evolving
+
+**v7.256 · 影片对比**　多选两部本地影片，点底栏的左右分屏图标。拖动分界线看同一时刻的画面，点双圆看差异，放大后可以拖动画面。点「核对全片」逐包核对主视频、音轨和内封字幕，查看各自占用的空间。需要本机 FFmpeg 与 FFprobe，按需读取，原片不变。[验证记录](GOVERNANCE-CHECKPOINT-v7.256.md)。
 
 **v7.255 · 作者多选与媒体改名**　视频卡片可搜索、选择已有作者，点人像加号新增，点勾保存。也可以直接粘贴用顿号分隔的多人署名。修复旧索引阻止重命名、重复拼接扩展名的问题，Hash 模式仍只改显示名称。[验证记录](GOVERNANCE-CHECKPOINT-v7.255.md)。
 

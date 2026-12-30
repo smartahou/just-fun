@@ -1,0 +1,116 @@
+
+/* A and B follow selection order, both on the wipe and in the technical table. */
+#unifiedBatchBar #jfCompareVideos:not([hidden]){
+  display:inline-flex;align-items:center;justify-content:center;width:42px;padding:4px;
+}
+#unifiedBatchBar #jfCompareVideos:enabled{
+  color:#caf4ff;border-color:#9adffca6;background:#60cce326;box-shadow:inset 0 1px #e2faff45;
+}
+html:has(#jfVideoCompare[open]){overflow:hidden;scrollbar-gutter:stable}
+#jfVideoCompare{
+  --a:#87e0fa;--b:#ffda98;--line:#c7deff24;--soft:#b1c3db;
+  width:min(1220px,96vw);max-width:none;max-height:94dvh;margin:auto;
+  font:500 14px/1.45 system-ui,sans-serif;letter-spacing:normal;color:#f1f7ff;
+  background:#121b2b;border:1px solid #bbd9ff42;box-shadow:0 20px 85px #010610a6,inset 0 1px #ffffff30;
+  box-sizing:border-box;padding:20px;border-radius:26px;overscroll-behavior:contain;scrollbar-width:thin;
+  color-scheme:dark;font-variant-numeric:tabular-nums;
+}
+html[data-jf-glass] #jfVideoCompare{
+  background:var(--jf-frost);box-shadow:var(--jf-frost-shadow);
+  -webkit-backdrop-filter:blur(28px) saturate(145%);backdrop-filter:blur(28px) saturate(145%);
+}
+#jfVideoCompare::backdrop{background:#010611b3}
+#jfVideoCompare [hidden]{display:none!important}
+#jfVideoCompare button{
+  box-sizing:border-box;display:inline-flex;align-items:center;justify-content:center;gap:6px;
+  background:#c3d8ff0c;color:inherit;border:1px solid var(--line);cursor:pointer;
+  min-width:36px;height:36px;padding:0 8px;border-radius:18px;font:inherit;font-size:13px;
+}
+#jfVideoCompare button:enabled:hover{background:#cae5ff26}
+#jfVideoCompare button:focus-visible{outline-offset:1px}
+#jfVideoCompare svg{width:18px;height:18px;flex:none}
+.jfCmpTop,.jfCmpSeek,.jfCmpAdjust,.jfCmpAdvice,.jfCmpNames>div{display:flex;align-items:center;gap:10px}
+.jfCmpTop>strong{font-size:17px;margin-right:auto}
+#jfVideoCompare .jfCmpTop>svg{width:23px;height:23px;color:var(--a)}
+#jfVideoCompare #jfCmpVerify{padding:0 14px;background:#78d6f51f;border-color:#9fe3ff61;color:#cdf5ff}
+#jfVideoCompare #jfCmpVerify:hover:enabled{background:#78d6f535}
+#jfVideoCompare #jfCmpVerify:disabled{cursor:default;opacity:.8}
+.jfCmpNames{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));margin-top:16px}
+.jfCmpNames>div{min-width:0;padding-right:8px}
+.jfCmpNames>div+div{padding-left:16px;border-left:1px solid var(--line)}
+.jfCmpNames b{flex:none;width:32px;line-height:32px;border-radius:11px;text-align:center;font-weight:750}
+.jfCmpNames>div:first-child b{background:#79def51f;color:var(--a)}
+.jfCmpNames>div+div b{background:#ffca801a;color:var(--b)}
+.jfCmpNames>div div{min-width:0}
+.jfCmpNames :is(strong,small){display:block;overflow:hidden;white-space:nowrap;text-overflow:ellipsis}
+.jfCmpNames small,.jfCmpHint,.jfCmpAdvice span,.jfCmpAdjust{color:var(--soft)}
+.jfCmpAdvice{gap:4px 14px;flex-wrap:wrap;font-size:13px;padding:12px 0;margin:14px 0;
+  border-block:1px solid var(--line)}
+.jfCmpAdvice strong{color:#b8ebff}
+.jfCmpBody{display:grid;grid-template-columns:minmax(0,1.82fr) minmax(346px,1fr);align-items:start;gap:20px}
+.jfCmpMedia{min-width:0}
+.jfCmpStage{
+  --cut:50%;width:100%;aspect-ratio:16/9;max-height:54dvh;position:relative;
+  border-radius:16px;overflow:hidden;background:#060910;isolation:isolate;
+  cursor:ew-resize;touch-action:none;user-select:none;
+}
+.jfCmpStage.zoomed{cursor:grab}
+.jfCmpStage.zoomed:active{cursor:grabbing}
+.jfCmpStage.difference:not(.zoomed){cursor:default}
+.jfCmpStage.difference i{display:none}
+.jfCmpStage.difference canvas{filter:brightness(4)}
+#jfVideoCompare #jfCmpDiff[aria-pressed=true]{color:var(--b);border-color:#ffda9899;background:#ffda981f}
+.jfCmpStage canvas,#jfCmpCut{position:absolute;inset:0;height:100%;width:100%;margin:0}
+#jfCmpCut{opacity:0;pointer-events:none}
+.jfCmpStage:has(input:focus-visible){outline:2px solid #bcddff;outline-offset:2px}
+.jfCmpStage i{
+  position:absolute;top:0;bottom:0;left:var(--cut);width:2px;margin-left:-1px;
+  background:white;box-shadow:0 0 4px #01071399;cursor:ew-resize;
+}
+.jfCmpStage i b{
+  position:absolute;top:50%;left:50%;transform:translate(-50%,-50%);
+  width:34px;line-height:34px;border:1px solid #ffffffae;border-radius:50%;
+  font:600 18px/34px system-ui;text-align:center;white-space:nowrap;background:#14213ad9;
+  box-shadow:0 1px 7px #0006;
+}
+#jfVideoCompare .jfCmpStage button{position:absolute;top:10px;background:#09142acf;font-weight:750}
+.jfCmpStage button:first-of-type{left:10px;color:var(--a)!important}
+.jfCmpStage button:last-of-type{right:10px;color:var(--b)!important}
+.jfCmpLoading{position:absolute;inset:0;display:grid;place-items:center;background:#0b1224ae;text-align:center;pointer-events:none}
+.jfCmpSeek{margin:14px 0 9px;font-size:13px}
+#jfCmpTime{flex:1;min-width:48px;height:24px;accent-color:var(--a);cursor:pointer}
+.jfCmpAdjust{font-size:12px;gap:6px}
+.jfCmpAdjust label{margin-left:auto}
+#jfCmpOffset{width:72px;padding:6px 2px;background:#06102563;border:1px solid var(--line);border-radius:12px;color:white;font:inherit;text-align:center;appearance:textfield}
+#jfCmpOffset::-webkit-inner-spin-button{appearance:none}
+.jfCmpHint{margin:12px 0 0;font-size:12px}
+.jfCmpDiffHint{margin:12px 0 0;font-size:12px;color:var(--b)}
+.jfCmpInfo{max-height:calc(54dvh + 130px);overflow:auto;overscroll-behavior:contain;scrollbar-width:thin}
+.jfCmpInfo table{width:100%;table-layout:fixed;border-collapse:collapse;font-size:13px;text-align:left}
+.jfCmpInfo :is(th,td){border-bottom:1px solid var(--line);padding:9px 6px;vertical-align:middle;overflow-wrap:anywhere}
+.jfCmpInfo tr>:first-child{width:65px;color:var(--soft);font-size:12px;font-weight:500}
+.jfCmpInfo thead th{font-size:15px;padding-top:2px}
+.jfCmpInfo :is(.different,thead tr)>:nth-child(2){color:var(--a)}
+.jfCmpInfo :is(.different,thead tr)>:nth-child(3){color:var(--b)}
+@media(max-width:900px){
+  #jfVideoCompare{padding:14px;border-radius:20px}
+  .jfCmpBody{grid-template-columns:minmax(0,1fr);gap:16px}
+  .jfCmpInfo{max-height:none}
+  .jfCmpNames>div+div{padding-left:8px}
+  .jfCmpNames>div{gap:6px}
+  .jfCmpNames b{width:24px;line-height:28px}
+  .jfCmpTop{gap:6px}
+  .jfCmpTop>strong{font-size:15px}
+}
+@media(max-width:480px){
+  #jfVideoCompare{width:100%;padding:10px;max-height:97dvh}
+  .jfCmpNames{grid-template-columns:minmax(0,1fr);gap:6px;margin-top:10px}
+  .jfCmpNames>div+div{padding-left:0;border:none}
+  .jfCmpNames :is(strong,small){font-size:12px}
+  .jfCmpAdvice{margin:9px 0;padding:8px 0;font-size:12px}
+  .jfCmpAdjust{gap:4px}
+  .jfCmpSeek{gap:6px;font-size:12px}
+  .jfCmpInfo :is(th,td){padding:8px 4px;font-size:12px}
+  #jfCmpOffset{width:54px}
+  #jfVideoCompare .jfCmpAdjust button{min-width:31px;padding:0 5px}
+}

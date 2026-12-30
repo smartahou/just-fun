@@ -133,6 +133,10 @@ function startServer() {
             return;
           }
           // P1: books share targetDir; listing is read-only and never mutates the media catalog.
+          if(url.pathname==='/api/video-compare' && req.method==='POST'){
+            await jfVideoCompareRequest(req,res);
+            return;
+          }
           if(url.pathname==='/api/library-preference' && req.method==='POST'){
             try{
               const body=await parseBody(req);

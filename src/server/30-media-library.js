@@ -430,7 +430,7 @@ function jfLegacyMediaReady(item){
 // The old per-file readOnly bit is not a directory permission. Revalidate
 // the actual file even when the initial scan has not reached this row yet.
 function jfRenameMedia(item,name){
-  const from=verifyIndexedMediaSource(item,{forRename:true});
+  const from=verifyIndexedMediaSource(item,{strictMedia:true});
   const changes=[[item,'displayName',name]];
   if(jfLegacyMediaReady(item))changes.push([item,'readOnly',false]);
   if(HASH_ENABLED)return jfCatalogPatch(changes);
