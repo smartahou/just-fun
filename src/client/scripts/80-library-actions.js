@@ -85,6 +85,8 @@ function studioIcon(name) {
     multi:'<path d="M5.5 15a3 3 0 0 1-3-3V6a3 3 0 0 1 3-3H13a3 3 0 0 1 3 3"/><rect x="8" y="8.5" width="13.5" height="12" rx="3" fill="currentColor" fill-opacity=".15"/>',
     more:'<g fill="currentColor" stroke="none"><circle cx="4.5" cy="12" r="2.15"/><circle cx="12" cy="12" r="2.15"/><circle cx="19.5" cy="12" r="2.15"/></g>',
     grid:'<rect x="2.75" y="2.75" width="7.25" height="7.25" rx="2.15"/><rect x="14" y="2.75" width="7.25" height="7.25" rx="2.15"/><rect x="2.75" y="14" width="7.25" height="7.25" rx="2.15"/><rect x="14" y="14" width="7.25" height="7.25" rx="2.15"/>',
+    check:'<path d="m4.5 12 5 5 10-10"/>',
+    close:'<path d="m6 6 12 12M6 18 18 6"/>',
     plus:'<path d="M4 12h16M12 4v16"/>',
     portrait:'<rect x="7" y="2.5" width="10" height="19" rx="2"/><path d="M11 18.5h2"/>',
     clips:'<rect x="4" y="3" width="16" height="18" rx="2"/><path d="M8 8h8M8 12h8M8 16h5"/>',
@@ -161,7 +163,8 @@ function showUnifiedContext(key,x,y,opener=null) {
     ...(['video','image'].includes(item.kind)?[['tags','编辑标签','rename']]:[]),
     ...(item.kind==='video'?[['cover','上传封面图片','image']]:[]),
     ...(item.kind==='video'?[['transcode','兼容性检测 / 转码','rotate']]:[]),
-    ...(item.readOnly?[['move','移到管理目录','move']]:[['rename','重命名','rename'],['move','移动到目录','move']]),
+    ['rename','重命名','rename'],
+    ['move',item.readOnly?'移到管理目录':'移动到目录','move'],
     ['delete','永久删除文件','delete']
   ];
   menu.innerHTML='<div class="contextHeading" title="'+esc(unifiedMediaName(item))+'">'+esc(unifiedMediaName(item))+'</div>'+ 
@@ -457,7 +460,6 @@ async function unifiedContextAction(action,key) {
   if(action==='tags'){jfEditMediaTags(item);return;}
   if(action==='cover'){jfUploadVideoCover(item);return;}
   if(action==='transcode'){await jfTranscodeDialog(item);return;}
-  if(item.readOnly && action==='rename'){unifiedToast('来源目录文件不能直接重命名，可先移入管理目录');return;}
   if(action==='rename'){openUnifiedRename(key);return;}
   if(action==='move'){openUnifiedMove([key]);return;}
   if(action==='favorite'){await updateUnifiedFavorite([key],!item.favorite);return;}
@@ -1022,7 +1024,7 @@ const audioControlsRoot = document.querySelector('#audioDock');
 grid.addEventListener('dblclick',event=>{
   if(libraryMode==='video' && videoViewMode==='text'){
     const tile=event.target.closest('#grid .videoTextTile[data-key]');
-    if(tile && !event.target.closest('button,a,input,textarea,[contenteditable],.stars') && !mediaSelectMode){
+    if(tile && !event.target.closest('button,a,input,textarea,[contenteditable],.stars,.creatorText,.jfCreatorPicker') && !mediaSelectMode){
       event.preventDefault();event.stopImmediatePropagation();
       openFeed(tile.dataset.key);return;
     }
@@ -1357,24 +1359,7 @@ grid.addEventListener(
       event.preventDefault();
       event.stopPropagation();
 
-      const card =
-        creatorEdit.closest(
-          '.card'
-        );
-
-      const creator =
-        card &&
-        card.querySelector(
-          '.creatorText'
-        );
-
-      if (creator) {
-        beginTextEdit(
-          creator,
-          'creator'
-        );
-      }
-
+      jfEditCreators(creatorEdit);
       return;
     }
 
@@ -1404,10 +1389,7 @@ grid.addEventListener(
       );
 
     if (creator) {
-      beginTextEdit(
-        creator,
-        'creator'
-      );
+      jfEditCreators(creator);
       return;
     }
 

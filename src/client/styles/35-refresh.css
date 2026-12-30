@@ -373,14 +373,68 @@ body.studioHideVideoNames[data-studio-mode=video] #grid .jfCoverTile .titleText{
 #grid .jfCoverDetails .creatorRow{
   box-sizing:border-box;flex:none;max-width:100%;padding:2px 4px;gap:1px;
 }
-#grid .jfCoverDetails .creatorRow:has(+.jfTagChip):not(:has(.inlineInput)){
+#grid .jfCoverDetails .creatorRow:has(+.jfTagChip){
   max-width:calc(100% - 46px);
 }
 #grid .jfCoverDetails .creatorText{padding-inline:4px}
 #grid .jfCoverDetails .creatorRow:has(>.creatorText:empty:only-child){padding:0}
 #grid .jfCoverDetails .creatorText:empty{display:none}
-#grid .jfCoverDetails .inlineInput{width:170px;min-width:0;border-radius:12px}
-#grid .creatorRow:has(.inlineInput) .creatorLinkBtn{display:none!important}
+html:has(#jfCreatorPicker[open]){overflow:hidden;scrollbar-gutter:stable}
+#grid .jfCreatorPicker{
+  --picker-top:clamp(3dvh,50dvh - 180px,32dvh);
+  position:fixed;inset:var(--picker-top) 0 auto;margin:0 auto;box-sizing:border-box;
+  width:min(366px,94vw);max-width:none;max-height:calc(97dvh - var(--picker-top));padding:12px;
+  color:#edf5ff;background:#161f30;border:1px solid #ffffff36;border-radius:24px;
+  box-shadow:0 16px 59px #02051380,inset 0 1px #ffffff18;
+  font:500 14px/1.35 system-ui,sans-serif;text-align:left;white-space:normal;pointer-events:auto;
+}
+#grid .jfCreatorPicker::backdrop{background:#0308175c}
+#grid .jfCreatorPicker button,#jfAuthorMatches [role=option]{
+  display:flex;gap:7px;align-items:center;justify-content:center;cursor:pointer;
+  font:inherit;color:inherit;border:0;border-radius:20px;background:transparent;
+}
+#grid .jfCreatorPicker button{height:38px;min-width:38px;padding:0}
+#grid .jfCreatorPicker button[hidden]{display:none}
+#grid .jfCreatorPicker svg{width:18px;height:18px;flex:none}
+#grid .jfCreatorPicker button:disabled{opacity:.42;cursor:default}
+#grid .jfCreatorPicker button:hover:not(:disabled),#jfAuthorMatches [role=option]:is(:hover,[aria-selected=true]){
+  background:#ddebff20;color:white;
+}
+.jfAuthorControls,.jfAuthorEntry{display:flex;gap:6px;align-items:center}
+.jfAuthorEntry{flex:1;min-width:0;padding-left:11px;color:#b6ceee;background:#030b1d55;box-shadow:inset 0 0 0 1px #e4f2ff2b;border-radius:22px}
+.jfAuthorEntry:focus-within{box-shadow:inset 0 0 0 1.5px #b8d9ff}
+#grid .jfAuthorEntry .inlineInput:focus-visible{outline:none!important}
+@media(forced-colors:active){.jfAuthorEntry:focus-within{outline:2px solid Highlight}}
+#grid .jfAuthorEntry .inlineInput{
+  padding:0;flex:1;min-width:0;height:38px;box-shadow:none;background:none;border:0;
+  outline:none;font:inherit;color:#fff;
+}
+#grid .jfAuthorEntry .inlineInput::placeholder{color:#b3c3d9}
+#grid .jfAuthorEntry button:enabled{color:#ffe2a5;background:#ffda9324}
+#grid .jfCreatorPicker .jfAuthorControls>button{background:#ffffff0d}
+#grid .jfCreatorPicker .jfAuthorControls>button:last-child{background:#b8dcff;color:#102748;box-shadow:inset 0 1px #fff9}
+#grid .jfCreatorPicker .jfAuthorControls>button:last-child:hover{background:#deedff}
+.jfChosenAuthors,#jfAuthorMatches{overflow:auto;overscroll-behavior:contain;scrollbar-width:thin}
+.jfChosenAuthors{display:flex;flex-wrap:wrap;gap:6px;max-height:21dvh}
+.jfChosenAuthors:not(:empty){margin-top:10px}
+#grid .jfChosenAuthors button{
+  max-width:100%;padding:0 9px 0 13px;height:33px;
+  color:#ffe2a5;background:#ffd6841a;box-shadow:inset 0 0 0 1px #ffdb923d;
+}
+#grid .jfChosenAuthors svg{width:15px;height:15px}
+#jfAuthorMatches{max-height:min(258px,36dvh)}
+#jfAuthorMatches:not(:empty){margin-top:10px;padding-top:5px;border-top:1px solid #ffffff21}
+#jfAuthorMatches [role=option]{padding:0 12px;min-height:40px;gap:10px;border-radius:12px}
+#jfAuthorMatches :is(small,svg){color:#bfd4ed;font-variant-numeric:tabular-nums}
+#jfAuthorMatches span,.jfChosenAuthors span{min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+#jfAuthorMatches span{flex:1}
+#grid .jfCreatorPicker .jfMoreAuthors{width:100%;height:30px}
+#grid.videoTextGrid .creatorEditBtn{color:#b8cce3}
+#grid.videoTextGrid .creatorEditBtn svg{width:16px;height:16px}
+@media(pointer:coarse){
+  #grid .jfCreatorPicker button,#jfAuthorMatches [role=option]{min-height:44px;min-width:44px}
+  #grid .jfAuthorEntry .inlineInput{font-size:16px}
+}
 #creatorTags .creatorLinkEdit svg,#grid .videoTextAuthor .creatorLinkBtn svg,.jfCreatorHomes svg{width:16px;height:16px}
 .jfPrefDialog.jfCreatorHomes{width:min(360px,92vw);box-sizing:border-box}
 .jfPrefDialog.jfCreatorHomes header{
@@ -447,7 +501,7 @@ body.studioHideVideoNames[data-studio-mode=video] #grid .jfCoverTile .titleText{
     content:"★";font-size:14px;color:#ffd176;
   }
   #grid .jfCoverTile:not(:hover,:focus-within,:has(.ratingActive)) .stars[data-rating="0"]{display:none}
-  body.studioHideVideoNames #grid .jfCoverTile:not(:hover,:focus-within,:has(.ratingActive)) .jfCoverInfo:has(.stars[data-rating="0"]){
+  body.studioHideVideoNames #grid .jfCoverTile:not(:hover,:focus-within,:has(.ratingActive)) .jfCoverInfo:has(.stars[data-rating="0"]):not(:has(.jfCreatorPicker)){
     display:none;
   }
 }

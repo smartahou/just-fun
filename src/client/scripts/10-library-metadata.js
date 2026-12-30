@@ -13,7 +13,12 @@ function jfMediaOpenButton(item){
     (item.kind==='audio'&&item.key===activeAudioKey?' aria-current="true"':'')+'></button>';
 }
 let jfCreatorLinks=new Map();
-const jfCreatorHint='多位作者用顿号「、」分隔';
+const jfCreatorHint='选择或输入作者，多位作者用顿号「、」分隔';
+let jfCreatorChoices=[];
+function jfCreatorEditButton(item){
+  const author=String(item.creator||'').trim();
+  return `<button class="creatorEditBtn" aria-haspopup="dialog" type="button" data-key="${esc(item.key)}" title="修改作者 · ${jfCreatorHint}" aria-label="修改作者">${studioIcon(author ? 'rename' : 'addCreator')}</button>`;
+}
 function jfCreatorHome(name){
   const href=jfCreatorLinks.get(name);
   return typeof href==='string'&&/^https?:\/\//i.test(href)?href:'';
@@ -95,7 +100,7 @@ function videoTextCard(item){
   return '<article class="card mediaTile videoTextTile'+(mediaSelectedKeys.has(item.key)?' unifiedSelected':'')+'" data-key="'+key+'" data-media-key="'+key+'" data-favorite="'+(item.favorite?'true':'false')+'" tabindex="-1" title="双击卡片播放">'+jfMediaOpenButton(item)+
     '<button type="button" class="mediaTileCheck" data-media-select="'+key+'" aria-label="选择视频">✓</button>'+
     '<div class="videoTextContent">'+
-      '<div class="videoTextHeading"><span class="titleText" data-key="'+key+'" title="'+title+'">'+title+'</span>'+jfPrefRankMarkup('video',item)+'<button type="button" class="unifiedMore" aria-haspopup="menu" aria-expanded="false" data-media-more="'+key+'" aria-label="更多文件操作">'+studioIcon('more')+'</button></div>'+
+      '<div class="videoTextHeading"><span class="titleText" data-key="'+key+'" title="'+title+'">'+title+'</span>'+jfPrefRankMarkup('video',item)+jfCreatorEditButton(item)+'<button type="button" class="unifiedMore" aria-haspopup="menu" aria-expanded="false" data-media-more="'+key+'" aria-label="更多文件操作">'+studioIcon('more')+'</button></div>'+
       (author?'<div class="videoTextAuthor">'+jfCreatorMarkup(item,true)+'</div>':'')+
       '<div class="videoTextMeta">'+meta+'</div>'+
       '<div class="videoTextFoot">'+jfRatingMarkup(item)+
@@ -108,7 +113,6 @@ function card(item, slot) {
 
   const ratio = jfVideoCoverRatio(item);
   const orientation = ratio >= 1 ? 'landscape' : 'portrait';
-  const author = String(item.creator || '').trim();
   const coverLoad = slot?.visible ? 'loading="eager" fetchpriority="high"' : 'loading="lazy"';
   // A fast jump may already have a real image in flight for this slot.
   const cover = !item.cover ? '<div class="empty">暂无封面</div>' : slot?.started ? '' :
@@ -133,7 +137,7 @@ function card(item, slot) {
         <div class="actions">
           ${jfRatingMarkup(item)}
           <div class="iconActions">
-            <button class="creatorEditBtn" type="button" data-key="${esc(item.key)}" title="修改作者 · ${jfCreatorHint}" aria-label="修改作者">${studioIcon(author ? 'rename' : 'addCreator')}</button>
+            ${jfCreatorEditButton(item)}
             <button type="button" class="iconBtn jfCardTagEdit" data-jf-edit-tags="${esc(item.key)}" title="编辑标签" aria-label="编辑标签">${jfPrefTagIcon()}</button>
             <button class="iconBtn multiBtn" type="button" data-key="${esc(item.key)}" title="多开" aria-label="多开">${studioIcon('multi')}</button>
             <button type="button" class="unifiedMore" aria-haspopup="menu" aria-expanded="false" data-media-more="${esc(item.key)}" title="更多文件操作" aria-label="更多文件操作">${studioIcon('more')}</button>
@@ -303,6 +307,7 @@ function renderCreatorTags() {
           a[0].localeCompare(b[0], 'zh-CN')
       );
 
+  jfCreatorChoices=creators;
   const panel=document.querySelector('#creatorTags');
   const linkIcon=studioIcon('link');
   panel.innerHTML =

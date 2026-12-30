@@ -1026,15 +1026,17 @@ function managedPath(item) {
 
 // Explicit user deletion is allowed in every indexed media directory. Source
 // folders remain protected against implicit rename/move or non-media cleanup.
-function verifyIndexedMediaSource(item) {
+function verifyIndexedMediaSource(item, {forRename=false}={}) {
+  if(forRename)safeOriginalFilename(item.managedName);
   const file = managedPath(item);
   // A nested source file remains an indexed media file after Hash adoption.
   // Identity checks cannot depend on the historical readOnly/workspace label.
   const sourceRelative=String(item.relativeDir||'');
-  if(item.readOnly===true || sourceRelative==='source' ||
+  if(forRename || item.readOnly===true || sourceRelative==='source' ||
      sourceRelative.startsWith('source/')){
     const stat=fs.lstatSync(file);
     if(!stat.isFile()||stat.isSymbolicLink())throw new Error('源媒体文件类型已改变，请刷新媒体库');
+    if(forRename)jfCheckOrdinaryMediaFile(file,stat,String(item.originalExt||'').toLowerCase());
     // Hash files intentionally have no extension. Only non-Hash filenames are
     // validated against the original media extension.
     if(!safeManagedName(item.managedName)){

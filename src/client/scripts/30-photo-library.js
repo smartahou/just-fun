@@ -611,7 +611,7 @@ function beginAudioRename(tile) {
     const baseName = input.value.trim();
     if (!baseName) {input.focus();input.setCustomValidity('名称不能为空');input.reportValidity();return;}
     input.setCustomValidity('');
-    const fullName = baseName + ext;
+    const fullName = ext && baseName.toLowerCase().endsWith(ext) ? baseName : baseName + ext;
     if (fullName === current) {rollback();return;}
     busy = true; input.disabled = true; save.disabled = true; cancel.disabled = true;
     save.textContent = '保存中…';

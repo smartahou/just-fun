@@ -104,6 +104,7 @@ jobs:
           node tests/hls-move-v7150.js
           python tests/security.py
           python tests/media-identity-v7202.py
+          python tests/media-rename-v7255.py
           python tests/reading-integrity-v7202.py
       - name: FFmpeg - AI enhancement integration (test-only model substitute)
         run: python tests/video-enhancement-ffmpeg-v7189.py

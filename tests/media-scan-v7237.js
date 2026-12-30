@@ -77,8 +77,25 @@ async function ordinary(c,read){
   assert.equal(writes,initialWrites,'idle pass must not rewrite the catalog');
   assert.equal(read('catalog.updatedAt'),stamp,'a restart must preserve the existing ETag');
   console.log({n,importMs:imported-start,idleMs:Date.now()-imported,initialWrites,peak,syncStats});
+  const rows=read('catalog.items');
+  for(const row of rows)row.readOnly=true;
+  assert((await c.jfMediaScanInputs()).dirty,'legacy flags alone require a pass');
+  await c.scanAll();
+  assert(!rows.some(row=>row.readOnly),'even unchanged legacy items need repair');
+  assert.equal(syncStats,0,'legacy migration must reuse verified asynchronous file stats');
+  assert(!(await c.jfMediaScanInputs()).dirty,'a repaired catalog returns to idle');
+  const cached=rows.find(row=>row.managedName==='2.png');
+  cached.readOnly=true;
+  c.jfRenameMedia(cached,'renamed.PNG');
+  assert.equal(cached.readOnly,false);
+  assert.equal(cached.managedName,'renamed.png');
+  assert.equal(fs.readFileSync(path.join(c.targetDir,'renamed.png'),'utf8'),'sample');
   // No calls to watcher hooks. The periodic sweep alone catches all changes.
   fs.writeFileSync(path.join(source,'0.png'),'longer replacement');
+  const stale=rows.find(row=>row.managedName==='0.png');
+  stale.readOnly=true;
+  assert.throws(()=>c.jfRenameMedia(stale,'wrong.png'),/发生变化/);
+  assert(stale.readOnly && !fs.existsSync(path.join(source,'wrong.png')));
   fs.unlinkSync(path.join(nested,'1.png'));
   fs.writeFileSync(path.join(c.targetDir,'new.png'),'new');
   await c.scanAll();

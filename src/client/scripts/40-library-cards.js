@@ -83,6 +83,9 @@ document.getElementById('grid').addEventListener('load',event=>{
   if(event.target.hasAttribute('data-jf-pending'))event.target.removeAttribute('data-jf-pending');
 },true);
 const JF_VIDEO_WINDOW_THRESHOLD = 140;
+// Moving the editing card to a new row dismisses its native dialog. Defer
+// layout while the picker is open, including virtual-keyboard resizes.
+function jfEditingCreators(){return document.getElementById('jfCreatorPicker')?.open;}
 let jfCoverVirtualState = null;
 let jfCoverVirtualFrame = 0;
 function jfVideoCoverRatio(item){
@@ -227,6 +230,7 @@ function jfVideoSpacer(height){
   return el;
 }
 function jfPaintVideoWindow(force=false){
+  if(jfEditingCreators())return;
   const state=jfCoverVirtualState;
   if(!state||state.grid!==document.querySelector('#grid')||libraryMode!=='video'||document.body.classList.contains('jfBooksMode'))return;
   const {grid,rows,mounted}=state;
@@ -333,6 +337,7 @@ window.addEventListener('scroll',jfScheduleVideoWindow,{passive:true});
 /* v6.19: sorted, justified poster rows instead of column-flow masonry. */
 let jfPosterRelayoutFrame=0;
 function layoutJustifiedPosters(){
+  if(jfEditingCreators())return;
   const grid=document.getElementById('grid');
   if(jfCoverVirtualState){
     if(libraryMode==='video'&&!document.body.classList.contains('jfBooksMode'))jfMountVideoWindow(currentRenderedItems);
@@ -404,6 +409,7 @@ function jfWithLibraryScroll(work){
   }
 }
 function render() {
+  if(jfEditingCreators())return;
   if(jfPrefDeferWhileDragging(libraryMode))return;
   return jfWithLibraryScroll(jfRenderLibraryView);
 }
@@ -638,128 +644,148 @@ async function load() {
   }
 }
 
-function beginTextEdit(
-  element,
-  field
-) {
-  const key =
-    element.dataset.key;
+function jfEditCreators(trigger){
+  const key=trigger.dataset.key;
+  const item=allItems.find(x=>x.key===key);
+  const host=trigger.closest('.jfCoverInfo,.videoTextContent');
+  if(!host||!item||jfEditingCreators())return;
+  const selected=new Set(jfCreatorNames(item.creator));
+  const d=document.createElement('dialog');
+  d.id='jfCreatorPicker';
+  d.className='jfCreatorPicker';
+  d.setAttribute('aria-label','修改作者');
+  d.innerHTML=`
+    <div class="jfAuthorControls">
+      <button type="button" title="取消" aria-label="取消">${studioIcon('close')}</button>
+      <div class="jfAuthorEntry">
+        ${studioIcon('magnify')}
+        <input class="inlineInput" aria-label="查找或新增作者" autofocus autocomplete="off"
+          role="combobox" aria-autocomplete="list" aria-controls="jfAuthorMatches" aria-expanded="false">
+        <button type="button" title="添加作者" aria-label="添加作者">${studioIcon('addCreator')}</button>
+      </div>
+      <button type="button" title="保存作者" aria-label="保存作者">${studioIcon('check')}</button>
+    </div>
+    <div class="jfChosenAuthors" role="group" aria-label="已选作者" aria-live="polite"></div>
+    <div id="jfAuthorMatches" role="listbox" aria-label="已有作者"></div>
+    <button class="jfMoreAuthors" type="button" title="更多作者" aria-label="更多作者">${studioIcon('more')}</button>`;
+  const [cancel,add,save,more]=d.querySelectorAll('button');
+  const input=d.querySelector('input'),chips=d.querySelector('.jfChosenAuthors');
+  const list=d.querySelector('[role=listbox]');
+  input.title=jfCreatorHint;
+  input.setAttribute('aria-description',jfCreatorHint+'。方向键选择，回车确认，Esc 取消。');
+  let busy=false,active=-1,limit=32;
 
-  const item =
-    allItems.find(
-      x => x.key === key
-    );
-
-  if (!item) return;
-
-  const input =
-    document.createElement(
-      'input'
-    );
-
-  input.className =
-    'inlineInput';
-  input.setAttribute('aria-label',field==='creator'?'修改作者':'修改名称');
-  if(field==='creator'){
-    input.placeholder='张三、李四';
-    input.title=jfCreatorHint;
-    input.setAttribute('aria-description',jfCreatorHint);
+  function pick(names){
+    for(const name of names)selected.add(name);
+    input.value='';
+    paint();
+    chips.scrollTop=chips.scrollHeight;
+    input.focus({preventScroll:true});
   }
-
-  input.value =
-    String(
-      item[field] || ''
-    );
-
-  element.replaceWith(
-    input
-  );
-
-  input.focus();
-  input.select();
-
-  let finished = false;
-
-  async function finish(save) {
-    if (finished) return;
-
-    finished = true;
-
-    const value =
-      input.value.trim();
-
-    if (save) {
-      try {
-        const r =
-          await fetch(
-            '/api/update-text',
-            {
-              method:'POST',
-              headers:{
-                'Content-Type':
-                  'application/json'
-              },
-              body:
-                JSON.stringify({
-                  key,
-                  field,
-                  value
-                })
-            }
-          );
-
-        const data =
-          await r.json();
-
-        if (
-          !r.ok ||
-          !data.ok
-        ) {
-          throw new Error(
-            data.error ||
-            '保存失败'
-          );
-        }
-
-        const current=allItems.find(x=>x.key===key);
-        if(current)current[field]=data.value??value;
-      } catch (error) {
-        alert(
-          error.message ||
-          '保存失败'
-        );
-      }
+  function paint(){
+    input.placeholder=selected.size?'搜索或新增':'张三、李四';
+    chips.replaceChildren();
+    for(const name of selected){
+      const chip=jfPrefButton('',()=>{
+        selected.delete(name);
+        paint();
+        input.focus({preventScroll:true});
+      });
+      chip.title='移除 '+name;
+      chip.setAttribute('aria-label',chip.title);
+      chip.innerHTML='<span>'+esc(name)+'</span>'+studioIcon('close');
+      chips.append(chip);
     }
-
-    renderCreatorTags();
-    render();
+    match();
   }
-
-  input.addEventListener(
-    'keydown',
-    event => {
-      if(event.isComposing)return;
-      if (
-        event.key ===
-        'Enter'
-      ) {
-        event.preventDefault();
-        finish(true);
-      } else if (
-        event.key ===
-        'Escape'
-      ) {
-        event.preventDefault();
-        finish(false);
-      }
+  function match(expand=false){
+    const query=input.value.trim().toLowerCase();
+    add.disabled=!jfCreatorNames(input.value).some(name=>!selected.has(name));
+    active=-1;
+    input.removeAttribute('aria-activedescendant');
+    if(!expand){limit=32;list.scrollTop=0;}
+    const fragment=document.createDocumentFragment();
+    let n=0;
+    // The creator panel already sorted and counted the whole library.
+    // Mount only one page of candidates until the user asks for more.
+    for(const [name,count] of jfCreatorChoices){
+      if(selected.has(name)||!name.toLowerCase().includes(query))continue;
+      if(n===limit){n++;break;}
+      const row=document.createElement('div');
+      row.id='jfAuthorOption'+n++;
+      row.setAttribute('role','option');
+      row.setAttribute('aria-label',name);
+      row.title=name;
+      row.innerHTML=studioIcon('plus')+'<span>'+esc(name)+'</span><small>'+count+'</small>';
+      row.onclick=()=>pick([name]);
+      fragment.append(row);
     }
-  );
-
-  input.addEventListener(
-    'blur',
-    () =>
-      finish(true)
-  );
+    list.replaceChildren(fragment);
+    more.hidden=n<=limit;
+    input.setAttribute('aria-expanded',String(n>0));
+  }
+  function close(){
+    d.close();
+    d.remove();
+    jfWithLibraryScroll(()=>{renderCreatorTags();render();});
+    const tile=document.querySelector('#grid [data-media-key="'+CSS.escape(key)+'"]');
+    const edit=tile?.querySelector('.creatorEditBtn');
+    if(edit&&!edit.offsetWidth)tile.focus({preventScroll:true});
+    edit?.focus({preventScroll:true});
+  }
+  async function commit(){
+    if(busy)return;
+    const value=[...new Set([...selected,...jfCreatorNames(input.value)])].join('、');
+    if(value===String(item.creator||'')){close();return;}
+    busy=true;
+    d.inert=true;
+    try{
+      const result=await mediaPost('/api/update-text',{key,field:'creator',value});
+      const current=allItems.find(x=>x.key===key);
+      if(current)current.creator=result.value;
+    }catch(error){
+      d.inert=false;
+      busy=false;
+      alert(error.message||'保存失败');
+      input.focus();
+      return;
+    }
+    close();
+  }
+  d.oncancel=event=>{event.preventDefault();if(!busy)close();};
+  d.onclick=event=>{
+    event.stopPropagation();
+    if(event.target===d&&!busy){
+      const rect=d.getBoundingClientRect();
+      if(event.clientX<rect.left||event.clientX>rect.right||event.clientY<rect.top||event.clientY>rect.bottom)close();
+    }
+  };
+  d.ondblclick=event=>event.stopPropagation();
+  cancel.onclick=close;
+  save.onclick=commit;
+  add.onclick=()=>pick(jfCreatorNames(input.value));
+  more.onclick=()=>{limit+=32;match(true);input.focus({preventScroll:true});};
+  input.oninput=()=>match();
+  input.onkeydown=event=>{
+    if(event.isComposing||event.keyCode===229)return;
+    const rows=list.children;
+    if(event.key==='Enter'){
+      event.preventDefault();
+      if(active>=0)rows[active].click();
+      else commit();
+    }else if(rows.length&&(event.key==='ArrowDown'||event.key==='ArrowUp')){
+      event.preventDefault();
+      rows[active]?.removeAttribute('aria-selected');
+      active=event.key==='ArrowDown'?(active+1)%rows.length:active<=0?rows.length-1:active-1;
+      const row=rows[active];
+      row.setAttribute('aria-selected','true');
+      input.setAttribute('aria-activedescendant',row.id);
+      row.scrollIntoView({block:'nearest'});
+    }
+  };
+  host.append(d);
+  paint();
+  d.showModal();
 }
 
 const ratingGesture = {

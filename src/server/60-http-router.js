@@ -708,35 +708,25 @@ function startServer() {
           }
 
           // Shared file operations for video / image / audio. Hash paths never change on rename.
-          if (url.pathname === '/api/media-rename' && req.method === 'POST') {
+          if ((url.pathname === '/api/media-rename' || url.pathname === '/api/rename-audio') && req.method === 'POST') {
+            const audioOnly = url.pathname === '/api/rename-audio';
             const body = await parseBody(req);
-            const item = catalog.items.find(x => x.key === body.key && x.state === 'ready');
-            if (!item) {sendJson(res,{ok:false,error:'媒体不存在'},404);return;}
-            if (item.readOnly) {sendJson(res,{ok:false,error:'媒体仍处于旧版只读索引，请在扫描完成后刷新重试'},403);return;}
+            const item = catalog.items.find(x => x.key === body?.key && x.state === 'ready');
+            if (!item || (audioOnly && itemMediaKind(item) !== 'audio')) {
+              sendJson(res,{ok:false,error:audioOnly?'音频不存在':'媒体不存在'},404);return;
+            }
             if (typeof body.name !== 'string') {sendJson(res,{ok:false,error:'名称必须是文本'},400);return;}
             const name = cleanText(body.name);
             if (!name || Array.from(name).length > 180 || /[\\/<>:"|?*]/.test(name) || name==='.' || name==='..') {
               sendJson(res,{ok:false,error:'名称不能为空、超过 180 字，或包含路径符号'},400);return;
             }
-            const old = item.displayName;
-            if (!HASH_ENABLED) {
-              try {
-                const oldAbs=managedPath(item),oldManaged=item.managedName,oldOriginal=item.originalName;
-                const next=safeOriginalFilename(name + (item.originalExt||path.extname(oldManaged)));
-                const nextAbs=path.join(path.dirname(oldAbs),next);
-                if(oldAbs!==nextAbs && fs.existsSync(nextAbs))throw new Error('同名文件已存在');
-                if(oldAbs!==nextAbs)fs.renameSync(oldAbs,nextAbs);
-                item.managedName=next;item.originalName=next;item.displayName=name;
-                try{saveCatalog();}catch(e){item.managedName=oldManaged;item.originalName=oldOriginal;item.displayName=old;if(oldAbs!==nextAbs)fs.renameSync(nextAbs,oldAbs);throw e;}
-                sendJson(res,{ok:true,displayName:name});
-              }catch(e){sendJson(res,{ok:false,error:e.message},500);}
-              return;
+            try {
+              jfRenameMedia(item,name);
+              sendJson(res,{ok:true,displayName:item.displayName});
+            } catch(error) {
+              sendJson(res,{ok:false,error:error.message},error.code==='EEXIST'?409:500);
             }
-            item.displayName = name;
-            try {saveCatalog();} catch(error) {
-              item.displayName = old;sendJson(res,{ok:false,error:error.message},500);return;
-            }
-            sendJson(res,{ok:true,displayName:name});return;
+            return;
           }
           if (url.pathname === '/api/media-favorite' && req.method === 'POST') {
             const body = await parseBody(req);
@@ -817,48 +807,6 @@ function startServer() {
             }
             sendJson(res,{ok:true,deleted:deleted.length,failed});return;
           }
-          if (url.pathname === '/api/rename-audio' && req.method === 'POST') {
-            const body = await parseBody(req);
-            const item = catalog.items.find(x => x.key === body.key && x.state === 'ready');
-            if (!item || itemMediaKind(item) !== 'audio') {
-              sendJson(res,{ok:false,error:'音频不存在'},404);
-              return;
-            }
-            if(item.readOnly){sendJson(res,{ok:false,error:'音频仍处于旧版只读索引，请在扫描完成后刷新重试'},403);return;}
-            if (typeof body.name !== 'string') {
-              sendJson(res,{ok:false,error:'名称格式无效'},400);
-              return;
-            }
-            const name = cleanText(body.name);
-            if (!name || Array.from(name).length > 180 || /[\\/<>:"|?*]/.test(name) || name === '.' || name === '..') {
-              sendJson(res,{ok:false,error:'名称不能为空、超过 180 字，或包含不允许的字符'},400);
-              return;
-            }
-            const previous = item.displayName;
-            if (!HASH_ENABLED) {
-              try {
-                const oldAbs=managedPath(item),oldManaged=item.managedName,oldOriginal=item.originalName;
-                const next=safeOriginalFilename(name+(item.originalExt||path.extname(oldManaged)));
-                const nextAbs=path.join(path.dirname(oldAbs),next);
-                if(oldAbs!==nextAbs && fs.existsSync(nextAbs))throw new Error('目标文件已存在');
-                if(oldAbs!==nextAbs)fs.renameSync(oldAbs,nextAbs);
-                item.managedName=next;item.originalName=next;item.displayName=name;
-                try{saveCatalog();}catch(e){item.managedName=oldManaged;item.originalName=oldOriginal;item.displayName=previous;if(oldAbs!==nextAbs)fs.renameSync(nextAbs,oldAbs);throw e;}
-                sendJson(res,{ok:true,displayName:name});
-              }catch(e){sendJson(res,{ok:false,error:e.message},500);}
-              return;
-            }
-            item.displayName = name;
-            try {saveCatalog();}
-            catch (error) {
-              item.displayName = previous;
-              sendJson(res,{ok:false,error:'保存名称失败：'+error.message},500);
-              return;
-            }
-            sendJson(res,{ok:true,displayName:name});
-            return;
-          }
-
           if (
             url.pathname ===
               '/api/update-text' &&

@@ -74,6 +74,9 @@ with tempfile.TemporaryDirectory(prefix='jf-architecture-test-identity-') as td:
             assert keys[f'old{i}.png']==initial[f'{i}.png']
         fresh=keys['0.png']
         (tmp/'full').touch()
+        api('media-rename',500,key=fresh,name='失败.png')
+        assert (lib/'0.png').read_bytes()==PNG+b'new' and not (lib/'失败.png').exists()
+        assert next(r for r in api('data')['items'] if r['key']==fresh)['originalName']=='0.png'
         api('update-text',500,key=fresh,field='title',value='must not persist')
         assert next(r for r in api('data')['items'] if r['key']==fresh)['title']!='must not persist'
         (tmp/'full').unlink()

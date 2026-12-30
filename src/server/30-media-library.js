@@ -418,6 +418,42 @@ function jfCheckOrdinaryMediaFile(file,stat,ext){
     if(!info.isDirectory()||info.isSymbolicLink())throw new Error('目录包含符号链接，拒绝导入');
   }
 }
+// Hash adoption clears its own flag only after the import journal commits.
+function jfLegacyMediaReady(item){
+  if(!item.readOnly || item.state!=='ready')return false;
+  const ext=String(item.originalExt||'').toLowerCase();
+  return MEDIA_EXTENSIONS.has(ext) && (HASH_ENABLED
+    ?safeManagedName(item.managedName)
+    :path.extname(item.managedName).toLowerCase()===ext);
+}
+
+// The old per-file readOnly bit is not a directory permission. Revalidate
+// the actual file even when the initial scan has not reached this row yet.
+function jfRenameMedia(item,name){
+  const from=verifyIndexedMediaSource(item,{forRename:true});
+  const changes=[[item,'displayName',name]];
+  if(jfLegacyMediaReady(item))changes.push([item,'readOnly',false]);
+  if(HASH_ENABLED)return jfCatalogPatch(changes);
+  if(safeManagedName(item.managedName))throw new Error('匿名媒体与当前库设置不一致，请检查 Hash 设置');
+
+  // The editor sends a full name, while older API callers send only a stem.
+  const ext=path.extname(item.managedName);
+  const stem=name.toLowerCase().endsWith(ext.toLowerCase())?name.slice(0,-ext.length):name;
+  if(!stem.trim() || stem==='.' || stem==='..')throw new Error('文件名无效');
+  const next=safeOriginalFilename(stem+ext);
+  const to=path.join(path.dirname(from),next);
+  changes.push([item,'managedName',next],[item,'originalName',next]);
+  if(from===to)return jfCatalogPatch(changes);
+  if(jfLstatExists(to))throw Object.assign(new Error('同名文件已存在'),{code:'EEXIST'});
+  fs.renameSync(from,to);
+  try{jfCatalogPatch(changes);}
+  catch(error){
+    if(jfLstatExists(from))throw new Error('索引保存失败，原文件名已被占用，文件保留在 '+next);
+    fs.renameSync(to,from);
+    throw error;
+  }
+}
+
 // Preserve keys/annotations for legacy originals. A failed first save rolls
 // back in memory and leaves every source untouched. A failed final save leaves
 // the complete pending journal on disk for recoverPendingImports().
@@ -559,7 +595,6 @@ function ingestSourceTree(scan){
       if(HASH_ENABLED&&!safeManagedName(item.managedName)){
         imports.push({item,file:physical,stat});
       }
-      if(!HASH_ENABLED&&item.readOnly){item.readOnly=false;changed=true;}
       discovered.add(item.relativeDir+'/'+item.managedName);
     }
   };
@@ -677,7 +712,8 @@ function syncFileModificationTimes(scan) {
     }
 
     try {
-      const stat=scan?.stats.get((item.relativeDir||'')+'/'+item.managedName)||fs.lstatSync(managedPath(item));
+      const scanned=scan?.stats.get((item.relativeDir||'')+'/'+item.managedName);
+      const stat=scanned||fs.lstatSync(managedPath(item));
       if(!stat.isFile()||stat.isSymbolicLink())continue;
       const modifiedTimeMs =
         Number(stat.mtimeMs) || 0;
@@ -702,7 +738,7 @@ function syncFileModificationTimes(scan) {
       }
       // Refresh deletion guards on normal scans, including root, data and
       // anonymous files. Failed reads must not replace the prior fingerprint.
-      if(item.fingerprint || item.readOnly===true){
+      if(item.fingerprint || item.readOnly){
         const fingerprint=`${stat.size}-${Math.floor(stat.mtimeMs)}`;
         if(item.fingerprint!==fingerprint){
           item.fingerprint=fingerprint;
@@ -710,6 +746,14 @@ function syncFileModificationTimes(scan) {
           item.sizeText=formatBytes(stat.size);
           changed=true;
         }
+      }
+      // The asynchronous walk excludes symlinks and non-files. Reuse that
+      // evidence, never follow a missing entry or re-stat a whole library.
+      if(scanned && jfLegacyMediaReady(item)){
+        safeMediaRelativeDir(item.relativeDir);
+        safeOriginalFilename(item.managedName);
+        item.readOnly=false;
+        changed=true;
       }
     } catch {}
   }
@@ -1273,7 +1317,7 @@ async function jfMediaScanInputs(periodic=false){
   let dirty=false;
   for(const item of catalog.items){
     known.set((item.relativeDir||'')+'/'+item.managedName,item);
-    if(item.state!=='ready'||(HASH_ENABLED&&!safeManagedName(item.managedName)))dirty=true;
+    if(item.state!=='ready'||jfLegacyMediaReady(item)||(HASH_ENABLED&&!safeManagedName(item.managedName)))dirty=true;
   }
   for(const folder of catalog.folders){
     if(folder.state==='pending')dirty=true;

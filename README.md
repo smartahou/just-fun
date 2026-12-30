@@ -10,7 +10,9 @@ https://github.com/user-attachments/assets/783f078f-68bd-406c-877d-fa8b89fae601
 
 58 秒 · [1080p 原片](assets/demo/just-fun-trailer.mp4) · [720p 轻量版](assets/demo/just-fun-preview.mp4) · [用宣传片开发和测试](assets/demo/README.md)
 
-**当前版本：v7.254.0 / Current version: v7.254.0** · 持续迭代 / Actively evolving
+**当前版本：v7.255.0 / Current version: v7.255.0** · 持续迭代 / Actively evolving
+
+**v7.255 · 作者多选与媒体改名**　视频卡片可搜索、选择已有作者，点人像加号新增，点勾保存。也可以直接粘贴用顿号分隔的多人署名。修复旧索引阻止重命名、重复拼接扩展名的问题，Hash 模式仍只改显示名称。[验证记录](GOVERNANCE-CHECKPOINT-v7.255.md)。
 
 **v7.254 · 视频封面与多作者**　上传封面后，卡片按图片宽高比排版。换回视频帧，恢复原来的比例。多位作者用顿号分隔，如 `张三、李四、王五`。每人都能单独筛选、统计作品。点卡片上的链接图标，可分别查看和设置主页。[验证记录](GOVERNANCE-CHECKPOINT-v7.254.md)。
 

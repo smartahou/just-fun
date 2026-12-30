@@ -38,11 +38,59 @@ def edit(page, card, text, canonical):
     expect(card.locator('.creatorText')).to_have_text(canonical)
 
 
+def picker(page, tile):
+    tile.hover()
+    tile.locator('.creatorEditBtn').click()
+    dialog = page.get_by_role('dialog', name='修改作者')
+    field = dialog.get_by_role('combobox')
+    expect(field).to_be_focused(timeout=3000)
+    dialog.get_by_role('button', name='移除 李四').click()
+    # A phone keyboard or a resized desktop must not unmount the editing card.
+    page.set_viewport_size({'width':1120,'height':724})
+    page.evaluate('()=>new Promise(r=>requestAnimationFrame(()=>requestAnimationFrame(r)))')
+    expect(field).to_be_focused(timeout=2000)
+    field.fill('lee')
+    field.press('ArrowDown')
+    field.press('Enter')
+    expect(dialog.get_by_role('button', name='移除 Lee, Alex')).to_be_visible()
+    dialog.get_by_role('option', name='李四', exact=True).click()
+    field.fill('新作者、王五')
+    dialog.get_by_role('button', name='添加作者').click()
+    expect(dialog.get_by_role('button', name='移除 王五')).to_have_count(1)
+    with page.expect_response('**/api/update-text') as saved:
+        dialog.get_by_role('button', name='保存作者').click()
+    assert saved.value.json()['value']=='张三、王五、Lee, Alex、李四、新作者'
+    expect(tile.locator('.creatorEditBtn')).to_be_focused()
+    page.locator('#videoViewToggle').click()
+    page.set_viewport_size({'width':360,'height':640})
+    page.locator('#jfGlassToggle').click()
+    tile.locator('.creatorEditBtn').click()
+    expect(field).to_be_focused()
+    assert dialog.evaluate('d=>d.scrollWidth<=d.clientWidth && d.getBoundingClientRect().left>=0')
+    dialog.get_by_role('button', name='移除 张三', exact=True).click()
+    field.fill('不保存')
+    field.press('Escape')
+    expect(dialog).to_have_count(0)
+    expect(tile.locator('.creatorText')).to_have_text('张三、王五、Lee, Alex、李四、新作者')
+    expect(page.locator('#feedOverlay.open')).to_have_count(0)
+    tile.locator('.creatorText').dblclick()
+    for name in ('王五','Lee, Alex','新作者'):
+        dialog.get_by_role('button', name='移除 '+name).click()
+    dialog.get_by_role('option', name='王五', exact=True).click()
+    field.press('Enter')
+    expect(tile.locator('.creatorText')).to_have_text('张三、李四、王五')
+    page.set_viewport_size({'width':1440,'height':960})
+    page.locator('#jfGlassToggle').click()
+    page.locator('#videoViewToggle').click()
+    print('PASS pick, create, deduplicate, remove, keyboard select, focus, narrow text view and cancel')
+
+
 def exercise(page):
     ids = page.evaluate("Object.fromEntries(currentRenderedItems.map(x=>[x.originalName,x.key]))")
     key = ids['A.mp4']
-    tile = page.locator(f'#grid .jfCoverTile[data-key="{key}"]')
+    tile = page.locator(f'#grid .card[data-key="{key}"]')
     edit(page, tile, ' 张三、 李四、、王五、张三、 ', '张三、李四、王五')
+    picker(page, tile)
     page.locator('#creatorToggle').click()
     for name, count in [('', 4), ('张三', 2), ('李四', 1), ('王五', 2), ('张三丰', 1), ('Lee, Alex', 1)]:
         expect(tag(page, name)).to_have_text((name or '全部')+' '+str(count))
@@ -116,6 +164,47 @@ def restart(page, key, first, second):
     print('PASS restart, whole-name rename, merge, homepage precedence and deletion')
 
 
+def touch_picker(browser, source, key):
+    page = browser.new_page(viewport={'width':375,'height':720}, has_touch=True, is_mobile=True)
+    errors = []
+    page.on('pageerror', lambda error: errors.append(str(error)))
+    page.set_default_timeout(8000)
+    # Reuse the isolated server. Give another video enough names to require paging.
+    other = next(x['key'] for x in source.request.get(source.url+'api/data').json()['items']
+                 if x['originalName'].endswith(' - C.mp4'))
+    response = source.request.post(source.url+'api/update-text', data={
+        'key':other, 'field':'creator', 'value':'、'.join(f'作者{i:02d}' for i in range(48))})
+    assert response.ok
+    page.goto(source.url, wait_until='domcontentloaded')
+    page.wait_for_function("!document.body.classList.contains('jfBooting') && allItems.length>0")
+    page.evaluate("rememberMediaFolder('all');render()")
+    tile=page.locator(f'#grid .card[data-key="{key}"]')
+    tile.locator('.creatorEditBtn').tap()
+    dialog=page.get_by_role('dialog', name='修改作者')
+    field=dialog.get_by_role('combobox')
+    expect(dialog.get_by_role('option')).to_have_count(32)
+    top=field.bounding_box()['y']
+    dialog.get_by_role('button', name='更多作者').tap()
+    assert dialog.get_by_role('option').count()>32
+    field.fill('作者47')
+    assert field.bounding_box()['y']==top
+    dialog.get_by_role('option',name='作者47').tap()
+    field.fill('新名字')
+    field.evaluate("e=>e.dispatchEvent(new KeyboardEvent('keydown',{key:'Enter',isComposing:true,bubbles:true}))")
+    expect(field).to_be_focused()
+    dialog.get_by_role('button', name='添加作者').tap()
+    dialog.get_by_role('button', name='保存作者').tap()
+    expect(tile.locator('.creatorText')).to_have_text('阿三、王五、作者47、新名字')
+    tile.locator('.creatorEditBtn').tap()
+    for name in ('阿三','王五','作者47','新名字'):
+        dialog.get_by_role('button', name='移除 '+name).tap()
+    dialog.get_by_role('button', name='保存作者').tap()
+    expect(tile.locator('.creatorText')).to_be_empty()
+    assert not errors, errors
+    page.close()
+    print('PASS touch, bounded suggestions, stable search, IME, selection, add and clear')
+
+
 def main():
     with TemporaryDirectory(prefix='jf-architecture-test-creators-') as tmp, sync_playwright() as pw:
         root = Path(tmp)
@@ -128,6 +217,7 @@ def main():
                 saved = exercise(page)
             with library['session'](browser, root, lib, 4) as page:
                 restart(page, *saved)
+                touch_picker(browser, page, saved[0])
 
 
 if __name__ == '__main__':
