@@ -31,43 +31,59 @@ function jfReadYouTubePlayer(expectedUrl,id){
   if(video?.mediaKeys)return null;
   const current=root?.getVideoData?.()?.video_id;
   if(current&&current!==id)return null;
-  let response=root?.getPlayerResponse?.();
-  if(!response?.videoDetails)response=window.ytInitialPlayerResponse;
-  const details=response?.videoDetails,streams=response?.streamingData;
-  if(details?.videoId!==id||response.playabilityStatus?.status!=='OK'||!streams||
-      details.isLive||details.isUpcoming||details.isPrivate||details.isPaid||details.isRental||details.isMembersOnly||
-      streams.drmFamilies?.length||streams.licenseInfos?.length||response.playabilityStatus.desktopLegacyAgeGateReason)
-    return null;
-  const duration=Number(details.lengthSeconds);
+  const initial=globalThis.ytInitialPlayerResponse;
+  const live=root?.getPlayerResponse?.();
+  const response=live?.videoDetails?live:initial;
+  function eligible(r){
+    const d=r?.videoDetails,s=r?.streamingData;
+    return d?.videoId===id&&r.playabilityStatus?.status==='OK'&&s&&
+      !d.isLive&&!d.isUpcoming&&!d.isPrivate&&!d.isPaid&&!d.isRental&&!d.isMembersOnly&&
+      !s.drmFamilies?.length&&!s.licenseInfos?.length&&!r.playabilityStatus.desktopLegacyAgeGateReason;
+  }
+  if(!eligible(response))return null;
+  const details=response.videoDetails,duration=Number(details.lengthSeconds);
   if(!(duration>0&&Number.isFinite(duration)))return null;
-  const sources=[];
-  for(const [rows,combined] of [[streams.formats,true],[streams.adaptiveFormats,false]]){
-    if(!Array.isArray(rows))continue;
-    for(const f of rows.slice(0,128)){
-      if(typeof f?.url!=='string'||f.url.length>4096||f.signatureCipher||f.cipher||
-          f.drmFamilies?.length||f.drmTrackType||f.type==='FORMAT_STREAM_TYPE_OTF'||f.targetDurationSec)continue;
-      sources.push({url:f.url,combined,mime:String(f.mimeType||'').split(';')[0],itag:Number(f.itag),
-        width:Number(f.width),height:Number(f.height),fps:Number(f.fps)||0,
-        bitrate:Number(f.bitrate)||0,primary:!!f.audioTrack?.audioIsDefault});
+  // Some SPA navigations leave the initial data pointing to the previous
+  // work. Only supplement a current, eligible response with a matching one.
+  const lists=[response.streamingData];
+  if(initial!==response&&eligible(initial)&&Number(initial.videoDetails.lengthSeconds)===duration)
+    lists.push(initial.streamingData);
+  const sources=[],seen=new Set();
+  let listed=0,linked=0,sabr=false;
+  for(const streams of lists){
+    sabr||=!!streams.serverAbrStreamingUrl;
+    for(const [rows,combined] of [[streams.formats,true],[streams.adaptiveFormats,false]]){
+      if(!Array.isArray(rows))continue;
+      for(const f of rows.slice(0,128)){
+        if(!f||f.drmFamilies?.length||f.drmTrackType||f.type==='FORMAT_STREAM_TYPE_OTF'||f.targetDurationSec)continue;
+        const edge=Math.min(Number(f.width),Number(f.height));
+        if(Number.isInteger(edge)&&edge>0&&edge<=16384)listed=Math.max(listed,edge);
+        if(typeof f.url!=='string'||!f.url||f.url.length>4096||f.signatureCipher||f.cipher||seen.has(f.url))continue;
+        if(Number.isInteger(edge)&&edge>0&&edge<=16384)linked=Math.max(linked,edge);
+        seen.add(f.url);
+        sources.push({url:f.url,combined,mime:String(f.mimeType||'').split(';')[0],itag:Number(f.itag),
+          width:Number(f.width),height:Number(f.height),fps:Number(f.fps)||0,
+          bitrate:Number(f.bitrate)||0,primary:!!f.audioTrack?.audioIsDefault,language:String(f.audioTrack?.id||'').slice(0,96)});
+      }
     }
   }
   if(video?.currentSrc?.startsWith('https:')&&video.currentSrc.length<=4096&&current===id&&
       video.videoWidth&&video.videoHeight&&!sources.some(s=>s.url===video.currentSrc))
     sources.push({url:video.currentSrc,mime:'video/mp4',width:video.videoWidth,height:video.videoHeight,
       combined:true,bitrate:0,fps:0});
-  return {id,duration,title:String(details.title||'').slice(0,256),author:String(details.author||'').slice(0,100),sources};
+  return {id,duration,listed,linked,sabr,title:String(details.title||'').slice(0,256),author:String(details.author||'').slice(0,100),sources};
 }
 
 // Normalize the untrusted MAIN-world response again in the worker. Do not
 // infer a full video from a byte range, a manifest, or a different work.
-function jfYouTubeStreams(data,id){
+function jfYouTubeStreams(data,id,allowAlternates=false){
   if(!data||data.id!==id||!Array.isArray(data.sources)||!Number.isFinite(data.duration)||data.duration<=0)return;
   const audio=[],video=[];
-  for(const row of data.sources.slice(0,257)){
+  for(const row of data.sources.slice(0,513)){
     if(typeof row?.url!=='string'||row.url.length>4096)continue;
     let u;
     try{u=new URL(row.url);}catch{continue;}
-    const q=u.searchParams;
+    const q=u.searchParams,length=q.get('clen');
     if(u.protocol!=='https:'||u.username||u.password||u.port||u.hash||
         !/^[a-z0-9-]+\.googlevideo\.com$/.test(u.hostname)||u.pathname!=='/videoplayback'||
         ['range','sq','rn','sabr','s','redirect_counter'].some(k=>q.has(k))||
@@ -75,8 +91,10 @@ function jfYouTubeStreams(data,id){
         !/^\d{1,5}$/.test(q.get('itag'))||row.itag&&String(row.itag)!==q.get('itag')||
         q.has('expire')&&!(Number(q.get('expire'))>Date.now()/1000)||
         q.has('dur')&&!(Math.abs(Number(q.get('dur'))-data.duration)<=Math.max(2,data.duration*.01))||
-        q.has('mime')&&q.get('mime')!==row.mime)continue;
-    const src={...row,key:q.get('id')};
+        q.has('mime')&&(q.getAll('mime').length!==1||q.get('mime')!==row.mime)||
+        length!==null&&(q.getAll('clen').length!==1||!/^\d+$/.test(length)||
+          String(Number(length))!==length||Number(length)>8*1024**3))continue;
+    const src={...row,key:q.get('id'),itag:q.get('itag')};
     if(row.mime==='audio/mp4'&&!row.combined)audio.push(src);
     if((row.mime==='video/mp4'||row.mime==='video/webm'&&!row.combined&&q.get('mime')===row.mime)&&
         [row.width,row.height].every(n=>Number.isInteger(n)&&n>0&&n<=16384))
@@ -86,10 +104,30 @@ function jfYouTubeStreams(data,id){
   video.sort((a,b)=>Math.min(b.width,b.height)-Math.min(a.width,a.height)||
     b.width*b.height-a.width*a.height||b.fps-a.fps||b.bitrate-a.bitrate);
   for(const row of video){
-    const sound=!row.combined&&audio.find(track=>track.key===row.key);
+    const sound=!row.combined&&audio.find(track=>track.key===row.key&&track.itag!==row.itag);
     if(!row.combined&&!sound)continue;
-    return {id,title:data.title,author:data.author,duration:data.duration,
+    const plan={id,title:data.title,author:data.author,duration:data.duration,
       width:row.width,height:row.height,video:row.url,...(sound?{audio:sound.url}:{})};
+    // Different encodes of the same track only. Do not silently change
+    // resolution, frame rate, audio language or split vs. combined layout.
+    const seen=new Set([row.itag,sound?.itag]);
+    function alternatives(kind,first,rows){
+      const urls=[];
+      for(const other of rows){
+        if(other.key!==first.key||seen.has(other.itag)||other.combined!==first.combined)continue;
+        if(kind==='video'?(other.width!==first.width||other.height!==first.height||other.fps!==first.fps):
+            (other.language!==first.language||other.primary!==first.primary))continue;
+        seen.add(other.itag);
+        urls.push(other.url);
+        if(urls.length===2)break;
+      }
+      if(urls.length)plan[kind+'Alternates']=urls;
+    }
+    if(allowAlternates){
+      alternatives('video',row,video);
+      if(sound)alternatives('audio',sound,audio);
+    }
+    return plan;
   }
 }
 
@@ -102,9 +140,16 @@ async function jfYouTubeReadPart(expectedUrl,key,url){
   async function* read(signal){
     const response=await fetch(url,{signal,mode:'cors',credentials:'omit',redirect:'error',cache:'no-store'});
     const type=response.headers.get('content-type')?.split(';')[0].trim();
-    const size=Number(response.headers.get('content-length'));
-    if(response.status!==200)return {abort:true,status:response.status};
-    if(!response.body||response.headers.has('content-range')||
+    const length=response.headers.get('content-length'),size=Number(length);
+    const range=response.headers.get('content-range');
+    // A CORS response can hide Content-Range. Require explicit proof that a
+    // 206 covers the entire file. Only the local downloader can join ranges.
+    if(response.status===206){
+      const span=/^bytes 0-(\d+)\/(\d+)$/i.exec(range||'');
+      if(!span||Number(span[1])!==size-1||Number(span[2])!==size)return {abort:true,status:206};
+    }else if(response.status!==200)return {abort:true,status:response.status};
+    else if(range!==null)throw Error();
+    if(!response.body||!/^\d+$/.test(length)||
         !['video/mp4','video/webm','audio/mp4','application/octet-stream'].includes(type)||
         !Number.isSafeInteger(size)||size<=0||size>8*1024**3)throw Error();
     const reader=response.body.getReader();
@@ -155,4 +200,76 @@ async function jfYouTubeReadPart(expectedUrl,key,url){
     if(location.href!==expectedUrl)return close();
     return value;
   }catch{close();}
+}
+
+function jfYouTubeQuality(data,plan){
+  const edge=plan?Math.min(plan.width,plan.height):0;
+  const listed=Number(data?.listed);
+  if(!Number.isInteger(listed)||listed<=edge||listed>16384)return '';
+  return listed+'p'+(data.linked<listed?(data.sabr?' 仅播放流':' 未提供文件地址'):' 缺少可配对的音画');
+}
+
+// Context menu check. The page only sees an ephemeral, non-sensitive result.
+// Unlike an import this never reads a whole file or assumes it can be saved.
+async function jfYouTubeCheckFiles(page,quality,tracks,notice){
+  if(location.href!==page)return;
+  const panel=document.createElement('div');
+  panel.setAttribute('role','status');
+  panel.style.cssText='position:fixed;bottom:28px;left:50%;transform:translateX(-50%);z-index:2147483647;'+
+    'padding:12px 20px;border-radius:22px;background:#111e32ee;color:#f6faff;border:1px solid #bcd9ff70;'+
+    'font:500 14px/1.6 system-ui,sans-serif;max-width:85vw;text-align:center;backdrop-filter:blur(14px);'+
+    'box-shadow:0 6px 28px #0003;pointer-events:none';
+  const box=panel.attachShadow({mode:'closed'});
+  const label=document.createElement('span');
+  box.append(label);
+  function show(message){
+    label.textContent=message;
+    panel.setAttribute('aria-label',message);
+  }
+  show('Just Fun · 正在检查原文件');
+  document.body.append(panel);
+  const deadline=AbortSignal.timeout(20000);
+  try{
+    const lines=[];
+    for(const {name,urls} of tracks){
+      const results=[];
+      let stop=false;
+      for(const url of urls){
+        if(location.href!==page||!panel.isConnected)return panel.remove();
+        if(deadline.aborted){results.push('检查超时');stop=true;break;}
+        const controller=new AbortController();
+        const cancel=()=>controller.abort();
+        deadline.addEventListener('abort',cancel,{once:true});
+        try{
+          const res=await fetch(url,{mode:'cors',credentials:'omit',redirect:'error',cache:'no-store',
+            signal:controller.signal});
+          const tag=new URL(url).searchParams.get('itag');
+          if(![200,206].includes(res.status)){
+            results.push(tag+' HTTP '+res.status);
+            if([403,502,503,504].includes(res.status))continue;
+            stop=true;break;
+          }
+          const type=res.headers.get('content-type')?.split(';')[0].trim();
+          const length=res.headers.get('content-length'),size=Number(length);
+          const range=res.headers.get('content-range');
+          if(!/^\d+$/.test(length)||size<=0||size>8*1024**3||
+              (res.status===206?range?.toLowerCase()!=='bytes 0-'+(size-1)+'/'+size:range!==null)){
+            results.push(tag+' 未确认完整长度');
+          }else if(!/^(?:video\/(?:mp4|webm)|audio\/mp4|application\/octet-stream)$/.test(type)){
+            results.push(tag+' 格式不符');
+          }else{
+            const first=await res.body?.getReader().read();
+            results.push(tag+' '+(first?.value?.length?'首段可读':'无数据'));
+          }
+          break;
+        }catch{results.push(deadline.aborted?'检查超时':'未能读取');stop=true;break;}
+        finally{controller.abort();deadline.removeEventListener('abort',cancel);}
+      }
+      lines.push(name+' '+results.join(' / '));
+      if(stop)break;
+    }
+    if(location.href!==page)return panel.remove();
+    show(['Just Fun',notice,quality,...lines].filter(Boolean).join(' · ')+
+      (quality?'':' · 未找到完整音画地址'));
+  }finally{setTimeout(()=>panel.remove(),18000);}
 }

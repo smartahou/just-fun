@@ -250,12 +250,13 @@ async function receivers(preview=false,privateSource=false){
       const target={id,windowId,origin,documentId:probe.documentId};
       if(!preview){
         if(!probe.result.quick)continue;
-        const {library,xVideo,youtube,youtubeBrowser,bilibili}=await call(target,'clip-status');
+        const {library,xVideo,youtube,youtubeBrowser,youtubeAlternates,bilibili}=await call(target,'clip-status');
         if(!/^[0-9a-f]{24}$/.test(library))continue;
         target.library=library;
         target.xVideo=xVideo;
         target.youtube=youtube;
         target.youtubeBrowser=youtubeBrowser;
+        target.youtubeAlternates=youtubeAlternates;
         target.bilibili=bilibili;
       }
       const key=preview?origin:new URL(origin).port+':'+target.library;
@@ -301,16 +302,41 @@ async function youtubePlayerJob(target,item){
   const [row]=await chrome.scripting.executeScript({
     target:{tabId},world:'MAIN',func:jfReadYouTubePlayer,args:[tab.url,id]
   });
-  const player=jfYouTubeStreams(row?.result,id);
-  if(!player||latest.get(tabId)!==request||(await chrome.tabs.get(tabId)).url!==tab.url)return;
+  const player=jfYouTubeStreams(row?.result,id,target.youtubeAlternates===true);
+  if(latest.get(tabId)!==request||(await chrome.tabs.get(tabId)).url!==tab.url)return;
+  const quality=jfYouTubeQuality(row?.result,player);
+  if(!player)return {quality};
   const reader=target.youtubeBrowser&&row.documentId?{tabId,documentId:row.documentId,page:tab.url,player}:null;
   if(reader)player.browser=true;
   const next=await call(target,'clip-video',{id:clip.id,url:clip.url,youtubeRetry:item.job,youtubePlayer:player});
   // Keep addresses only on this live call stack, never on the outbox item.
-  return {job:next.job,reader};
+  return {job:next.job,reader,quality,edge:Math.min(player.width,player.height)};
 }
 
-async function youtubeTransfer(target,item,reader,track){
+// User-initiated check in the source tab. Never involves the library,
+// clipboard or a third-party site. Stop each body after its first read.
+async function checkYouTubeSource(tab){
+  const target={tabId:tab.id},page=jfYouTubePage(tab.url);
+  if(!page?.id)return;
+  const id=page.id.slice(3);
+  const [row]=await chrome.scripting.executeScript({
+    target,world:'MAIN',func:jfReadYouTubePlayer,args:[tab.url,id]
+  });
+  if(!row?.documentId)return;
+  const plan=jfYouTubeStreams(row.result,id,true);
+  const tracks=[];
+  for(const key of ['video','audio']){
+    if(!plan?.[key])continue;
+    tracks.push({name:key==='audio'?'音频':plan.audio?'视频':'音画',
+      urls:[plan[key],...(plan[key+'Alternates']||[])]});
+  }
+  await chrome.scripting.executeScript({
+    target:{...target,documentIds:[row.documentId]},world:'ISOLATED',func:jfYouTubeCheckFiles,
+    args:[tab.url,plan?plan.width+'×'+plan.height:'',tracks,jfYouTubeQuality(row.result,plan)]
+  });
+}
+
+async function youtubeTransfer(target,item,reader,track,variant,url){
   const key=crypto.randomUUID(),job=item.job;
   const read=async url=>{
     const [part]=await chrome.scripting.executeScript({
@@ -327,16 +353,16 @@ async function youtubeTransfer(target,item,reader,track){
         await badge(item,'↓',label+' · '+(offset/1048576).toFixed(1)+' MiB','#155783');
         last=Date.now();
       }
-      const part=await read(offset?null:reader.player[track]);
+      const part=await read(offset?null:url);
       if(!part||(!part.end&&!part.data&&!part.abort))throw Error();
-      const result=await call(target,'clip-video-chunk',{job,track,offset,...part});
+      const result=await call(target,'clip-video-chunk',{job,track,variant,offset,...part});
       if(!result.ok)throw Error();
       if(part.end||part.abort)return;
       offset=result.written;
     }
   }catch{
     await read(false).catch(()=>{});
-    await call(target,'clip-video-chunk',{job,track,offset,abort:true}).catch(()=>{});
+    await call(target,'clip-video-chunk',{job,track,variant,offset,abort:true}).catch(()=>{});
   }
 }
 
@@ -350,10 +376,13 @@ async function videoResult(target,key,item,restarted=false,reader=null){
     const check=()=>call(target,'clip-video?job='+encodeURIComponent(item.job));
     let result=await check();
     while(result.stage==='downloading'){
-      const track=result.browserTrack;
-      if(reader&&['video','audio'].includes(track)&&reader.player[track]&&!reader[track]){
-        reader[track]=true;
-        await youtubeTransfer(target,item,reader,track);
+      const track=result.browserTrack,variant=result.browserVariant??0;
+      if(reader&&['video','audio'].includes(track)&&Number.isInteger(variant)&&variant>=0&&
+          (reader[track]??-1)<variant){
+        const url=variant?reader.player[track+'Alternates']?.[variant-1]:reader.player[track];
+        if(!url)throw Error('missing track');
+        reader[track]=variant;
+        await youtubeTransfer(target,item,reader,track,variant,url);
         result=await check();
         continue;
       }
@@ -373,7 +402,17 @@ async function videoResult(target,key,item,restarted=false,reader=null){
       if(next?.job){
         item.job=next.job;
         if(key)await session.set({[key]:item});
-        return videoResult(target,key,item,true,next.reader);
+        const done=await videoResult(target,key,item,true,next.reader);
+        if(done.stage==='failed'&&done.error?.includes('HTTP 403')&&next.quality){
+          const [title,...reasons]=done.error.split(' · ');
+          const auth=reasons.at(-1)==='匿名需验证'?' · '+reasons.pop():'';
+          done.error=title+' · '+next.quality+auth+'\n'+next.edge+'p '+reasons.join(' · ');
+        }
+        return done;
+      }
+      if(next?.quality){
+        result.error='未找到完整音画地址 · '+next.quality;
+        result.youtubePlayer=false;
       }
     }
     if(result.status!==404||restarted||item.pollOnly)return result;
@@ -461,7 +500,7 @@ async function deliver(key,item,target,mode){
     }
     if(!result.ok||result.stage==='failed'){
       if(clip.id?.startsWith('yt-')){
-        const external=result.youtubePlayer===true||item.playerTried===true;
+        const external=result.youtubePlayer===true;
         if((result.youtubeAuth||external)&&item.job)return await problem(item,result.error,{
           mode:result.youtubeAuth,external,job:item.job,id:clip.id,library:target.library});
         if(result.error?.includes('仅支持无需登录的公开视频'))
@@ -757,6 +796,8 @@ chrome.runtime.onInstalled.addListener(()=>{
       documentUrlPatterns:['https://*.bilibili.com/*']});
     chrome.contextMenus.create({id:'youtube',title:'保存 YouTube 视频到 Just Fun',contexts:['page','video','link'],
       documentUrlPatterns:jfYouTubeHosts.map(host=>'https://'+host+'/*')});
+    chrome.contextMenus.create({id:'youtube-check',title:'检查 YouTube 原文件',contexts:['page','action'],
+      documentUrlPatterns:jfYouTubeHosts.map(host=>'https://'+host+'/*')});
     chrome.contextMenus.create({id:'x-video',title:'保存推文视频到 Just Fun',contexts:['page','video','link'],
       documentUrlPatterns:['x.com','twitter.com'].flatMap(host=>['','www.','mobile.'].map(p=>'https://'+p+host+'/*'))});
     for(const [id,title] of [['read','在 Just Fun 沉浸阅读'],['preview','预览后收藏']])
@@ -765,6 +806,7 @@ chrome.runtime.onInstalled.addListener(()=>{
   });
 });
 chrome.contextMenus.onClicked.addListener((info,tab)=>{
+  if(info.menuItemId==='youtube-check')return checkYouTubeSource(tab).catch(()=>{});
   if(info.menuItemId==='douyin')return collect(tab,'save');
   if(info.menuItemId==='youtube'||info.menuItemId==='bilibili')
     return sendArticle(tab,'save',false,crypto.randomUUID(),info.linkUrl||tab.url).catch(()=>help('changed'));

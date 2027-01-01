@@ -175,6 +175,9 @@ def exercise(context, root, origin, library):
     post(dict(previous,youtubePlayer=plan),409,'another-library')
     post(dict(previous,id='yt-changed0001',url=WATCH+'changed0001',youtubePlayer=plan),409)
     for bad in [dict(id=ID),dict(extra=True),dict(audio=AUDIO.replace('fixture123','other')),
+                dict(videoAlternates=VIDEO),dict(videoAlternates=[VIDEO]),dict(audioAlternates=[VIDEO]),
+                dict(videoAlternates=[VIDEO.replace('137','138').replace('fixture123','other')]),
+                dict(audioAlternates=[AUDIO.replace('140',str(i)) for i in (141,142,143)]),
                 dict(video=VIDEO.replace('googlevideo.com','googlevideo.com.example')),
                 dict(video=VIDEO+'&range=0-100'),dict(video=VIDEO+'&itag=18'),dict(video=VIDEO+'&expire=5'),
                 dict(audio=AUDIO+'&mime=video%2Fmp4'),dict(video=VIDEO+'&dur=40')]:

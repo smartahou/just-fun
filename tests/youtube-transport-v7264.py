@@ -23,9 +23,9 @@ PRELUDE = base['PRELUDE'] + r"""
       if(url.hostname!=='r1-test.googlevideo.com'||options.headers.Cookie||options.headers.Authorization||
          !options.rejectUnauthorized||!options.lookup)throw Error('unexpected outbound request');
       const id=q.get('id'),tag=q.get('itag');
-      const file=tag==='140'?'audio.m4a':tag==='137'?'video.mp4':'long.mp4';
+      const file=['140','141'].includes(tag)?'audio.m4a':tag==='137'?'video.mp4':'long.mp4';
       let data=fs.readFileSync(path.join(__dirname,file)),status=200;
-      const headers={'content-type':tag==='140'?'audio/mp4':'video/mp4'};
+      const headers={'content-type':['140','141'].includes(tag)?'audio/mp4':'video/mp4'};
       const range=options.headers.Range||'';
       if(['ranges00001','broken00001','newtag00001'].includes(id)){
         const from=Number(/^bytes=(\d+)-/.exec(range)?.[1]||0);
@@ -36,6 +36,7 @@ PRELUDE = base['PRELUDE'] + r"""
         data=data.subarray(from,to+1);
         status=206;
       }else if(id==='rate0000001')status=429;
+      else if(id==='sameq000001'&&tag==='23')status=200;
       else if(id==='gone0000001')status=410;
       else if(tag!=='137')status=403;
       fs.appendFileSync(path.join(__dirname,'delivery'),[id,tag,status,range].join(' ')+'\n');
@@ -71,9 +72,25 @@ def exercise(context,root,origin,library):
             size=(root/files[tag]).stat().st_size
             url=f'https://r1-test.googlevideo.com/videoplayback?id={key}&itag={tag}&clen={size}&demo=PRIVATE'
             if tag=='140':
-                return dict(itag=140,url=url,mimeType='audio/mp4')
+                return dict(itag=140,url=url,mimeType='audio/mp4',bitrate=128000)
             return dict(itag=int(tag),url=url,mimeType='video/mp4',width=640,height=360)
         streams={'adaptiveFormats':[stream('137'),stream('140')]} if key=='audioweb001' else {'formats':[stream('22')]}
+        if key=='audalt00001':
+            audio=stream('140')
+            other={**audio,'itag':141,'url':audio['url'].replace('itag=140','itag=141'),'bitrate':96000}
+            streams={'adaptiveFormats':[stream('137'),audio,other]}
+        if key in ['sameq000001','mirror00001','rate0000001','denied00001','short000001','cutoff00001']:
+            original=streams['formats'][0]
+            def variant(tag,**changes):
+                return {**original,'itag':tag,'url':original['url'].replace('itag=22','itag='+str(tag)),**changes}
+            original.update(bitrate=2000000,fps=30)
+            streams['formats']=[variant(18,width=320,height=180),variant(20,fps=24),original,original,
+                                variant(21,drmTrackType='protected')]
+            if key!='denied00001':
+                streams['formats'].append(variant(23,bitrate=1800000))
+        if key=='denied00001':
+            streams.update(serverAbrStreamingUrl='PRIVATE',adaptiveFormats=[
+                dict(itag=137,width=1920,height=1080,mimeType='video/mp4')])
         data=dict(playabilityStatus=dict(status='OK'),streamingData=streams,
                   videoDetails=dict(videoId=key,lengthSeconds='2',title='隔离测试 '+key,author='本地样例'))
         return '<div id="movie_player"></div><script>window.ytInitialPlayerResponse='+json.dumps(data)+'</script>'
@@ -94,13 +111,18 @@ def exercise(context,root,origin,library):
             headers=route.request.all_headers()
             assert headers.get('origin')=='https://www.youtube.com' and 'cookie' not in headers
             assert 'authorization' not in headers and query['demo']==['PRIVATE']
-            data=(root/files[tag]).read_bytes()
+            data=(root/files[{'23':'22','141':'140'}.get(tag,tag)]).read_bytes()
             if key=='short000001':
                 data=data[:10000]
-            route.fulfill(status=403 if key=='denied00001' else 200,body=data,
+            if key=='cutoff00001':
+                # Failure before the first chunk: missing data must not be
+                # interpreted as a second explicit HTTP 403.
+                route.abort()
+                return
+            route.fulfill(status=403 if key=='denied00001' or key=='audalt00001' and tag=='140' or key in ['sameq000001','mirror00001'] and tag=='22' else 200,body=data,
                           headers={'access-control-allow-origin':'https://www.youtube.com',
                                    'content-length':str(len(data)),
-                                   'content-type':'audio/mp4' if tag=='140' else 'video/mp4'})
+                                   'content-type':'audio/mp4' if tag in ['140','141'] else 'video/mp4'})
         else:
             route.abort()
     context.route('**/*',intercept)
@@ -116,6 +138,12 @@ def exercise(context,root,origin,library):
         worker.evaluate('observedClicks.length=activatedTabs.length=0')
         try:
             result=action['trigger'](tab,worker,'✓' if ok else '!')
+            if key=='denied00001':
+                assert '1080p 仅播放流' in result and '360p' in result and 'iiiLab' not in result,result
+                worker.evaluate('async()=>checkYouTubeSource((await chrome.tabs.query({active:true,lastFocusedWindow:true}))[0])')
+                message=tab.locator('body > div[role=status]').get_attribute('aria-label',timeout=3000)
+                assert message and '1080p 仅播放流' in message and '640×360' in message and 'HTTP 403' in message,message
+                assert 'PRIVATE' not in message and 'googlevideo.com' not in message,message
         finally:
             print((root/'delivery').read_text().strip().splitlines()[-1],flush=True)
             tab.close()
@@ -133,8 +161,8 @@ def exercise(context,root,origin,library):
         assert r.status==code,(r.status,r.text())
     failures=[]
     for key,expected in [('denied00001','403'),('rate0000001','429'),('gone0000001','410'),
-                         ('ranges00001',True),('websrc00001',True),('audioweb001',True),
-                         ('broken00001',False),('newtag00001',False),('short000001',False)]:
+                         ('sameq000001',True),('mirror00001',True),('ranges00001',True),('websrc00001',True),('audioweb001',True),('audalt00001',True),
+                         ('broken00001',False),('newtag00001',False),('short000001',False),('cutoff00001',False)]:
         try:
             result=click(key,expected is True)
             if key=='denied00001':
@@ -145,15 +173,22 @@ def exercise(context,root,origin,library):
             failures.append((key,str(err)[:210]))
     assert not failures,failures
     items={item['sourceUrl']:item for item in app.request.get(origin+'/api/data').json()['items']}
-    assert set(items)=={WATCH+key for key in ['ranges00001','websrc00001','audioweb001']},items.keys()
+    saved=['sameq000001','mirror00001','ranges00001','websrc00001','audioweb001','audalt00001']
+    assert set(items)=={WATCH+key for key in saved},items.keys()
     assert 'PRIVATE' not in str(items)
-    for key in ['ranges00001','websrc00001','audioweb001']:
+    transfers=[line.split()[:2] for line in (root/'delivery').read_text().splitlines()]
+    for key in ['sameq000001','mirror00001','denied00001','short000001','cutoff00001','rate0000001']:
+        assert [tag for name,tag in transfers if name==key]==(['22','23'] if key in saved else ['22']),transfers
+    assert [tag for name,tag in transfers if name=='audalt00001']==['137','140','141'],transfers
+    for key in saved:
         [movie]=library.glob('*yt-'+key+'*.mp4')
-        if key!='audioweb001':
+        if key not in ['audioweb001','audalt00001']:
             assert movie.read_bytes()==(root/'long.mp4').read_bytes()
         subprocess.run(['ffmpeg','-nostdin','-v','error','-xerror','-i',str(movie),'-map','0:v:0',
                         '-map','0:a:0','-f','null','-'],check=True,timeout=15)
-    assert requests==[('denied00001','22'),('websrc00001','22'),('audioweb001','140'),('short000001','22')],requests
+    assert requests==[('denied00001','22'),('denied00001','22'),('sameq000001','22'),('mirror00001','22'),
+                      ('mirror00001','23'),('websrc00001','22'),('audioweb001','140'),
+                      ('audalt00001','140'),('audalt00001','141'),('short000001','22'),('cutoff00001','22')],requests
     chunks=[r for r in uploads if r[3]]
     assert len(chunks)>=3 and max(r[3] for r in chunks)<1024*1024
     assert any(r[2]>0 for r in chunks)
@@ -162,6 +197,8 @@ def exercise(context,root,origin,library):
                             data=dict(job=job,track=track,offset=0,data='abc='))
     assert result.status==409
     assert not list(library.rglob('.youtube-*'))
+    print('PASS source check and popup distinguish streaming quality from an HTTP 403 file, without leaking URLs')
+    print('PASS same-quality alternative on server and original page, no lower fps, resolution or protected tracks')
     print('PASS contiguous ranges, bounded browser transfer with no cookies, audio-only recovery, exact files and A/V decode')
     print('PASS separate HTTP failures, no retries on rate limits, invalid ranges, changed version and short body rejected')
 

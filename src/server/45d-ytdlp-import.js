@@ -23,18 +23,31 @@ function jfDlpProblem(log,site){
 function jfDlpFailure(log,site,authorized){
   // A preceding warning about signing in must not mask the actual failure.
   const failure=log.split(/(?:^|\n)ERROR:\s*/i).at(-1);
+  const limited=/\bHTTP (?:Error )?429\b/i.test(failure);
+  const restricted=/DRM|digital rights management|private|members?(?:ship|.only)|premium|join this channel|paid|paywall|purchase|rental|subscriber|subscription|age.restricted|confirm your age|geo.restricted|not available in your country|removed|私享|私人视频|会员|付费|年龄限制/i.test(failure);
+  const login=/sign[ -]?in|log[ -]?in|authenticat|needs_auth|需要登录|请登录|登录以|登录后/i.test(failure);
+  if(site==='YouTube'&&(limited||/too many requests/i.test(failure)))
+    return new JfVideoImportError('YouTube 请求过于频繁，请稍后再试'+(limited?' · HTTP 429':''));
   if(site==='YouTube'&&!/\bDRM\b|digital rights management|removed by|has been removed|requested format|no video formats/i.test(failure)){
     if(authorized&&/cookie.*(?:invalid|expired|rotated|no longer valid)|failed to load cookies/i.test(failure))
       return jfYoutubeLogin('本机授权已失效 · 请更新 YouTube 授权文件');
-    if(/confirm you.re not a bot|confirm you are not a bot|确认您不是机器人/i.test(failure))
+    if(!restricted&&/confirm you.re not a bot|confirm you are not a bot|确认[您你]不是(?:聊天)?机器人/i.test(failure))
       return Object.assign(jfYoutubeLogin('YouTube 要求验证 · 请先在 YouTube 网页完成验证并播放后重试'),{youtubePlayer:!authorized});
-    if(/private video|members[ -]only|premium[ -]only|join this channel|sign[ -]?in|log[ -]?in (?:required|to)|age[ -]restricted|requires authentication|confirm your age|需要登录|请登录|登录以|登录后|仅限会员/i.test(failure))
+    if(login||/private video|members[ -]only|premium[ -]only|join this channel|age[ -]restricted|confirm your age|仅限会员/i.test(failure))
       return jfYoutubeLogin(authorized?'账号无权访问或授权已过期 · 请检查账号和授权文件':
         /private video/i.test(failure)?'私享视频不可用 · 需要获准访问的 YouTube 账号':'YouTube 需要登录验证');
   }
+  // Only a failed media transfer after public format selection can offer the
+  // player here. A refusal of the webpage or an account request cannot.
+  if(site==='YouTube'&&!restricted&&!login&&/\bHTTP (?:Error )?403\b/i.test(failure)){
+    const media=/unable to download video data:\s*HTTP (?:Error )?403\b/i.test(failure);
+    const error=new JfVideoImportError(media?'YouTube 拒绝了文件请求 · HTTP 403':'YouTube 拒绝了请求 · HTTP 403');
+    if(media&&!authorized)error.youtubePlayer=true;
+    return error;
+  }
   const error=new JfVideoImportError(jfDlpProblem(failure,site));
   if(site==='YouTube'&&!authorized&&/requested format|no video formats|unable to extract|unable to download webpage|challenge solving failed/i.test(failure)&&
-      !/DRM|private video|members.only|premium|sign.in|age.restricted|geo.restricted|removed/i.test(failure))
+      !restricted&&!login)
     error.youtubePlayer=true;
   return error;
 }

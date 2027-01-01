@@ -156,6 +156,36 @@ function youtubePlayer(){
     assert(!read());
     delete response.videoDetails[key];
   }
+  video.currentSrc='blob:https://www.youtube.com/opaque';
+  response.streamingData={serverAbrStreamingUrl:'PRIVATE',formats:[{...clip,itag:18,mimeType:'video/mp4'}],
+    adaptiveFormats:[{width:1920,height:1080,itag:137,mimeType:'video/mp4'}]};
+  const initial=worker.ytInitialPlayerResponse={...response,videoDetails:{...response.videoDetails},
+    streamingData:{adaptiveFormats:[{...picture,mimeType:picture.mime,itag:137},
+      {...sound,mimeType:sound.mime,itag:140}]}};
+  assert.equal(choose(...read().sources).video,picture.url);
+  assert.equal(worker.jfYouTubeQuality(read(),choose(...read().sources)),'');
+  for(const change of [{videoId:'other'},{lengthSeconds:61},{isPrivate:true}]){
+    initial.videoDetails={...response.videoDetails,...change};
+    const data=read(),plan=choose(...data.sources);
+    assert.equal(plan.video,clip.url);
+    assert.equal(worker.jfYouTubeQuality(data,plan),'1080p 仅播放流');
+    assert(!JSON.stringify(data).includes('PRIVATE'));
+  }
+  initial.videoDetails={...response.videoDetails};
+  initial.streamingData.drmFamilies=['test'];
+  assert.equal(choose(...read().sources).video,clip.url);
+  delete initial.streamingData.drmFamilies;
+  response.playabilityStatus={status:'LOGIN_REQUIRED'};
+  assert(!read());
+  response.playabilityStatus={status:'OK'};
+  const sources=[picture,{...picture,url:base+'138&clen=bad'},{...picture,url:base+'139&clen=5&clen=5'},
+    {...picture,url:base+'144&clen=9000000000'},{...picture,url:base+'145&mime=video/mp4&mime=video/mp4'},
+    {...picture,url:base+'136'},sound,{...sound,url:base+'141',language:'other'},
+    {...sound,url:base+'142',primary:false},{...sound,url:base+'143',bitrate:96000}];
+  const plan=worker.jfYouTubeStreams({id,duration:60,sources},id,true);
+  assert.deepEqual([...plan.videoAlternates],[base+'136']);
+  assert.deepEqual([...plan.audioAlternates],[base+'143']);
+  assert(!choose(...sources).videoAlternates);
   video.mediaKeys={};
   assert(!read());
   delete video.mediaKeys;
@@ -174,6 +204,7 @@ async function youtubeMenu(){
     url.replace('https','http'),url.replace('www','u@www'),url.replace('com','com:8888'),
     'https://youtube.com/playlist?list='+id])assert(!worker.jfYouTubePage(link)?.id);
   assert(menus.get('youtube').contexts.includes('link'));
+  assert(menus.get('youtube-check').contexts.includes('action'));
   const tab=pages[1]={id:1,incognito:true,url:'https://www.youtube.com/watch?v=other123456'};
   const click=linkUrl=>menu.click({menuItemId:'youtube',linkUrl},tab);
   state.online=true;

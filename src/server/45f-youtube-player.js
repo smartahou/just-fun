@@ -36,7 +36,7 @@ function jfYoutubeHttpError(status){
 function jfYoutubePlan(input,id){
   if(!input||input.id!==id||!Number.isFinite(input.duration)||input.duration<=0||
       ![input.width,input.height].every(n=>Number.isInteger(n)&&n>0&&n<=16384)||
-      Object.keys(input).some(k=>!['id','title','author','duration','width','height','video','audio','browser'].includes(k)))
+      Object.keys(input).some(k=>!['id','title','author','duration','width','height','video','audio','browser','videoAlternates','audioAlternates'].includes(k)))
     throw jfReaderError(400,'当前视频信息不完整');
   function track(raw,kind){
     const url=jfWebUrl(raw),q=url.searchParams;
@@ -53,7 +53,21 @@ function jfYoutubePlan(input,id){
   if(video.mime==='video/webm'&&!audio)throw jfReaderError(400,'视频缺少音轨');
   if(audio&&(audio.key!==video.key||audio.itag===video.itag))
     throw jfReaderError(400,'音轨与视频不匹配');
-  return {video,audio,browser:input.browser===true,width:input.width,height:input.height,duration:input.duration,
+  const tags=new Set([video.itag,audio?.itag]);
+  function alternatives(kind,first,urls=[]){
+    if(!Array.isArray(urls)||urls.length>2||(!first&&urls.length))
+      throw jfReaderError(400,'备用音画列表无效');
+    return urls.map(raw=>{
+      const item=track(raw,kind);
+      if(item.key!==first.key||tags.has(item.itag)||(!audio&&item.mime==='video/webm'))
+        throw jfReaderError(400,'备用音画与原视频不匹配');
+      tags.add(item.itag);
+      return item;
+    });
+  }
+  const videoAlternates=alternatives('video',video,input.videoAlternates);
+  const audioAlternates=alternatives('audio',audio,input.audioAlternates);
+  return {video,audio,videoAlternates,audioAlternates,browser:input.browser===true,width:input.width,height:input.height,duration:input.duration,
     title:jfVideoCaption(input.title,120),channel:jfVideoCaption(input.author,40)};
 }
 
@@ -64,11 +78,11 @@ const jfYoutubeTransfers=new WeakMap();
 async function jfYoutubeChunk(row){
   const progress=jfVideoJobs.get(row?.job)?.progress;
   const put=jfYoutubeTransfers.get(progress);
-  if(!put||row.track!==progress.browserTrack)
+  if(!put||row.track!==progress.browserTrack||(row.variant??0)!==progress.browserVariant)
     throw jfReaderError(409,'当前视频任务未在等待此音轨或画面');
   return {ok:true,written:await put(row)};
 }
-function jfYoutubeReceive(progress,handle,track,last,signal,budget,original){
+function jfYoutubeReceive(progress,handle,track,last,signal,budget,original,variant){
   return new Promise((resolve,reject)=>{
     const base=progress.bytes;
     let size=0,written=0,busy=false,timer;
@@ -76,10 +90,12 @@ function jfYoutubeReceive(progress,handle,track,last,signal,budget,original){
       clearTimeout(timer);
       jfYoutubeTransfers.delete(progress);
       delete progress.browserTrack;
+      delete progress.browserVariant;
       progress.phase='download';
       if(error)reject(error);else resolve();
     }
-    const arm=()=>{timer=setTimeout(()=>finish(original),35000);};
+    const arm=()=>{timer=setTimeout(()=>finish(new JfVideoImportError('原页接收超时，未保存')),35000);};
+    progress.browserVariant=variant;
     progress.browserTrack=track.mime==='audio/mp4'?'audio':'video';
     jfYoutubeTransfers.set(progress,async row=>{
       if(busy||row.offset!==written)throw jfReaderError(409,'传输位置已改变');
@@ -93,7 +109,8 @@ function jfYoutubeReceive(progress,handle,track,last,signal,budget,original){
           const reason=status===original.httpStatus?'本机与原页 '+local:
             '本机 '+local+' · '+(status?'原页 HTTP '+status:'原页读取失败');
           const failure=new JfVideoImportError('未能取得完整视频 · '+reason);
-          failure.httpStatus=status||original.httpStatus;
+          // An interrupted page or an invalid body is not another HTTP 403.
+          failure.httpStatus=status;
           return finish(failure);
         }
         if(!Number.isSafeInteger(row.size)||row.size<=0||track.length&&track.length!==row.size||
@@ -138,29 +155,47 @@ async function jfYoutubeSaveTracks(directory,task,progress){
   const volume=await fs.promises.statfs(directory).catch(()=>null);
   if(volume&&volume.bsize*volume.bavail<total*(plan.audio?2:1))
     throw new JfVideoImportError('媒体库空间不足以下载并合并音画');
-  async function save(track,name,last=true){
+  async function save(kind,name,last=true){
     const handle=await fs.promises.open(name,'wx+',0o600);
-    const before=progress.bytes;
+    const before=progress.bytes,tracks=[plan[kind],...plan[kind+'Alternates']];
     try{
-      await jfVideoDownload(track.url,handle,progress,signal,budget,{youtubeTrack:{...track,last}});
-    }catch(error){
-      // Never restart after any bytes, rate limits, auth challenges or bad ranges.
-      if(!plan.browser||progress.bytes!==before||![403,502,503,504].includes(error.httpStatus))throw error;
-      await jfYoutubeReceive(progress,handle,track,last,signal,budget,error);
+      for(const [variant,track] of tracks.entries()){
+        try{
+          await jfVideoDownload(track.url,handle,progress,signal,budget,{youtubeTrack:{...track,last}});
+        }catch(error){
+          // Only switch encodes before receiving the first byte of this
+          // track. Never mix parts or retry a rate limit or login challenge.
+          if(progress.bytes!==before||![403,502,503,504].includes(error.httpStatus))throw error;
+          if(plan.browser){
+            try{
+              await jfYoutubeReceive(progress,handle,track,last,signal,budget,error,variant);
+              return track;
+            }catch(failure){
+              if(progress.bytes!==before||![403,502,503,504].includes(failure.httpStatus))throw failure;
+              error=failure;
+            }
+          }
+          if(variant+1===tracks.length)throw error;
+          const next=tracks[variant+1].length;
+          progress.total=next&&(last||plan.audio?.length)?before+next+(last?0:plan.audio.length):0;
+          continue;
+        }
+        return track;
+      }
     }finally{await handle.close();}
   }
   if(plan.audio){
-    const webm=plan.video.mime==='video/webm';
-    const picture=path.join(directory,webm?'picture.webm':'picture.mp4'),audio=path.join(directory,'sound.m4a');
-    await save(plan.video,picture,false);
-    await save(plan.audio,audio);
+    const picture=path.join(directory,'picture'),audio=path.join(directory,'sound.m4a');
+    const selected=await save('video',picture,false);
+    const webm=selected.mime==='video/webm';
+    await save('audio',audio);
     progress.phase='merge';
     const local=(name,format)=>['-protocol_whitelist','file','-format_whitelist',format,'-i',name];
     await runCommand('ffmpeg',['-nostdin','-v','error','-n',
       ...local(picture,webm?'matroska,webm':'mov'),...local(audio,'mov'),
       '-map','0:v:0','-map','1:a:0','-map_metadata','-1','-c','copy',file],
       {signal,timeoutMs:600000}).catch(()=>{throw new JfVideoImportError('音画合并失败，未保存');});
-  }else await save(plan.video,file);
+  }else await save('video',file);
   // The regular publication path measures MP4 dimensions and both durations.
   return plan;
 }
