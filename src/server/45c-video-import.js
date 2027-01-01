@@ -240,7 +240,8 @@ async function jfVideoDownload(url,handle,progress,signal,budget,source){
     if(transferLeft<0)throw new JfVideoImportError('视频累计下载量超过 1024 MiB');
   }
   const primaryProxy=source.mediaId?await jfVideoSystemProxy():null;
-  for(let hop=0;hop<=4;hop++){
+  let span=null;
+  for(let hop=0;hop<=4;){
     signal.throwIfAborted();
     const proxy=track?await jfVideoSystemProxy(url.hostname):primaryProxy;
     let firstResponse,timedOut=false;
@@ -256,7 +257,8 @@ async function jfVideoDownload(url,handle,progress,signal,budget,source){
       const req=require('node:https').get(url,{
         ...route,signal,rejectUnauthorized:true,
         headers:{Accept:(track?.mime||'video/mp4')+', application/octet-stream','Accept-Encoding':'identity',
-          'User-Agent':'Just-Fun/1.0',...(track?{Referer:'https://www.youtube.com/'}:{})}
+          'User-Agent':'Just-Fun/1.0',...(track?{Referer:'https://www.youtube.com/',
+            Range:'bytes='+(span?.next||0)+'-',...(span?.validator?{'If-Range':span.validator}:{})}:{})}
       },resolve);
       const timeout=()=>{
         if(timedOut)return;
@@ -278,16 +280,21 @@ async function jfVideoDownload(url,handle,progress,signal,budget,source){
     try{
       const {statusCode:status,headers}=response;
       if([301,302,303,307,308].includes(status)&&headers.location){
+        hop++;
         url=jfVideoCdn(headers.location,source,url);
         continue;
       }
-      if(status!==200||headers['content-range'])throw new JfVideoImportError('直链失效或作品未开放下载');
+      if(track){
+        if(status!==200&&status!==206)throw jfYoutubeHttpError(status);
+        if(status===206)span=jfYoutubeRange(headers,span);
+        else if(span||headers['content-range'])throw new JfVideoImportError('视频分段位置不符，未保存');
+      }else if(status!==200||headers['content-range'])throw new JfVideoImportError('直链失效或作品未开放下载');
       const type=(headers['content-type']||'').split(';')[0].trim().toLowerCase();
       if(![track?.mime||'video/mp4','application/octet-stream'].includes(type)||
          (headers['content-encoding']||'identity').toLowerCase()!=='identity')
         throw new JfVideoImportError(track?'当前链接没有返回完整音视频':'直链没有返回 MP4 视频');
-      const size=Number(headers['content-length']||0);
-      checkSize(size,budget.left-size);
+      const size=span?.total??Number(headers['content-length']||0);
+      checkSize(size,budget.left-(size-(progress.bytes-offset)));
       if(track?.length&&size&&track.length!==size)throw new JfVideoImportError('音视频长度不符，未保存');
       for await(const chunk of response){
         signal.throwIfAborted();
@@ -304,6 +311,8 @@ async function jfVideoDownload(url,handle,progress,signal,budget,source){
           }
           if(!track||track.last)progress.total=offset+size;
         }
+        if(span&&progress.bytes-offset+chunk.length>span.next)
+          throw new JfVideoImportError('视频分段超出范围，未保存');
         budget.left-=chunk.length;
         checkSize(progress.bytes+chunk.length,budget.left);
         let at=0;
@@ -314,6 +323,7 @@ async function jfVideoDownload(url,handle,progress,signal,budget,source){
         }
       }
       const received=progress.bytes-offset;
+      if(span&&span.next<size&&response.complete!==false&&received===span.next)continue;
       if(response.complete===false||!received||(size&&received!==size)||(track?.length&&received!==track.length))
         throw new JfVideoImportError('视频下载不完整');
       if(track)return;

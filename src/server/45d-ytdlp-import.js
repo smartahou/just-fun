@@ -253,7 +253,10 @@ async function jfDlpRun(task,progress){
   }catch(error){
     if(task.player&&['download','merge','verify'].includes(progress.phase)&&error.code!=='ENOSPC'){
       const issue=error instanceof JfVideoImportError?error:new JfVideoImportError('未能取得完整音画 · 请播放后重试');
-      if(task.loginFallback)issue.youtubeAuth=task.loginFallback;
+      if(task.loginFallback&&[401,403].includes(issue.httpStatus)){
+        issue.youtubeAuth=task.loginFallback;
+        issue.message+=' · 匿名需验证';
+      }
       throw issue;
     }
     if(error instanceof JfVideoImportError||error.code==='ENOSPC')throw error;

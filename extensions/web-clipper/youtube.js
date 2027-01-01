@@ -92,3 +92,67 @@ function jfYouTubeStreams(data,id){
       width:row.width,height:row.height,video:row.url,...(sound?{audio:sound.url}:{})};
   }
 }
+
+// Executed in the extension's ISOLATED world, in the original document.
+// A normal CORS fetch, with no credentials, redirects or page-script bridge.
+// Keep one stream and return at most 512 KiB for each acknowledged request.
+async function jfYouTubeReadPart(expectedUrl,key,url){
+  const cache=globalThis.jfYouTubeReaders??=new Map();
+  const limit=524288;
+  async function* read(signal){
+    const response=await fetch(url,{signal,mode:'cors',credentials:'omit',redirect:'error',cache:'no-store'});
+    const type=response.headers.get('content-type')?.split(';')[0].trim();
+    const size=Number(response.headers.get('content-length'));
+    if(response.status!==200)return {abort:true,status:response.status};
+    if(!response.body||response.headers.has('content-range')||
+        !['video/mp4','video/webm','audio/mp4','application/octet-stream'].includes(type)||
+        !Number.isSafeInteger(size)||size<=0||size>8*1024**3)throw Error();
+    const reader=response.body.getReader();
+    const block=new Uint8Array(limit);
+    let used=0,received=0;
+    while(true){
+      const {value,done}=await reader.read();
+      if(done)break;
+      received+=value.length;
+      if(received>size)throw Error();
+      for(let start=0;start<value.length;){
+        const n=Math.min(value.length-start,limit-used);
+        block.set(value.subarray(start,start+n),used);
+        used+=n;
+        start+=n;
+        if(used===limit){yield {size,data:await encode(block)};used=0;}
+      }
+    }
+    if(received!==size)throw Error();
+    if(used)yield {size,data:await encode(block.subarray(0,used))};
+    return {size,end:true};
+  }
+  function encode(buffer){
+    return new Promise((resolve,reject)=>{
+      const reader=new FileReader();
+      reader.onload=()=>resolve(reader.result.split(',')[1]);
+      reader.onerror=reject;
+      reader.readAsDataURL(new Blob([buffer]));
+    });
+  }
+  if(url){
+    const controller=new AbortController();
+    cache.set(key,{controller,stream:read(controller.signal)});
+  }
+  const slot=cache.get(key);
+  if(!slot)return;
+  const close=()=>{
+    clearTimeout(slot.timer);
+    slot.controller.abort();
+    cache.delete(key);
+  };
+  if(location.href!==expectedUrl||url===false)return close();
+  clearTimeout(slot.timer);
+  slot.timer=setTimeout(close,25000);
+  try{
+    const {value,done}=await slot.stream.next();
+    if(done)close();
+    if(location.href!==expectedUrl)return close();
+    return value;
+  }catch{close();}
+}

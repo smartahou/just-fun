@@ -135,7 +135,7 @@ async function localReader(origin,action,library,value){
   if(action==='saved'){emit('jf-web-saved');return {ok:true};}
   const headers={};
   if(library)headers['X-JF-Clip-Library']=library;
-  const post=action==='import-web'||action==='clip-lookup'||action==='clip-video';
+  const post=action==='import-web'||action==='clip-lookup'||action==='clip-video'||action==='clip-video-chunk';
   if(post)headers['Content-Type']='application/json';
   const res=await fetch('/api/reading/'+action,{method:post?'POST':'GET',headers,cache:'no-store',
     redirect:'error',body:post?JSON.stringify(value):undefined,signal:AbortSignal.timeout(post?56000:6000)});
@@ -250,11 +250,12 @@ async function receivers(preview=false,privateSource=false){
       const target={id,windowId,origin,documentId:probe.documentId};
       if(!preview){
         if(!probe.result.quick)continue;
-        const {library,xVideo,youtube,bilibili}=await call(target,'clip-status');
+        const {library,xVideo,youtube,youtubeBrowser,bilibili}=await call(target,'clip-status');
         if(!/^[0-9a-f]{24}$/.test(library))continue;
         target.library=library;
         target.xVideo=xVideo;
         target.youtube=youtube;
+        target.youtubeBrowser=youtubeBrowser;
         target.bilibili=bilibili;
       }
       const key=preview?origin:new URL(origin).port+':'+target.library;
@@ -302,10 +303,44 @@ async function youtubePlayerJob(target,item){
   });
   const player=jfYouTubeStreams(row?.result,id);
   if(!player||latest.get(tabId)!==request||(await chrome.tabs.get(tabId)).url!==tab.url)return;
-  return call(target,'clip-video',{id:clip.id,url:clip.url,youtubeRetry:item.job,youtubePlayer:player});
+  const reader=target.youtubeBrowser&&row.documentId?{tabId,documentId:row.documentId,page:tab.url,player}:null;
+  if(reader)player.browser=true;
+  const next=await call(target,'clip-video',{id:clip.id,url:clip.url,youtubeRetry:item.job,youtubePlayer:player});
+  // Keep addresses only on this live call stack, never on the outbox item.
+  return {job:next.job,reader};
 }
 
-async function videoResult(target,key,item,restarted=false){
+async function youtubeTransfer(target,item,reader,track){
+  const key=crypto.randomUUID(),job=item.job;
+  const read=async url=>{
+    const [part]=await chrome.scripting.executeScript({
+      target:{tabId:reader.tabId,documentIds:[reader.documentId]},
+      world:'ISOLATED',func:jfYouTubeReadPart,args:[reader.page,key,url]
+    });
+    return part?.result;
+  };
+  let offset=0,last=0;
+  try{
+    while(true){
+      if(Date.now()-last>900){
+        const label=track==='audio'?'正在接收音轨':'正在接收画面';
+        await badge(item,'↓',label+' · '+(offset/1048576).toFixed(1)+' MiB','#155783');
+        last=Date.now();
+      }
+      const part=await read(offset?null:reader.player[track]);
+      if(!part||(!part.end&&!part.data&&!part.abort))throw Error();
+      const result=await call(target,'clip-video-chunk',{job,track,offset,...part});
+      if(!result.ok)throw Error();
+      if(part.end||part.abort)return;
+      offset=result.written;
+    }
+  }catch{
+    await read(false).catch(()=>{});
+    await call(target,'clip-video-chunk',{job,track,offset,abort:true}).catch(()=>{});
+  }
+}
+
+async function videoResult(target,key,item,restarted=false,reader=null){
   const site=localVideoSite(item.clip.id);
   if(site==='B 站'&&target.bilibili!==true)
     return {error:'请更新并重启 Just Fun · B 站保存需要本机服务 7.261 或以上版本'};
@@ -315,6 +350,13 @@ async function videoResult(target,key,item,restarted=false){
     const check=()=>call(target,'clip-video?job='+encodeURIComponent(item.job));
     let result=await check();
     while(result.stage==='downloading'){
+      const track=result.browserTrack;
+      if(reader&&['video','audio'].includes(track)&&reader.player[track]&&!reader[track]){
+        reader[track]=true;
+        await youtubeTransfer(target,item,reader,track);
+        result=await check();
+        continue;
+      }
       const phase={authorize:'等待本机授权',inspect:'正在选择清晰度',merge:'正在合并音画',verify:'正在校验视频'}[result.phase];
       const percent=phase?'…':result.total?Math.min(99,Math.floor(100*result.bytes/result.total))+'%':'↓';
       const size=result.bytes?(result.bytes/1048576).toFixed(1)+' MiB':'正在连接';
@@ -331,7 +373,7 @@ async function videoResult(target,key,item,restarted=false){
       if(next?.job){
         item.job=next.job;
         if(key)await session.set({[key]:item});
-        return videoResult(target,key,item,true);
+        return videoResult(target,key,item,true,next.reader);
       }
     }
     if(result.status!==404||restarted||item.pollOnly)return result;
