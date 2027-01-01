@@ -106,13 +106,15 @@ async function trial(hash,run,fileLimit){
   }finally{fs.rmSync(root,{recursive:true,force:true});}
 }
 async function proxySettings({c,wait,responses}){
-  const choose=(server,except='',enable='0x1')=>{
+  const choose=(server,except='',enable='0x1',host)=>{
     const raw='    ProxyEnable    REG_DWORD    '+enable+'\r\n'+
       '    ProxyServer    REG_SZ    '+server+'\r\n    ProxyOverride   REG_SZ    '+except+'\r\n';
-    const value=c.jfVideoProxySettings(raw);
+    const value=c.jfVideoProxySettings(raw,host);
     return value&&{...value};
   };
   const local='127.0.0.1:17890';
+  assert.equal(choose(local,'*.youtube.com','0x1','www.youtube.com'),null);
+  assert.deepEqual(choose(local,'*.twimg.com','0x1','www.youtube.com'),{host:'127.0.0.1',port:17890});
   assert.deepEqual(choose(local,'<local>;192.168.*;127.*'),{host:'127.0.0.1',port:17890});
   assert.deepEqual(choose('http=localhost:1;https=http://localhost:3128;socks=localhost:2'),
     {host:'127.0.0.1',port:3128});

@@ -5,7 +5,7 @@ const assert = require('node:assert/strict');
 const {webcrypto} = require('node:crypto');
 const {readFileSync} = require('node:fs');
 const vm = require('node:vm');
-const workerSource = ['douyin.js','x.js','clipper.js'].map(name=>
+const workerSource = ['douyin.js','x.js','youtube.js','clipper.js'].map(name=>
   readFileSync(require.resolve('../extensions/web-clipper/'+name),'utf8')).join('\n');
 const local={id:100,windowId:1,url:'http://localhost:3456/',status:'complete'};
 async function until(test){
@@ -54,7 +54,7 @@ function setup(){
       if(action==='probe')return answer({quick:true});
       if(action==='clip-status'){
         state.started=true;await statusGate;
-        return answer({ok:true,library:(state.library||'a').repeat(24),xVideo:state.xVideo});
+        return answer({ok:true,library:(state.library||'a').repeat(24),xVideo:state.xVideo,youtube:state.youtube});
       }
       if(action==='clip-lookup'){
         if(body.id?.startsWith('x-')){
@@ -92,6 +92,45 @@ function setup(){
   }
   installed.install();
   return {worker,state,submitted,pages,labels,titles,complete,collect,menus,menu,pause:()=>{statusGate=new Promise(r=>{state.resume=r;});}};
+}
+async function youtubeMenu(){
+  const {worker,menu,menus,pages,state,complete,submitted,labels,titles}=setup();
+  const id='Jf_a-Z12345',url='https://www.youtube.com/watch?v='+id;
+  for(const link of [url+'&list=xyz&t=1','https://youtu.be/'+id+'?si=private',
+    'https://m.youtube.com/shorts/'+id,'https://www.youtube-nocookie.com/embed/'+id,
+    'https://youtube.com/live/'+id]){
+    assert.deepEqual({...worker.jfYouTubePage(link)},{id:'yt-'+id,url});
+  }
+  for(const link of [url+'&v='+id,url+'Z',url.slice(0,-1),url.replace('com','com.example'),
+    url.replace('https','http'),url.replace('www','u@www'),url.replace('com','com:8888'),
+    'https://youtube.com/playlist?list='+id])assert(!worker.jfYouTubePage(link)?.id);
+  assert(menus.get('youtube').contexts.includes('link'));
+  const tab=pages[1]={id:1,incognito:true,url:'https://www.youtube.com/watch?v=other123456'};
+  const click=linkUrl=>menu.click({menuItemId:'youtube',linkUrl},tab);
+  state.online=true;
+  await click(url);
+  assert.match(titles[1],/更新并重启/);
+  state.youtube=true;
+  await click('https://www.youtube.com/@demo');
+  assert.equal(labels[1],'!');
+  complete.add('yt-'+id);
+  await click('https://youtu.be/'+id);
+  assert.equal(labels[1],'✓');
+  assert.deepEqual(submitted,['yt-'+id]);
+  assert.equal(state.writes,undefined);
+  tab.incognito=false;
+  complete.clear();
+  const pending=click(url);
+  try{
+    await until(()=>submitted.length===2);
+    const [[,row]]=await worker.queued();
+    assert.equal(row.job,'yt-'+id);
+    assert(row.expires-Date.now()>120*60000);
+  }finally{
+    complete.add('yt-'+id);
+    await pending;
+  }
+  assert.equal((await worker.queued()).length,0);
 }
 async function incognitoMenu(){
   const {worker,menu,pages,state,complete,submitted,labels,titles,collect}=setup();
@@ -300,7 +339,7 @@ async function backlog(){
   assert.equal((await worker.queued()).length,0);
 }
 (async()=>{
-  for(const test of [incognitoMenu,videoMenu,xVideos,xOlderReceiver,swipe,duplicates,offlineDuplicates,qualityUpgrade,backlog]){
+  for(const test of [youtubeMenu,incognitoMenu,videoMenu,xVideos,xOlderReceiver,swipe,duplicates,offlineDuplicates,qualityUpgrade,backlog]){
     try{await test();console.log('PASS',test.name);}
     catch(error){console.error('FAIL',test.name,error);process.exitCode=1;}
   }

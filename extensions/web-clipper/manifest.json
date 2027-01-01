@@ -1,15 +1,15 @@
 {
   "manifest_version": 3,
   "name": "Just Fun · 一键收藏",
-  "description": "一键收藏网页正文、选段、抖音和 X（Twitter）公开视频到本机 Just Fun。视频优先选择高分辨率。",
-  "version": "2.2.2",
+  "description": "一键收藏网页正文、选段、抖音、X（Twitter）和 YouTube 公开视频到本机 Just Fun。视频优先选择高分辨率。",
+  "version": "2.3.0",
   "minimum_chrome_version": "106",
   "permissions": ["activeTab", "scripting", "storage", "contextMenus", "alarms"],
   "host_permissions": ["http://127.0.0.1/*", "http://localhost/*"],
   "icons": { "32": "icon32.png", "128": "icon128.png" },
   "action": {
     "default_popup": "popup.html",
-    "default_title": "收藏文章、选段、抖音或 X 视频到 Just Fun",
+    "default_title": "收藏文章、选段、抖音、X 或 YouTube 视频到 Just Fun",
     "default_icon": "icon32.png"
   },
   "background": { "service_worker": "clipper.js" }

@@ -147,7 +147,8 @@ function hideUnifiedContext(){
   jfContextOpener=null;
 }
 function jfOriginalPost(item){
-  return /^https:\/\/x\.com\/\w{1,15}\/status\/\d{1,24}$/.test(item.sourceUrl)?item.sourceUrl:'';
+  const url=item.sourceUrl||'';
+  return /^https:\/\/(?:x\.com\/\w{1,15}\/status\/\d{1,24}|www\.youtube\.com\/watch\?v=[\w-]{11})$/.test(url)?url:'';
 }
 function showUnifiedContext(key,x,y,opener=null) {
   const item=allItems.find(v=>v.key===key);
@@ -158,7 +159,7 @@ function showUnifiedContext(key,x,y,opener=null) {
   opener?.setAttribute('aria-expanded','true');
   // 视频双击即播；图片与音频保留各自的查看/播放入口，避免顺带削减其它媒体类型的操作。
   const buttons=[
-    ...(jfOriginalPost(item)?[['source','打开原帖','link']]:[]),
+    ...(jfOriginalPost(item)?[['source',item.sourceUrl.startsWith('https://www.youtube.com/')?'在 YouTube 打开':'打开原帖','link']]:[]),
     ...(item.kind==='image'?[['open','查看图片','image']]:item.kind==='audio'?[['open','播放音频','volume']]:[]),
     ...(['.mp4','.mov','.m4v'].includes(String(item.originalExt||'').toLowerCase())?[[ 'livephoto',item.livePhoto?'恢复普通视频':'设为实况照片','image' ]]:[]),
     ...(['video','image'].includes(item.kind)?[['tags','编辑标签','rename']]:[]),

@@ -1,8 +1,8 @@
-importScripts('douyin.js','x.js');
+importScripts('douyin.js','x.js','youtube.js');
 
 // Runs only on the article tab on an explicit user action. Serialize
 // visible prose, not arbitrary DOM, form state, scripts or page storage.
-function readArticle(expectedUrl){
+function readArticle(expectedUrl,selectionOnly=false){
   if(location.href!==expectedUrl)return {error:'changed'};
   function publicLink(value){
     if(!value||value.length>4096||value.startsWith('#'))return '';
@@ -37,6 +37,7 @@ function readArticle(expectedUrl){
   const selection=getSelection();
   if(document.activeElement?.matches('input,textarea,[contenteditable]'))return {error:'private'};
   const range=selection?.rangeCount&&!selection.isCollapsed?selection.getRangeAt(0):null;
+  if(selectionOnly&&!range)return {error:'none'};
   let root;
   if(range){
     root=range.commonAncestorContainer;
@@ -246,10 +247,11 @@ async function receivers(preview=false,privateSource=false){
       const target={id,windowId,origin,documentId:probe.documentId};
       if(!preview){
         if(!probe.result.quick)continue;
-        const {library,xVideo}=await call(target,'clip-status');
+        const {library,xVideo,youtube}=await call(target,'clip-status');
         if(!/^[0-9a-f]{24}$/.test(library))continue;
         target.library=library;
         target.xVideo=xVideo;
+        target.youtube=youtube;
       }
       const key=preview?origin:new URL(origin).port+':'+target.library;
       if(!matches.has(key))matches.set(key,target);
@@ -279,12 +281,17 @@ async function later(item){
   await badge(item,'…','已加入待导入 · 在同一浏览器打开对应的本机 Just Fun，将自动重试。','#885711');
 }
 async function videoResult(target,key,item,restarted=false){
+  if(item.clip.id?.startsWith('yt-')&&target.youtube!==true)
+    return {error:'请更新并重启 Just Fun · YouTube 保存需要本机服务 7.260 或以上版本'};
   if(item.job){
     const check=()=>call(target,'clip-video?job='+encodeURIComponent(item.job));
     let result=await check();
     while(result.stage==='downloading'){
-      const percent=result.total?Math.min(99,Math.floor(100*result.bytes/result.total))+'%':'↓';
-      await badge(item,percent,'正在下载视频 · '+(result.bytes/1048576).toFixed(1)+' MB','#155783');
+      const phase={inspect:'正在选择清晰度',merge:'正在合并音画',verify:'正在校验视频'}[result.phase];
+      const percent=phase?'…':result.total?Math.min(99,Math.floor(100*result.bytes/result.total))+'%':'↓';
+      const size=result.bytes?(result.bytes/1048576).toFixed(1)+' MiB':'正在连接';
+      const label=result.width&&result.height?result.width+'×'+result.height+' · ':'';
+      await badge(item,percent,(phase||'正在下载视频')+' · '+label+(result.phase==='inspect'?'YouTube':size),'#155783');
       await wait(1100);
       result=await check();
     }
@@ -299,6 +306,9 @@ async function videoResult(target,key,item,restarted=false){
   const start=await call(target,'clip-video',item.clip);
   if(!start.job)return start;
   item.job=start.job;
+  // Unstarted clips still expire in ten minutes. A running YouTube job can
+  // outlive that window and the MV3 worker must be able to resume polling it.
+  if(item.clip.id?.startsWith('yt-'))item.expires=Date.now()+130*60000;
   if(key)await session.set({[key]:item});
   return videoResult(target,key,item,true);
 }
@@ -364,7 +374,8 @@ async function deliver(key,item,target,mode){
     saved=true;
     if(video&&result.width&&result.height){
       // Completion describes the file that was measured on disk.
-      item.clip={...item.clip,width:result.width,height:result.height,bitrate:result.existing?0:item.clip.bitrate};
+      item.clip={...item.clip,width:result.width,height:result.height,title:result.title||item.clip.title,
+        bitrate:result.existing?0:item.clip.bitrate};
     }
     const title=video?(result.existing?'媒体库已收录此视频':result.upgraded?'已另存高清副本':'视频已存入媒体库'):
       (clip.selection?'选段已收藏':'文章已收藏')+' · 再点一次续读';
@@ -413,7 +424,7 @@ function higherResolution(a,b){
 }
 async function enqueue(item,target,mode){
   const {clip}=item;
-  const identity=clip.id?.startsWith('x-')?clip.id:clip.url;
+  const identity=/^(x|yt)-/.test(clip.id)?clip.id:clip.url;
   const key='clip:'+await digest(JSON.stringify([item.library,identity,clip.selection?clip.html:'']));
   const active=assigned(key);
   if(active){
@@ -445,7 +456,7 @@ async function enqueue(item,target,mode){
       for(const tab of [previous,...(previous.followers||[])])
         if(tab.tabId!==item.tabId&&!item.followers?.some(other=>other.tabId===tab.tabId))subscribe(item,tab);
     }
-    item.expires=item.created+(item.video?10:720)*60000;
+    item.expires=item.job&&clip.id?.startsWith('yt-')?previous.expires:item.created+(item.video?10:720)*60000;
     try{await session.set({[key]:item});}
     catch{return problem(item,'扩展会话空间不足 · 请清理待导入或缩小选段');}
     await wakeLater();
@@ -479,13 +490,26 @@ async function deliverX(tab,source,target,payload){
 async function sendArticle(tab,mode='save',selected=false,request=crypto.randomUUID(),hint=''){
   if(!tab?.id||!/^https?:\/\//i.test(tab.url||''))return help('unsupported');
   const page=new URL(tab.url);
+  const youtube=mode==='save'&&!selected&&jfYouTubePage(tab.url);
   const x=mode==='save'&&!selected&&jfXPage(tab.url);
   const douyin=['www.douyin.com','douyin.com'].includes(page.hostname);
-  const video=!!x||douyin;
+  const video=!!x||douyin||!!youtube;
   const preview=mode==='preview';
   const id=douyin&&jfDouyinPage(tab.url);
   const capture=async()=>{
     const target={tabId:tab.id};
+    if(youtube){
+      // The context command names a particular link. Never silently switch
+      // to the video playing behind it. A toolbar click still honors text.
+      const clip=hint?jfYouTubePage(hint):youtube;
+      if(!hint){
+        const [row]=await chrome.scripting.executeScript({
+          target,func:readArticle,args:[tab.url,true]
+        }).catch(()=>[]);
+        if(row?.result&&row.result.error!=='none')return row.result;
+      }
+      return clip?.id?{clip}:{error:'youtube'};
+    }
     if(x){
       const inspect=()=>chrome.scripting.executeScript({
         target,world:'MAIN',func:readXPost,args:[tab.url,hint]
@@ -529,6 +553,7 @@ async function sendArticle(tab,mode='save',selected=false,request=crypto.randomU
   if(!preview){latest.set(tab.id,request);batches.delete(tab.id);}
   const source={tabId:tab.id,fingerprint:await digest(tab.url),request};
   const fail=(reason,work)=>mode!=='save'?help(reason):problem(source,{
+    youtube:'请打开单个 YouTube 视频或 Shorts · 也可以右键收藏视频链接',
     quality:x?'未找到公开 MP4 · 请打开原帖，等视频加载后重试':'未找到最高清晰度视频 · 请等作品加载完成，或打开作品详情页重试',
     rates:'当前页面未提供清晰度列表 · 请刷新页面，等视频开始播放后重试',
     address:'最高清晰度地址不可用 · 请刷新页面后重试，不会改存低清版本',
@@ -582,6 +607,7 @@ async function sendArticle(tab,mode='save',selected=false,request=crypto.randomU
     return fail(reason||(video?'video':'select'),video&&!detail?work:'');
   }
   const {clip}=payload;
+  const saveVideo=douyin||!!(youtube&&clip.id);
   if(selected&&!clip.selection)return fail('select');
   if(preview)return reveal(target,'preview',clip);
   if(target&&!video&&!clip.selection){
@@ -594,9 +620,9 @@ async function sendArticle(tab,mode='save',selected=false,request=crypto.randomU
       return reveal(target,'open',known.id);
     }
   }
-  if(tab.incognito)return deliver(null,{...source,video:douyin,clip},target,mode);
+  if(tab.incognito)return deliver(null,{...source,video:saveVideo,clip},target,mode);
   const library=target?.library||(await session.get('lastLibrary')).lastLibrary||'';
-  await enqueue({...source,library,video:douyin,clip},target,mode);
+  await enqueue({...source,library,video:saveVideo,clip},target,mode);
 }
 function collect(tab,mode,selected=false){
   return sendArticle(tab,mode,selected).catch(()=>help('changed'));
@@ -605,6 +631,8 @@ chrome.runtime.onInstalled.addListener(()=>{
   chrome.contextMenus.removeAll(()=>{
     chrome.contextMenus.create({id:'douyin',title:'保存最高清晰度视频到 Just Fun',contexts:['page','video','link','image'],
       documentUrlPatterns:['https://www.douyin.com/*','https://douyin.com/*']});
+    chrome.contextMenus.create({id:'youtube',title:'保存 YouTube 视频到 Just Fun',contexts:['page','video','link'],
+      documentUrlPatterns:jfYouTubeHosts.map(host=>'https://'+host+'/*')});
     chrome.contextMenus.create({id:'x-video',title:'保存推文视频到 Just Fun',contexts:['page','video','link'],
       documentUrlPatterns:['x.com','twitter.com'].flatMap(host=>['','www.','mobile.'].map(p=>'https://'+p+host+'/*'))});
     for(const [id,title] of [['read','在 Just Fun 沉浸阅读'],['preview','预览后收藏']])
@@ -614,6 +642,8 @@ chrome.runtime.onInstalled.addListener(()=>{
 });
 chrome.contextMenus.onClicked.addListener((info,tab)=>{
   if(info.menuItemId==='douyin')return collect(tab,'save');
+  if(info.menuItemId==='youtube')
+    return sendArticle(tab,'save',false,crypto.randomUUID(),info.linkUrl||tab.url).catch(()=>help('changed'));
   if(info.menuItemId==='x-video')
     return sendArticle(tab,'save',false,crypto.randomUUID(),info.linkUrl||info.srcUrl||'').catch(()=>help('changed'));
   if(info.menuItemId==='pending')return help(tab?.incognito?'direct':'pending');
@@ -662,7 +692,8 @@ chrome.runtime.onMessage.addListener((message,sender,reply)=>{
     }
     // Never expose the HTML or media URLs to the queue view.
     return (await queued()).map(([key,item])=>({key,busy:running.has(key),
-      title:(item.position?item.position+' · ':'')+(item.clip.title||(item.video?'视频':new URL(item.clip.url).hostname)),expires:item.expires}));
+      title:(item.position?item.position+' · ':'')+(item.clip.title||(item.clip.id?.startsWith('yt-')?
+        'YouTube · '+item.clip.id.slice(3):item.video?'视频':new URL(item.clip.url).hostname)),expires:item.expires}));
   })().then(reply,()=>reply([]));
   return true;
 });

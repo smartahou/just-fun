@@ -1,4 +1,4 @@
-// Public Douyin and X MP4s only. Keep signed URLs in the running task, never in
+// Shared jobs and publication. Keep signed URLs in the running task, never in
 // the catalog, status responses, logs, or filenames.
 const jfVideoJobs=new Map();
 const JF_VIDEO_MAX=512*1024*1024;
@@ -14,6 +14,9 @@ function jfVideoSource(id){
     if(/^\d{1,24}$/.test(id))return {field:'douyinId',marker:'[dy-'+id+'].mp4'};
     const x=/^x-(\d{1,24})-(\d{1,24})$/.exec(id);
     if(x)return {field:'xVideoId',marker:'['+id+'].mp4',postId:x[1],mediaId:x[2]};
+    const yt=/^yt-([\w-]{11})$/.exec(id);
+    if(yt)return {field:'youtubeId',marker:'['+id+'].mp4',youtube:yt[1],
+      page:'https://www.youtube.com/watch?v='+yt[1]};
   }
   throw jfReaderError(400,'视频作品编号无效');
 }
@@ -68,7 +71,7 @@ function jfVideoCdn(raw,source,base){
 }
 function jfVideoCaption(value,limit){
   if(typeof value!=='string'||/(?:https?:|www\.|cookie|authorization|signature|token\s*=)/i.test(value))return '';
-  const text=value.replace(/\[(?:dy-\d+|x-\d+-\d+)\]/gi,'').replace(/[\x00-\x1f\x7f\\/:*?"<>|\u202a-\u202e\u2066-\u2069]/g,' ')
+  const text=value.replace(/\[(?:dy-\d+|x-\d+-\d+|yt-[\w-]{11})\]/gi,'').replace(/[\x00-\x1f\x7f\\/:*?"<>|\u202a-\u202e\u2066-\u2069]/g,' ')
     .replace(/\s+/g,' ').trim().replace(/^\.+/,'');
   return Array.from(text).slice(0,limit).join('').trim();
 }
@@ -164,16 +167,15 @@ async function jfVideoCheckMp4(handle,length){
 }
 
 // A browser may be using the Windows user's local HTTP proxy while
-// node:https goes direct. Read only Proxy* settings, only for X videos.
+// node:https goes direct. Read only Proxy* settings for X and YouTube.
 // Never accept a proxy endpoint from an import, a redirect or page data.
-function jfVideoProxySettings(raw){
+function jfVideoProxySettings(raw,host='video.twimg.com'){
   const settings={};
   for(const line of raw.split(/\r?\n/)){
     const row=/^\s*(ProxyEnable|ProxyOverride|ProxyServer)\s+REG_(?:DWORD|SZ)\s+(.+?)\s*$/i.exec(line);
     if(row)settings[row[1].toLowerCase()]=row[2];
   }
   if(Number(settings.proxyenable)!==1||!settings.proxyserver)return null;
-  const host='video.twimg.com';
   for(let rule of (settings.proxyoverride||'').toLowerCase().split(';')){
     rule=rule.trim().replace(/^https:\/\//,'').replace(/:443$/,'');
     if(!rule||!/^[a-z0-9.*?-]+$/.test(rule))continue;
@@ -187,13 +189,13 @@ function jfVideoProxySettings(raw){
   return {host:proxy[1]==='[::1]'?'::1':'127.0.0.1',port:Number(proxy[2])};
 }
 
-async function jfVideoSystemProxy(){
+async function jfVideoSystemProxy(host){
   if(process.platform!=='win32'||!process.env.SystemRoot)return null;
   const reg=path.join(process.env.SystemRoot,'System32','reg.exe');
   const key='HKCU\\Software\\Microsoft\\Windows\\CurrentVersion\\Internet Settings';
   return new Promise(resolve=>{
     require('node:child_process').execFile(reg,['query',key,'/v','Proxy*'],
-      {windowsHide:true,timeout:1500,maxBuffer:65536},(err,out)=>resolve(err?null:jfVideoProxySettings(out)));
+      {windowsHide:true,timeout:1500,maxBuffer:65536},(err,out)=>resolve(err?null:jfVideoProxySettings(out,host)));
   });
 }
 
@@ -352,6 +354,14 @@ function jfVideoPublish(tmp,stat,{id,author,title,known,target,source},actual){
   return false;
 }
 
+// Verify publication support before downloading any bytes.
+function jfVideoTestLink(tmp){
+  const probe=tmp+'.check';
+  try{fs.linkSync(tmp,probe);}
+  catch{throw new JfVideoImportError('无法创建硬链接，请检查媒体库磁盘格式与权限');}
+  fs.unlinkSync(probe);
+}
+
 async function jfVideoRun(task,sources,progress){
   const signal=AbortSignal.timeout(600000),budget={left:JF_VIDEO_TRANSFER_MAX};
   const tmp=path.join(CACHE_DIR,'.video-'+crypto.randomBytes(16).toString('hex')+'.part');
@@ -361,12 +371,7 @@ async function jfVideoRun(task,sources,progress){
     if(!cache.isDirectory()||cache.isSymbolicLink())throw new JfVideoImportError('媒体库缓存目录不可用');
     handle=await fs.promises.open(tmp,'wx+',0o600);
     owned=await handle.stat();
-    // Test no-replace publication on this volume before consuming bandwidth.
-    // An unsafe replace or partial copy must never be a fallback.
-    const probe=tmp+'.check';
-    try{fs.linkSync(tmp,probe);}
-    catch{throw new JfVideoImportError('无法创建硬链接，请检查媒体库磁盘格式与权限');}
-    fs.unlinkSync(probe);
+    jfVideoTestLink(tmp);
     let actual,resolutionError;
     for(let i=0;i<sources.length;i++){
       progress.bytes=progress.total=0;
@@ -412,7 +417,12 @@ function jfVideoImportStatus(job){
 function jfVideoImport(body){
   const id=body?.id,source=jfVideoSource(id);
   const page=jfWebUrl(body.url);
-  if(source.postId){
+  if(source.youtube){
+    // Reconstruct the only allowed URL locally. No format, download target,
+    // playlist, user credentials or CLI arguments are accepted from the tab.
+    if(body.url!==source.page||Object.keys(body).some(k=>k!=='id'&&k!=='url'))
+      throw jfReaderError(400,'YouTube 视频链接与编号不匹配');
+  }else if(source.postId){
     const post=/^\/([A-Za-z0-9_]{1,15})\/status\/(\d{1,24})\/?$/.exec(page.pathname);
     if(page.origin!=='https://x.com'||post?.[2]!==source.postId)
       throw jfReaderError(400,'X 帖子链接与编号不匹配');
@@ -420,7 +430,7 @@ function jfVideoImport(body){
   }else if(page.protocol!=='https:'||!['www.douyin.com','douyin.com'].includes(page.hostname)||
       page.pathname.replace(/\/$/,'')!=='/video/'+id)throw jfReaderError(400,'抖音作品链接与编号不匹配');
   const known=jfVideoLookup(id),target=jfVideoTarget(body);
-  if(known.existing&&(jfVideoMeets(known,target)||!jfVideoImproves(known,target)))return {ok:true,...known};
+  if(!source.youtube&&known.existing&&(jfVideoMeets(known,target)||!jfVideoImproves(known,target)))return {ok:true,...known};
   let running=0;
   for(const [job,state] of jfVideoJobs){
     if(state.progress.stage!=='downloading')continue;
@@ -434,15 +444,19 @@ function jfVideoImport(body){
     running++;
   }
   if(running>=2)throw jfReaderError(429,'正在导入其他视频，请稍后再试');
-  if(!Array.isArray(body.urls)||!body.urls.length||body.urls.length>6)
+  if(!source.youtube&&(!Array.isArray(body.urls)||!body.urls.length||body.urls.length>6))
     throw jfReaderError(400,'需要 1 至 6 条公开视频直链');
-  const sources=Array.from(new Set(body.urls)).map(raw=>jfVideoCdn(raw,source));
-  const task={id,source,target,known,author:jfVideoCaption(body.author,40),
-    title:jfVideoCaption(body.title,source.postId?280:88)||(source.postId?'X 视频':'抖音视频')};
+  const sources=source.youtube?[]:Array.from(new Set(body.urls)).map(raw=>jfVideoCdn(raw,source));
+  const task={id,source,target,known};
+  if(!source.youtube){
+    task.author=jfVideoCaption(body.author,40);
+    task.title=jfVideoCaption(body.title,source.postId?280:88)||(source.postId?'X 视频':'抖音视频');
+  }
   const job=crypto.randomBytes(12).toString('hex');
   const progress={stage:'downloading',bytes:0,total:0};
   jfVideoJobs.set(job,{id,progress,target});
-  jfVideoRun(task,sources,progress).then(()=>{progress.stage='done';},error=>{
+  const run=source.youtube?jfYouTubeRun(task,progress):jfVideoRun(task,sources,progress);
+  run.then(()=>{progress.stage='done';},error=>{
     progress.stage='failed';
     progress.error=error instanceof JfVideoImportError?error.message:
       error.code==='ENOSPC'?'媒体库磁盘空间不足':
