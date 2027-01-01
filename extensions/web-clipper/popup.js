@@ -47,12 +47,12 @@ async function capture(){
     return;
   }
   if(!['http:','https:'].includes(page.protocol)||['127.0.0.1','localhost'].includes(page.hostname)){
-    show('guide','一键收藏到本机','打开文章、抖音、X 或 YouTube 视频，再点图标。选中文字可只收藏选段。请在同一浏览器打开 Just Fun。');
+    show('guide','一键收藏到本机','打开文章、抖音、X、YouTube 或 B 站视频，再点图标。选中文字可只收藏选段。请在同一浏览器打开 Just Fun。');
     return;
   }
-  const youtube=jfYouTubePage(tab.url),x=jfXPage(tab.url),video=youtube||x||['www.douyin.com','douyin.com'].includes(page.hostname);
-  document.getElementById('kind').textContent=youtube?'YouTube 视频':x?'X 视频':video?'抖音视频':'网页收藏';
-  show('busy',youtube?'正在识别 YouTube 视频':x?'正在识别推文':video?'正在识别抖音作品':'正在提取文章或选段',video?'优先选择高分辨率':'保存到本机书架');
+  const bili=jfBiliPage(tab.url),youtube=jfYouTubePage(tab.url),x=jfXPage(tab.url),video=bili||youtube||x||['www.douyin.com','douyin.com'].includes(page.hostname);
+  document.getElementById('kind').textContent=bili?'B 站视频':youtube?'YouTube 视频':x?'X 视频':video?'抖音视频':'网页收藏';
+  show('busy',bili?'正在识别 B 站视频':youtube?'正在识别 YouTube 视频':x?'正在识别推文':video?'正在识别抖音作品':'正在提取文章或选段',video?'优先选择高分辨率':'保存到本机书架');
   const started=await chrome.runtime.sendMessage({capture:true,tabId:tab.id,request});
   if(!started)show('error','无法读取当前页','请刷新网页并允许扩展访问当前页。');
 }

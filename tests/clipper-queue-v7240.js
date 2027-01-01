@@ -5,7 +5,7 @@ const assert = require('node:assert/strict');
 const {webcrypto} = require('node:crypto');
 const {readFileSync} = require('node:fs');
 const vm = require('node:vm');
-const workerSource = ['douyin.js','x.js','youtube.js','clipper.js'].map(name=>
+const workerSource = ['douyin.js','x.js','youtube.js','bilibili.js','clipper.js'].map(name=>
   readFileSync(require.resolve('../extensions/web-clipper/'+name),'utf8')).join('\n');
 const local={id:100,windowId:1,url:'http://localhost:3456/',status:'complete'};
 async function until(test){
@@ -54,7 +54,8 @@ function setup(){
       if(action==='probe')return answer({quick:true});
       if(action==='clip-status'){
         state.started=true;await statusGate;
-        return answer({ok:true,library:(state.library||'a').repeat(24),xVideo:state.xVideo,youtube:state.youtube});
+        return answer({ok:true,library:(state.library||'a').repeat(24),xVideo:state.xVideo,
+          youtube:state.youtube,bilibili:state.bilibili});
       }
       if(action==='clip-lookup'){
         if(body.id?.startsWith('x-')){
@@ -92,6 +93,38 @@ function setup(){
   }
   installed.install();
   return {worker,state,submitted,pages,labels,titles,complete,collect,menus,menu,pause:()=>{statusGate=new Promise(r=>{state.resume=r;});}};
+}
+async function bilibiliMenu(){
+  const {worker,menu,menus,pages,state,complete,submitted,labels,titles}=setup();
+  const work='BV1dK4y1w7aK',url='https://www.bilibili.com/video/'+work+'/';
+  const parse=worker.jfBiliPage,id='bili-'+work+'-p2';
+  for(const link of [url+'?p=2&share_source=private&t=12',url.replace('www.','m.').slice(0,-1)+'?p=2',
+    'https://player.bilibili.com/player.html?bvid='+work+'&page=2']){
+    assert.deepEqual({...parse(link)},{id,url:url+'?p=2'});
+  }
+  assert.equal(parse(url+'?p=1').url,url);
+  assert.equal(parse(url.replace(work,'AV1234')).id,'bili-av1234-p1');
+  for(const link of [url+'?p=0',url+'?p=',url+'?p=-1',url+'?p=2&p=3',url+'?p=2&page=1',
+    url+'?p=99999',url+'other',url.replace('com','com.fake'),url.replace('www','test@www'),
+    url.replace('https','http'),url.replace(work,work+'a'),'https://live.bilibili.com/123',
+    'https://player.bilibili.com/player.html?bvid='+work+'&cid=678'])assert(!parse(link)?.id,link);
+  assert.equal(parse('https://www.bilibili.com/read/cv123'),null);
+  assert(menus.get('bilibili').contexts.includes('link'));
+  const tab=pages[1]={id:1,incognito:true,url};
+  const click=linkUrl=>menu.click({menuItemId:'bilibili',linkUrl},tab);
+  state.online=true;
+  await click(url);
+  assert.match(titles[1],/重启 Just Fun.*B 站/);
+  state.bilibili=true;
+  await click('https://example.org/');
+  assert.equal(labels[1],'!');
+  complete.add(id);
+  await click(url+'?p=2');
+  assert.deepEqual(submitted,[id]);
+  assert.equal(state.writes,undefined);
+  state.online=false;tab.incognito=false;
+  await click(url);await click(url+'?p=1');await click(url+'?p=2');
+  assert.deepEqual([...(await worker.queued())].map(([,row])=>row.clip.id).sort(),['bili-'+work+'-p1',id]);
 }
 async function youtubeMenu(){
   const {worker,menu,menus,pages,state,complete,submitted,labels,titles}=setup();
@@ -339,7 +372,7 @@ async function backlog(){
   assert.equal((await worker.queued()).length,0);
 }
 (async()=>{
-  for(const test of [youtubeMenu,incognitoMenu,videoMenu,xVideos,xOlderReceiver,swipe,duplicates,offlineDuplicates,qualityUpgrade,backlog]){
+  for(const test of [bilibiliMenu,youtubeMenu,incognitoMenu,videoMenu,xVideos,xOlderReceiver,swipe,duplicates,offlineDuplicates,qualityUpgrade,backlog]){
     try{await test();console.log('PASS',test.name);}
     catch(error){console.error('FAIL',test.name,error);process.exitCode=1;}
   }

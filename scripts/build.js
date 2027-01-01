@@ -97,7 +97,7 @@ function bundleVendor() {
 // reader has no runtime npm dependencies and never evaluates fetched scripts.
 function bundleWebClipper(){
   const files={};
-  for(const file of ['manifest.json','clipper.js','douyin.js','x.js','youtube.js','popup.html','popup.js','help.html','help.js','icon32.png','icon128.png']){
+  for(const file of ['manifest.json','clipper.js','douyin.js','x.js','youtube.js','bilibili.js','popup.html','popup.js','help.html','help.js','icon32.png','icon128.png']){
     const src='extensions/web-clipper/'+file;
     const data=file.endsWith('.png')?fs.readFileSync(path.join(root,src)):Buffer.from(read(src));
     files[file]=[data,{mtime:new Date(2024,0,1)}];

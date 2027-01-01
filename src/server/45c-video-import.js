@@ -15,8 +15,11 @@ function jfVideoSource(id){
     const x=/^x-(\d{1,24})-(\d{1,24})$/.exec(id);
     if(x)return {field:'xVideoId',marker:'['+id+'].mp4',postId:x[1],mediaId:x[2]};
     const yt=/^yt-([\w-]{11})$/.exec(id);
-    if(yt)return {field:'youtubeId',marker:'['+id+'].mp4',youtube:yt[1],
+    if(yt)return {field:'youtubeId',marker:'['+id+'].mp4',extractor:'youtube',site:'YouTube',work:yt[1],
       page:'https://www.youtube.com/watch?v='+yt[1]};
+    const bili=/^bili-(BV[A-Za-z0-9]{10}|av[1-9]\d{0,15})-p([1-9]\d{0,3})$/.exec(id);
+    if(bili)return {field:'bilibiliId',marker:'['+id+'].mp4',extractor:'BiliBili',site:'B 站',
+      work:bili[1],part:bili[2],page:'https://www.bilibili.com/video/'+bili[1]+'/'+(bili[2]==='1'?'':'?p='+bili[2])};
   }
   throw jfReaderError(400,'视频作品编号无效');
 }
@@ -71,7 +74,7 @@ function jfVideoCdn(raw,source,base){
 }
 function jfVideoCaption(value,limit){
   if(typeof value!=='string'||/(?:https?:|www\.|cookie|authorization|signature|token\s*=)/i.test(value))return '';
-  const text=value.replace(/\[(?:dy-\d+|x-\d+-\d+|yt-[\w-]{11})\]/gi,'').replace(/[\x00-\x1f\x7f\\/:*?"<>|\u202a-\u202e\u2066-\u2069]/g,' ')
+  const text=value.replace(/\[(?:dy-\d+|x-\d+-\d+|yt-[\w-]{11}|bili-BV[A-Za-z0-9]{10}-p\d{1,4})\]/gi,'').replace(/[\x00-\x1f\x7f\\/:*?"<>|\u202a-\u202e\u2066-\u2069]/g,' ')
     .replace(/\s+/g,' ').trim().replace(/^\.+/,'');
   return Array.from(text).slice(0,limit).join('').trim();
 }
@@ -417,11 +420,11 @@ function jfVideoImportStatus(job){
 function jfVideoImport(body){
   const id=body?.id,source=jfVideoSource(id);
   const page=jfWebUrl(body.url);
-  if(source.youtube){
+  if(source.extractor){
     // Reconstruct the only allowed URL locally. No format, download target,
     // playlist, user credentials or CLI arguments are accepted from the tab.
     if(body.url!==source.page||Object.keys(body).some(k=>k!=='id'&&k!=='url'))
-      throw jfReaderError(400,'YouTube 视频链接与编号不匹配');
+      throw jfReaderError(400,source.site+' 视频链接与编号不匹配');
   }else if(source.postId){
     const post=/^\/([A-Za-z0-9_]{1,15})\/status\/(\d{1,24})\/?$/.exec(page.pathname);
     if(page.origin!=='https://x.com'||post?.[2]!==source.postId)
@@ -430,7 +433,7 @@ function jfVideoImport(body){
   }else if(page.protocol!=='https:'||!['www.douyin.com','douyin.com'].includes(page.hostname)||
       page.pathname.replace(/\/$/,'')!=='/video/'+id)throw jfReaderError(400,'抖音作品链接与编号不匹配');
   const known=jfVideoLookup(id),target=jfVideoTarget(body);
-  if(!source.youtube&&known.existing&&(jfVideoMeets(known,target)||!jfVideoImproves(known,target)))return {ok:true,...known};
+  if(!source.extractor&&known.existing&&(jfVideoMeets(known,target)||!jfVideoImproves(known,target)))return {ok:true,...known};
   let running=0;
   for(const [job,state] of jfVideoJobs){
     if(state.progress.stage!=='downloading')continue;
@@ -444,18 +447,18 @@ function jfVideoImport(body){
     running++;
   }
   if(running>=2)throw jfReaderError(429,'正在导入其他视频，请稍后再试');
-  if(!source.youtube&&(!Array.isArray(body.urls)||!body.urls.length||body.urls.length>6))
+  if(!source.extractor&&(!Array.isArray(body.urls)||!body.urls.length||body.urls.length>6))
     throw jfReaderError(400,'需要 1 至 6 条公开视频直链');
-  const sources=source.youtube?[]:Array.from(new Set(body.urls)).map(raw=>jfVideoCdn(raw,source));
+  const sources=source.extractor?[]:Array.from(new Set(body.urls)).map(raw=>jfVideoCdn(raw,source));
   const task={id,source,target,known};
-  if(!source.youtube){
+  if(!source.extractor){
     task.author=jfVideoCaption(body.author,40);
     task.title=jfVideoCaption(body.title,source.postId?280:88)||(source.postId?'X 视频':'抖音视频');
   }
   const job=crypto.randomBytes(12).toString('hex');
   const progress={stage:'downloading',bytes:0,total:0};
   jfVideoJobs.set(job,{id,progress,target});
-  const run=source.youtube?jfYouTubeRun(task,progress):jfVideoRun(task,sources,progress);
+  const run=source.extractor?jfDlpRun(task,progress):jfVideoRun(task,sources,progress);
   run.then(()=>{progress.stage='done';},error=>{
     progress.stage='failed';
     progress.error=error instanceof JfVideoImportError?error.message:

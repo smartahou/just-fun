@@ -50,7 +50,7 @@ def fixture(root, origin):
     assert status == 200 and headers['Content-Type'] == 'application/zip', (status, headers)
     folder = root / 'extension'
     with ZipFile(BytesIO(data)) as archive:
-        assert sorted(archive.namelist()) == ['clipper.js', 'douyin.js', 'help.html', 'help.js', 'icon128.png',
+        assert sorted(archive.namelist()) == ['bilibili.js', 'clipper.js', 'douyin.js', 'help.html', 'help.js', 'icon128.png',
                                               'icon32.png', 'manifest.json', 'popup.html', 'popup.js', 'x.js', 'youtube.js']
         archive.extractall(folder)
     for file in folder.iterdir():

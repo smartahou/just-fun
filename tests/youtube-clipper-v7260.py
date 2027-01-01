@@ -200,7 +200,7 @@ def exercise(context, root, origin, library):
     assert sha(movie)==saved
 
 
-def main():
+def main(*, exercise=exercise, fixtures=fixtures, prelude=PRELUDE, fake=FAKE, flags=()):
     with TemporaryDirectory(prefix='jf-architecture-test-yt-') as tmp, sync_playwright() as pw:
         root=Path(tmp)
         library=root/'library'
@@ -209,9 +209,9 @@ def main():
         Thread(target=server.serve_forever,daemon=True).start()
         fixtures(root,server)
         script=root/'douyin.js'
-        (root/'fake.js').write_text(FAKE,encoding='utf8')
-        script.write_bytes(b"'use strict';\n"+PRELUDE.encode()+BUILD.read_bytes())
-        proc,port,log=launch(script,library,root/'home')
+        (root/'fake.js').write_text(fake,encoding='utf8')
+        script.write_bytes(b"'use strict';\n"+prelude.encode()+BUILD.read_bytes())
+        proc,port,log=launch(script,library,root/'home',flags)
         try:
             origin=f'http://127.0.0.1:{port}'
             status,_,data=urlopen(origin+'/api/reading/web-clipper.zip')

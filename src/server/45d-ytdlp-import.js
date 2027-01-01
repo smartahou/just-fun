@@ -1,46 +1,61 @@
 // The extension sends an ID, never a player URL or a format list. Let the
 // local tool choose both streams in one extraction and mux without re-encoding.
-const JF_YOUTUBE_MAX=8*1024**3;
-const jfYouTubeLimit='最高画质超过 8 GiB，未保存';
-function jfYouTubeProblem(log){
+const JF_DLP_MAX=8*1024**3;
+const jfDlpLimit='最高画质超过 8 GiB，未保存';
+function jfDlpProblem(log,site){
   // Do not return stderr. It can contain signed URLs and local paths.
   if(/no space left|not enough space|disk full/i.test(log))return '媒体库磁盘空间不足';
-  if(/larger than max|exceeds.*file.?size/i.test(log))return jfYouTubeLimit;
+  if(/larger than max|exceeds.*file.?size/i.test(log))return jfDlpLimit;
   if(/no such option|unrecognized arguments|javascript runtime|challenge solving failed/i.test(log))
     return '请更新 yt-dlp 并确认本机可运行 Deno 或 Node.js';
-  if(/private video|members.only|sign.in|log.in|not available|unavailable|age.restricted|DRM|premium/i.test(log))
-    return 'YouTube 视频不可用或需要授权 · 仅支持无需登录的公开视频';
+  if(site==='B 站'&&/\bHTTP (?:Error )?412\b|risk control|请求被拦截|风控/i.test(log))return 'B 站暂时拒绝访问 · 请稍后重试';
+  if(/private video|supporter.only|大会员|充电专属|登录|付费|members.only|sign.in|log.in|not available|unavailable|age.restricted|DRM|premium/i.test(log))
+    return site+' 视频不可用或需要授权 · 仅支持无需登录的公开视频';
   if(/timed out|network|proxy|connection|unable to download|resolve host/i.test(log))
-    return '无法连接 YouTube · 请检查本机网络与代理';
+    return '无法连接 '+site+' · 请检查本机网络与代理';
   if(/requested format|no video formats/i.test(log))return '未找到公开的音画版本 · 请检查视频或更新 yt-dlp';
   if(/ffmpeg|postprocessing/i.test(log))return '音画合并失败 · 请检查 FFmpeg 和剩余空间';
-  return 'YouTube 保存失败 · 请检查网络并更新 yt-dlp';
+  return site+' 保存失败 · 请检查网络并更新 yt-dlp';
 }
 
-function jfYouTubeArgs(page,probe,proxy){
+// The extractor uses a bare BV for a single video and BV_pN for a part.
+// AV links must be corroborated by the extractor's archive ID for that part.
+// Only the canonical BV is published, so a second URL cannot create a duplicate.
+function jfDlpMatches(source,info){
+  if(source.extractor==='youtube')return info.id===source.work;
+  const match=/^(BV[A-Za-z0-9]{10})(?:_p([1-9]\d{0,3}))?$/.exec(info.id||'');
+  if(!match||(match[2]||'1')!==source.part)return false;
+  if(source.work.startsWith('BV'))return source.work===match[1];
+  const expected='bilibili '+source.work.slice(2)+'_part'+source.part;
+  return Array.isArray(info._old_archive_ids)&&info._old_archive_ids.some(id=>String(id).toLowerCase()===expected);
+}
+
+function jfDlpArgs({page,extractor},probe,proxy){
   const args=[
     '--ignore-config','--no-plugin-dirs','--no-remote-components','--no-cache-dir','--no-update',
-    '--no-playlist','--use-extractors','youtube','--js-runtimes','node:'+process.execPath,
+    '--no-playlist','--use-extractors',extractor,
+    ...(extractor==='youtube'?['--js-runtimes','node:'+process.execPath]:['--no-js-runtimes']),
     '--socket-timeout','20','--retries','2','--fragment-retries','2','--abort-on-unavailable-fragments',
     '--match-filters','!is_live & live_status!=?is_upcoming & availability=?public & !has_drm',
     '--quiet','--newline','--encoding','utf-8','--color','never',
     // Rank pixels ahead of extractor preference, even when a smaller
     // combined stream is preferred. Keep audio language ahead of bitrate.
     '--format-sort-force','-S','res,fps,lang,br','-f','bv*+ba[ext=m4a]/bv*+ba/b',
-    '--print','video:JF_META:%(.{id,title,channel,uploader,width,height,availability,live_status,is_live,has_drm,filesize,filesize_approx,duration,acodec,vcodec})j'
+    '--print','video:JF_META:%(.{id,_old_archive_ids,title,channel,uploader,width,height,availability,live_status,is_live,has_drm,filesize,filesize_approx,duration,acodec,vcodec})j'
   ];
   if(proxy)args.push('--proxy','http://'+(proxy.host==='::1'?'[::1]':proxy.host)+':'+proxy.port);
   if(probe)args.push('--simulate');
-  else args.push('--no-simulate','--no-overwrites','--max-filesize',String(JF_YOUTUBE_MAX),
+  else args.push('--no-simulate','--no-overwrites','--max-filesize',String(JF_DLP_MAX),
     '--progress','--progress-delta','0.5','--progress-template','download:JF_BYTES:%(info.format_id)j %(progress.downloaded_bytes)j',
     '--print','post_process:JF_MERGE:%(id)s','--print','after_move:JF_DONE:%(id)s',
     '--merge-output-format','mp4','--remux-video','mp4','-o','video.%(ext)s');
   return [...args,'--',page];
 }
 
-async function jfYouTubeFetch(directory,task,progress,probe,proxy){
+async function jfDlpFetch(directory,task,progress,probe,proxy){
   const {source}=task;
-  const args=jfYouTubeArgs(source.page,probe,proxy);
+  const {site}=source;
+  const args=jfDlpArgs(source,probe,proxy);
   const volume=probe?null:await fs.promises.statfs(directory).catch(()=>null);
   return new Promise((resolve,reject)=>{
     const child=spawn('yt-dlp',args,{cwd:directory,windowsHide:true,stdio:['ignore','pipe','pipe']});
@@ -52,16 +67,17 @@ async function jfYouTubeFetch(directory,task,progress,probe,proxy){
       error=new JfVideoImportError(reason);
       child.kill('SIGKILL');
     }
-    const timer=setTimeout(()=>stop('YouTube 处理超时，请重试'),probe?90000:2*60*60*1000);
+    const timer=setTimeout(()=>stop(site+' 处理超时，请重试'),probe?90000:2*60*60*1000);
     function parse(line){
       if(line.startsWith('JF_META:')){
         const info=JSON.parse(line.slice(8));
-        if(meta||info.id!==source.youtube)return stop('YouTube 视频已变化，请重新收藏');
+        if(meta||!jfDlpMatches(source,info))
+          return stop(source.part?'B 站稿件或分 P 不符，未保存':'YouTube 视频已变化，请重新收藏');
         if(info.has_drm||info.is_live||['is_live','is_upcoming','post_live'].includes(info.live_status)||
-            info.availability&&info.availability!=='public')return stop('只支持公开且已完成处理的 YouTube 视频');
+            info.availability&&info.availability!=='public')return stop('只支持公开且已完成处理的 '+site+' 视频');
         if(!Number.isSafeInteger(info.width)||!Number.isSafeInteger(info.height)||
             info.width<=0||info.height<=0||info.width>16384||info.height>16384||
-            info.vcodec==='none'||info.acodec==='none')return stop('未找到完整的 YouTube 音画版本');
+            info.vcodec==='none'||info.acodec==='none')return stop('未找到完整的 '+site+' 音画版本');
         if(!probe&&task.target.width&&!jfVideoMeets(info,task.target))return stop('最高画质已变化，未改存低清版本');
         meta=info;
         if(probe)return;
@@ -69,9 +85,9 @@ async function jfYouTubeFetch(directory,task,progress,probe,proxy){
         progress.height=info.height;
         progress.phase='download';
         const size=Number(info.filesize||info.filesize_approx);
-        if(info.filesize>JF_YOUTUBE_MAX)return stop(jfYouTubeLimit);
+        if(info.filesize>JF_DLP_MAX)return stop(jfDlpLimit);
         if(size>0&&Number.isFinite(size)){
-          progress.total=Math.min(size,JF_YOUTUBE_MAX);
+          progress.total=Math.min(size,JF_DLP_MAX);
           // Muxing temporarily needs space for both inputs and the output.
           if(volume?.bsize>0&&volume.bavail>=0){
             let free=volume.bsize*volume.bavail;
@@ -88,9 +104,9 @@ async function jfYouTubeFetch(directory,task,progress,probe,proxy){
         if(!match)return;
         bytes.set(match[1],Number(match[2]));
         progress.bytes=[...bytes.values()].reduce((a,b)=>a+b,0);
-        if(progress.bytes>JF_YOUTUBE_MAX)stop(jfYouTubeLimit);
-      }else if(line==='JF_MERGE:'+source.youtube)progress.phase='merge';
-      else if(line==='JF_DONE:'+source.youtube)complete=true;
+        if(progress.bytes>JF_DLP_MAX)stop(jfDlpLimit);
+      }else if(meta&&line==='JF_MERGE:'+meta.id)progress.phase='merge';
+      else if(meta&&line==='JF_DONE:'+meta.id)complete=true;
     }
     child.stdout.setEncoding('utf8');
     child.stdout.on('data',chunk=>{
@@ -108,21 +124,21 @@ async function jfYouTubeFetch(directory,task,progress,probe,proxy){
       clearTimeout(timer);
       activeMediaChildren.delete(child);
       if(error)return reject(error);
-      if(code!==0)return reject(new JfVideoImportError(jfYouTubeProblem(log)));
-      if(!meta)return reject(new JfVideoImportError('仅支持 YouTube 公开点播视频 · 直播、预告和受限视频不支持'));
-      if(!probe&&!complete)return reject(new JfVideoImportError('YouTube 视频未下载完整，请重试'));
+      if(code!==0)return reject(new JfVideoImportError(jfDlpProblem(log,site)));
+      if(!meta)return reject(new JfVideoImportError('仅支持 '+site+' 公开点播视频 · 直播、预告和受限视频不支持'));
+      if(!probe&&!complete)return reject(new JfVideoImportError(site+' 视频未下载完整，请重试'));
       resolve(meta);
     });
   });
 }
 
 // Do not trust the requested stream size or the CLI's exit status alone.
-async function jfYouTubeCheck(file,meta){
+async function jfDlpCheck(file,meta){
   const handle=await fs.promises.open(file,'r');
   let actual,stat;
   try{
     stat=await handle.stat();
-    if(stat.size>JF_YOUTUBE_MAX)throw new JfVideoImportError(jfYouTubeLimit);
+    if(stat.size>JF_DLP_MAX)throw new JfVideoImportError(jfDlpLimit);
     actual=await jfVideoCheckMp4(handle,stat.size);
     if(!jfVideoMeets(actual,meta))throw new JfVideoImportError('文件低于所选清晰度，未保存');
   }finally{await handle.close();}
@@ -141,18 +157,23 @@ async function jfYouTubeCheck(file,meta){
   return {actual,stat};
 }
 
-async function jfYouTubeRun(task,progress){
+async function jfDlpRun(task,progress){
   progress.phase='inspect';
   if(!HAS_FFMPEG||!HAS_FFPROBE)throw new JfVideoImportError('请安装 FFmpeg 和 FFprobe 后重启 Just Fun');
   const cache=await fs.promises.lstat(CACHE_DIR);
   if(!cache.isDirectory()||cache.isSymbolicLink())throw new JfVideoImportError('媒体库缓存目录不可用');
-  const proxy=await jfVideoSystemProxy('www.youtube.com');
-  const directory=await fs.promises.mkdtemp(path.join(CACHE_DIR,'.youtube-'));
+  const proxy=await jfVideoSystemProxy(new URL(task.source.page).hostname);
+  const directory=await fs.promises.mkdtemp(path.join(CACHE_DIR,'.'+task.source.extractor.toLowerCase()+'-'));
   try{
-    if(task.known.existing){
-      // Recheck a previously available rendition without fetching its bytes.
-      const best=await jfYouTubeFetch(directory,task,progress,true,proxy);
-      if(!jfVideoImproves(task.known,best)||jfVideoMeets(task.known,best)){
+    const legacy=task.source.part&&task.source.work.startsWith('av');
+    if(legacy||task.known.existing){
+      // Resolve a legacy ID or recheck a rendition without fetching its bytes.
+      const best=await jfDlpFetch(directory,task,progress,true,proxy);
+      if(legacy){
+        const id='bili-'+best.id.split('_')[0]+'-p'+task.source.part;
+        task={...task,id,source:jfVideoSource(id),known:jfVideoLookup(id)};
+      }
+      if(task.known.existing&&(!jfVideoImproves(task.known,best)||jfVideoMeets(task.known,best))){
         Object.assign(progress,jfVideoLookup(task.id));
         if(!progress.existing)throw new JfVideoImportError('原视频已移除，请重新收藏');
         return;
@@ -162,14 +183,14 @@ async function jfYouTubeRun(task,progress){
     const check=path.join(directory,'link-test');
     await fs.promises.writeFile(check,'',{flag:'wx',mode:0o600});
     jfVideoTestLink(check);
-    const meta=await jfYouTubeFetch(directory,task,progress,false,proxy);
+    const meta=await jfDlpFetch(directory,task,progress,false,proxy);
     progress.phase='verify';
     const file=path.join(directory,'video.mp4');
     if(!(await fs.promises.lstat(file)).isFile())throw new JfVideoImportError('未生成独立 MP4 文件');
-    const {stat,actual}=await jfYouTubeCheck(file,meta);
+    const {stat,actual}=await jfDlpCheck(file,meta);
     task.target=jfVideoTarget({width:meta.width,height:meta.height});
-    task.title=jfVideoCaption(meta.title,120)||'YouTube 视频';
-    task.author=jfVideoCaption(meta.channel||meta.uploader,40);
+    task.title=jfVideoCaption(meta.title,120)||task.source.site+' 视频';
+    task.author=jfVideoCaption(task.source.part?meta.uploader:meta.channel||meta.uploader,40);
     const existing=jfVideoPublish(file,stat,task,actual);
     Object.assign(progress,existing||actual,{bytes:stat.size,total:stat.size,title:task.title});
     if(!existing&&task.known.existing)progress.upgraded=true;
