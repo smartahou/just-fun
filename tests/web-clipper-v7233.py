@@ -51,7 +51,7 @@ def fixture(root, origin):
     folder = root / 'extension'
     with ZipFile(BytesIO(data)) as archive:
         assert sorted(archive.namelist()) == ['bilibili.js', 'clipper.js', 'douyin.js', 'help.html', 'help.js', 'icon128.png',
-                                              'icon32.png', 'manifest.json', 'popup.html', 'popup.js', 'x.js', 'youtube.js']
+                                              'icon32.png', 'manifest.json', 'popup.html', 'popup.js', 'x.js', 'youtube-parts.js', 'youtube.js']
         archive.extractall(folder)
     for file in folder.iterdir():
         source = ROOT / 'extensions/web-clipper' / file.name

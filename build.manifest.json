@@ -20,6 +20,7 @@
     "src/server/45d-ytdlp-import.js",
     "src/server/45e-youtube-authorization.js",
     "src/server/45f-youtube-player.js",
+    "src/server/45g-youtube-fragments.js",
     "src/server/45d-book-previews.js",
     "src/server/46-reading-and-notes.js",
     "src/server/46a-reading-image-identity.js",

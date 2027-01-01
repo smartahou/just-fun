@@ -441,6 +441,14 @@ function jfVideoImport(body,boundLocal=false){
   const id=body?.id,source=jfVideoSource(id);
   const page=jfWebUrl(body.url);
   let retry,player;
+  const fragments=Object.hasOwn(body,'youtubeFragments');
+  if(fragments){
+    if(!boundLocal)throw jfReaderError(403,'请使用当前本机媒体库传输视频');
+    if(source.extractor!=='youtube'||body.url!==source.page||
+        Object.keys(body).some(k=>!['id','url','youtubeFragments'].includes(k)))
+      throw jfReaderError(400,'原始分段必须对应当前 YouTube 视频');
+    player=jfYoutubeFragmentPlan(body.youtubeFragments,source.work);
+  }
   const fromPage=Object.hasOwn(body,'youtubePlayer');
   if(fromPage&&!Object.hasOwn(body,'youtubeRetry'))throw jfReaderError(400,'缺少原视频任务');
   if(Object.hasOwn(body,'youtubeRetry')){
@@ -458,7 +466,7 @@ function jfVideoImport(body,boundLocal=false){
   if(source.extractor){
     // Always reconstruct the watch URL. A separate player retry accepts
     // only validated, work-bound CDN files, never CLI options or credentials.
-    if(body.url!==source.page||Object.keys(body).some(k=>k!=='id'&&k!=='url'&&k!=='youtubeRetry'&&k!=='youtubePlayer'))
+    if(!fragments&&(body.url!==source.page||Object.keys(body).some(k=>k!=='id'&&k!=='url'&&k!=='youtubeRetry'&&k!=='youtubePlayer')))
       throw jfReaderError(400,source.site+' 视频链接与编号不匹配');
   }else if(source.postId){
     const post=/^\/([A-Za-z0-9_]{1,15})\/status\/(\d{1,24})\/?$/.exec(page.pathname);
@@ -467,13 +475,13 @@ function jfVideoImport(body,boundLocal=false){
     source.page='https://x.com/'+post[1]+'/status/'+source.postId;
   }else if(page.protocol!=='https:'||!['www.douyin.com','douyin.com'].includes(page.hostname)||
       page.pathname.replace(/\/$/,'')!=='/video/'+id)throw jfReaderError(400,'抖音作品链接与编号不匹配');
-  const known=jfVideoLookup(id),target=jfVideoTarget(body);
+  const known=jfVideoLookup(id),target=jfVideoTarget(player||body);
   if(!source.extractor&&known.existing&&(jfVideoMeets(known,target)||!jfVideoImproves(known,target)))return {ok:true,...known};
   let running=0;
   for(const [job,state] of jfVideoJobs){
     if(state.progress.stage!=='downloading')continue;
     if(state.id===id){
-      if(retry||state.authorized)throw jfReaderError(409,'这个视频正在保存，请稍后查看');
+      if(fragments||retry||state.exclusive)throw jfReaderError(409,'这个视频正在保存，请稍后查看');
       // A lower-quality in-flight job cannot fulfill a higher-quality request.
       const edge=target.width?Math.min(target.width,target.height):target.qualityShortEdge;
       const enough=state.target.width?jfVideoMeets(state.target,target):state.target.qualityShortEdge>=edge;
@@ -487,13 +495,11 @@ function jfVideoImport(body,boundLocal=false){
     throw jfReaderError(400,'需要 1 至 6 条公开视频直链');
   const sources=source.extractor?[]:Array.from(new Set(body.urls)).map(raw=>jfVideoCdn(raw,source));
   const task={id,source,target,known};
+  if(player)task.player=player;
   if(retry){
     retry.retried=true;
-    if(player){
-      task.player=player;
-      task.target=jfVideoTarget(player);
-      task.loginFallback=retry.progress.youtubeAuth;
-    }else task.youtubeAuth=retry.progress.youtubeAuth;
+    if(player)task.loginFallback=retry.progress.youtubeAuth;
+    else task.youtubeAuth=retry.progress.youtubeAuth;
   }
   if(!source.extractor){
     task.author=jfVideoCaption(body.author,40);
@@ -501,7 +507,7 @@ function jfVideoImport(body,boundLocal=false){
   }
   const job=crypto.randomBytes(12).toString('hex');
   const progress={stage:'downloading',bytes:0,total:0};
-  const state={id,progress,target:task.target,authorized:!!retry&&!player};
+  const state={id,progress,target:task.target,exclusive:fragments||!!retry&&!player};
   jfVideoJobs.set(job,state);
   const run=source.extractor?jfDlpRun(task,progress):jfVideoRun(task,sources,progress);
   run.then(()=>{progress.stage='done';},error=>{

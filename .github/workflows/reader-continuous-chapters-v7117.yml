@@ -187,6 +187,9 @@ jobs:
           python tests/youtube-player-v7263.py
           node tests/youtube-response-v7265.js
           python tests/youtube-transport-v7264.py
+          python tests/youtube-fragments-v7266.py
+          python tests/youtube-fragments-v7266.py --hash
+          python tests/youtube-parts-v7266.py
       - name: Tablet handoff - repeated scans, reconnect and PDF rotation
         run: |
           python tests/relay-repeat-v7229.py

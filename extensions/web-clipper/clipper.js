@@ -1,4 +1,4 @@
-importScripts('douyin.js','x.js','youtube.js','bilibili.js');
+importScripts('douyin.js','x.js','youtube.js','youtube-parts.js','bilibili.js');
 
 // Runs only on the article tab on an explicit user action. Serialize
 // visible prose, not arbitrary DOM, form state, scripts or page storage.
@@ -196,6 +196,9 @@ function subscribe(item,{tabId,fingerprint,request}){
 function notifyPanel(request,state,title,text='',work=''){
   chrome.runtime.sendMessage?.({request,state,title,text,work}).catch(()=>{});
 }
+function partsPanel(run){
+  return {parts:run.finalizing?'verify':run.cancelled?'stopping':'running'};
+}
 function badge(source,text,title,color='#196958',work=''){
   return Promise.all([source,...(source.followers||[])].map(tab=>paint(tab,source,text,title,color,work)));
 }
@@ -217,6 +220,7 @@ async function paint({tabId,fingerprint,request},source,text,title,color,work){
     const batch=batches.get(tabId);
     if(batch?.request===request&&source.clip?.id&&text)
       [state,title,text,color]=batchStatus(batch,source.clip.id,state,title);
+    if(state==='busy'&&segmentRuns.get(tabId)===source)work=partsPanel(source);
     if(text)notifyPanel(request,state,title,text,work);
     await Promise.all([chrome.action.setBadgeBackgroundColor({tabId,color}),
       chrome.action.setTitle({tabId,title}),chrome.action.setBadgeText({tabId,text})]);
@@ -250,13 +254,14 @@ async function receivers(preview=false,privateSource=false){
       const target={id,windowId,origin,documentId:probe.documentId};
       if(!preview){
         if(!probe.result.quick)continue;
-        const {library,xVideo,youtube,youtubeBrowser,youtubeAlternates,bilibili}=await call(target,'clip-status');
+        const {library,xVideo,youtube,youtubeBrowser,youtubeAlternates,youtubeFragments,bilibili}=await call(target,'clip-status');
         if(!/^[0-9a-f]{24}$/.test(library))continue;
         target.library=library;
         target.xVideo=xVideo;
         target.youtube=youtube;
         target.youtubeBrowser=youtubeBrowser;
         target.youtubeAlternates=youtubeAlternates;
+        target.youtubeFragments=youtubeFragments;
         target.bilibili=bilibili;
       }
       const key=preview?origin:new URL(origin).port+':'+target.library;
@@ -305,12 +310,13 @@ async function youtubePlayerJob(target,item){
   const player=jfYouTubeStreams(row?.result,id,target.youtubeAlternates===true);
   if(latest.get(tabId)!==request||(await chrome.tabs.get(tabId)).url!==tab.url)return;
   const quality=jfYouTubeQuality(row?.result,player);
-  if(!player)return {quality};
+  const parts=target.youtubeFragments===true&&!!row?.result?.width&&new URL(tab.url).pathname==='/watch';
+  if(!player)return {quality,parts};
   const reader=target.youtubeBrowser&&row.documentId?{tabId,documentId:row.documentId,page:tab.url,player}:null;
   if(reader)player.browser=true;
   const next=await call(target,'clip-video',{id:clip.id,url:clip.url,youtubeRetry:item.job,youtubePlayer:player});
   // Keep addresses only on this live call stack, never on the outbox item.
-  return {job:next.job,reader,quality,edge:Math.min(player.width,player.height)};
+  return {job:next.job,reader,quality,parts,edge:Math.min(player.width,player.height)};
 }
 
 // User-initiated check in the source tab. Never involves the library,
@@ -403,7 +409,9 @@ async function videoResult(target,key,item,restarted=false,reader=null){
         item.job=next.job;
         if(key)await session.set({[key]:item});
         const done=await videoResult(target,key,item,true,next.reader);
-        if(done.stage==='failed'&&done.error?.includes('HTTP 403')&&next.quality){
+        const refused=done.stage==='failed'&&done.error?.includes('HTTP 403');
+        if(refused&&next.parts&&!/HTTP (401|429)/.test(done.error))done.youtubeParts=true;
+        if(refused&&next.quality){
           const [title,...reasons]=done.error.split(' · ');
           const auth=reasons.at(-1)==='匿名需验证'?' · '+reasons.pop():'';
           done.error=title+' · '+next.quality+auth+'\n'+next.edge+'p '+reasons.join(' · ');
@@ -413,6 +421,7 @@ async function videoResult(target,key,item,restarted=false,reader=null){
       if(next?.quality){
         result.error='未找到完整音画地址 · '+next.quality;
         result.youtubePlayer=false;
+        result.youtubeParts=next.parts;
       }
     }
     if(result.status!==404||restarted||item.pollOnly)return result;
@@ -500,9 +509,10 @@ async function deliver(key,item,target,mode){
     }
     if(!result.ok||result.stage==='failed'){
       if(clip.id?.startsWith('yt-')){
-        const external=result.youtubePlayer===true;
-        if((result.youtubeAuth||external)&&item.job)return await problem(item,result.error,{
-          mode:result.youtubeAuth,external,job:item.job,id:clip.id,library:target.library});
+        const external=result.youtubePlayer===true&&!result.youtubeParts;
+        if((result.youtubeAuth||external||result.youtubeParts)&&item.job)return await problem(item,result.error,{
+          mode:result.youtubeAuth,external,parts:result.youtubeParts?'offer':undefined,
+          job:item.job,id:clip.id,library:target.library});
         if(result.error?.includes('仅支持无需登录的公开视频'))
           return await problem(item,'请更新并重启 Just Fun · YouTube 本机授权需要 7.262 或以上版本');
       }
@@ -796,6 +806,8 @@ chrome.runtime.onInstalled.addListener(()=>{
       documentUrlPatterns:['https://*.bilibili.com/*']});
     chrome.contextMenus.create({id:'youtube',title:'保存 YouTube 视频到 Just Fun',contexts:['page','video','link'],
       documentUrlPatterns:jfYouTubeHosts.map(host=>'https://'+host+'/*')});
+    chrome.contextMenus.create({id:'youtube-parts',title:'分段保存 / 停止（本页静音从头加载）',contexts:['action','page'],
+      documentUrlPatterns:['https://www.youtube.com/watch*','https://youtube.com/watch*']});
     chrome.contextMenus.create({id:'youtube-check',title:'检查 YouTube 原文件',contexts:['page','action'],
       documentUrlPatterns:jfYouTubeHosts.map(host=>'https://'+host+'/*')});
     chrome.contextMenus.create({id:'x-video',title:'保存推文视频到 Just Fun',contexts:['page','video','link'],
@@ -806,6 +818,7 @@ chrome.runtime.onInstalled.addListener(()=>{
   });
 });
 chrome.contextMenus.onClicked.addListener((info,tab)=>{
+  if(info.menuItemId==='youtube-parts'&&!segmentRuns.get(tab.id)?.finalizing)return saveYouTubeParts(tab);
   if(info.menuItemId==='youtube-check')return checkYouTubeSource(tab).catch(()=>{});
   if(info.menuItemId==='douyin')return collect(tab,'save');
   if(info.menuItemId==='youtube'||info.menuItemId==='bilibili')
@@ -837,7 +850,27 @@ chrome.runtime.onMessage.addListener((message,sender,reply)=>{
       if(!tab.active||!/^https?:\/\//i.test(tab.url||'')){
         reply(false);return;
       }
+      const run=segmentRuns.get(tabId);
+      // A stale Stop must never start a new transfer. Reopening a running
+      // action panel only subscribes to progress for its current document.
+      if(message.parts){
+        const page=jfYouTubePage(tab.url);
+        if(latest.get(tabId)!==request||!page?.id||page.id!==message.id||new URL(tab.url).pathname!=='/watch'||
+            !['start','stop'].includes(message.parts)||message.parts==='stop'&&run?.request!==request){
+          reply(false);return;
+        }
+        if(!run){
+          reply(true);
+          return saveYouTubeParts(tab,request);
+        }
+        if(message.parts==='stop'&&!run.finalizing)run.cancelled=true;
+      }
       reply(true);
+      if(run){
+        run.request=request;latest.set(tabId,request);
+        if(run.text==='✓'||run.text==='!')return notifyPanel(request,run.text==='✓'?'saved':'error',run.title,run.text);
+        return notifyPanel(request,'busy',run.title||'正在保存原始分片',run.text,partsPanel(run));
+      }
       if(message.youtubeRetry)return youtubeAction(tab,request,message.youtubeRetry);
       const poll=youtubeProgress.get(tab.id);
       if(poll&&!message.fresh&&poll.expires>Date.now())return youtubeAction(tab,request,null,poll);

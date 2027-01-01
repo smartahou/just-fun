@@ -6,6 +6,7 @@ const paths={
   saved:'m4 12 5 5L20 6',
   queued:'M21 12a9 9 0 1 1-18 0 9 9 0 1 1 18 0M12 7v5l3 2',
   error:'M12 5v9m0 4v.5',
+  layers:'M3 7l9-4 9 4-9 4zM3 12l9 4 9-4M3 17l9 4 9-4',
   disabled:'M5 10h14a1 1 0 0 1 1 1v9a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1v-9a1 1 0 0 1 1-1zm2 0V7a5 5 0 0 1 10 0v3m-5 4v3',
   guide:'M6 20V5a2 2 0 0 1 2-2h8a2 2 0 0 1 2 2v15l-6-4z'
 };
@@ -13,7 +14,23 @@ const direct=document.getElementById('direct');
 const authorize=document.getElementById('authorize'),guide=document.getElementById('guide');
 const sessionHelp=document.getElementById('sessionHelp');
 const iiilab=document.getElementById('iiilab');
-let request,timer,sourceWindow,ticket,alternative;
+const parts=document.getElementById('parts'),stopParts=document.getElementById('stopParts');
+const partsHint=document.getElementById('partsHint'),partsMeter=document.getElementById('partsMeter');
+let request,timer,sourceWindow,ticket,alternative,sourceTab,sourceId,offerParts;
+async function controlParts(action){
+  if(!sourceId)return;
+  const button=action==='start'?parts:stopParts;
+  if(button.hidden||button.disabled)return;
+  button.disabled=true;
+  show('busy',action==='start'?'正在检查原始分片':'正在停止分段保存','');
+  try{
+    const accepted=await chrome.runtime.sendMessage({capture:true,tabId:sourceTab,request,parts:action,id:sourceId});
+    if(!accepted)show('error','当前视频或任务已切换','请重新打开扩展。');
+  }catch{show('error','扩展连接中断','请重新打开扩展。');}
+  finally{button.disabled=false;}
+}
+parts.onclick=()=>controlParts('start');
+stopParts.onclick=()=>controlParts('stop');
 iiilab.onclick=async()=>{
   const id=alternative;
   if(!id||iiilab.disabled)return;
@@ -34,11 +51,13 @@ iiilab.onclick=async()=>{
 function toggleHelp(open){
   sessionHelp.hidden=authorize.hidden=!open;
   iiilab.hidden=open||!alternative;
+  partsHint.hidden=parts.hidden=open||!offerParts;
   guide.setAttribute('aria-expanded',String(open));
 }
 guide.onclick=()=>toggleHelp(sessionHelp.hidden);
 function setupAuthorization(state,work){
   ticket=state==='error'&&['file','pick','setup'].includes(work?.mode)?work:null;
+  offerParts=state==='error'&&work?.parts==='offer'&&work.id===sourceId;
   alternative=state==='error'&&work?.external&&/^yt-[\w-]{11}$/.test(work.id)?work.id:null;
   guide.hidden=!ticket;
   toggleHelp(false);
@@ -52,14 +71,22 @@ function setupAuthorization(state,work){
   path.textContent=(navigator.platform.startsWith('Win')?'%USERPROFILE%\\':'~/')+'JustFun-YouTube.cookies.txt';
   location.replaceChildren(setup?'将 Netscape 格式文件放在':'Netscape 授权文件',path);
 }
-function show(state,title,description,work){
+function show(state,title,description,work,percent){
   clearTimeout(timer);
   retry.textContent='重试';
   setupAuthorization(state,work);
+  const running=state==='busy'&&work?.parts==='running';
+  stopParts.hidden=!running;
+  partsMeter.hidden=!running||percent===undefined;
+  if(!partsMeter.hidden)partsMeter.value=percent;
+  if(state==='busy'&&work?.parts==='stopping'){
+    title='正在停止分段保存';
+    description='';
+  }
   if(alternative&&title==='YouTube 要求验证')description='播放后重试，或到 iiiLab 粘贴链接解析。';
   if(ticket&&!description&&title==='YouTube 需要登录验证')description='请在当前页登录并播放后重试。';
   document.body.dataset.state=state;
-  document.querySelector('#symbol path').setAttribute('d',ticket?paths.disabled:paths[state]);
+  document.querySelector('#symbol path').setAttribute('d',offerParts?paths.layers:ticket?paths.disabled:paths[state]);
   heading.textContent=title;
   detail.textContent=description;
   detail.hidden=!description;
@@ -69,7 +96,7 @@ function show(state,title,description,work){
   openWork.textContent=preview?'打开公开预览':'打开作品详情';
   openWork.onclick=()=>chrome.tabs.create({windowId:sourceWindow,url:preview?
     'https://platform.twitter.com/embed/Tweet.html?id='+preview[1]+'&dnt=true':'https://www.douyin.com/video/'+work});
-  if(state==='busy'){
+  if(state==='busy'&&work?.parts!=='verify'){
     timer=setTimeout(()=>show('error','还没收到结果',direct.hidden?'请查看待导入，或确认本机 Just Fun 已打开。':'请确认本机 Just Fun 已打开后重试。'),65000);
   }
 }
@@ -77,7 +104,7 @@ chrome.runtime.onMessage.addListener(message=>{
   if(!request||message.request!==request||!Object.hasOwn(paths,message.state))return;
   const [title,...parts]=message.title.split(' · ');
   const progress=/^\d+%$/.test(message.text)?' '+message.text:'';
-  show(message.state,title+progress,parts.join(' · '),message.work);
+  show(message.state,title+progress,parts.join(' · '),message.work,progress?parseInt(message.text,10):undefined);
 });
 async function capture(youtubeRetry,fresh){
   request=crypto.randomUUID();
@@ -96,6 +123,8 @@ async function capture(youtubeRetry,fresh){
     return;
   }
   const bili=jfBiliPage(tab.url),youtube=jfYouTubePage(tab.url),x=jfXPage(tab.url),video=bili||youtube||x||['www.douyin.com','douyin.com'].includes(page.hostname);
+  sourceTab=tab.id;
+  sourceId=youtube?.id;
   document.getElementById('kind').textContent=bili?'B 站视频':youtube?'YouTube 视频':x?'X 视频':video?'抖音视频':'网页收藏';
   show('busy',bili?'正在识别 B 站视频':youtube?'正在识别 YouTube 视频':x?'正在识别推文':video?'正在识别抖音作品':'正在提取文章或选段',video?'优先选择高分辨率':'保存到本机书架');
   if(youtubeRetry)show('busy','正在请求本机授权','YouTube');

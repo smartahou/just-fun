@@ -5,7 +5,7 @@ const assert = require('node:assert/strict');
 const {webcrypto} = require('node:crypto');
 const {readFileSync} = require('node:fs');
 const vm = require('node:vm');
-const workerSource = ['douyin.js','x.js','youtube.js','bilibili.js','clipper.js'].map(name=>
+const workerSource = ['douyin.js','x.js','youtube.js','youtube-parts.js','bilibili.js','clipper.js'].map(name=>
   readFileSync(require.resolve('../extensions/web-clipper/'+name),'utf8')).join('\n');
 const local={id:100,windowId:1,url:'http://localhost:3456/',status:'complete'};
 async function until(test){
@@ -205,6 +205,7 @@ async function youtubeMenu(){
     'https://youtube.com/playlist?list='+id])assert(!worker.jfYouTubePage(link)?.id);
   assert(menus.get('youtube').contexts.includes('link'));
   assert(menus.get('youtube-check').contexts.includes('action'));
+  assert(menus.get('youtube-parts')?.contexts.includes('action'),'missing explicit segmented download');
   const tab=pages[1]={id:1,incognito:true,url:'https://www.youtube.com/watch?v=other123456'};
   const click=linkUrl=>menu.click({menuItemId:'youtube',linkUrl},tab);
   state.online=true;

@@ -49,7 +49,7 @@ function jfReadYouTubePlayer(expectedUrl,id){
   if(initial!==response&&eligible(initial)&&Number(initial.videoDetails.lengthSeconds)===duration)
     lists.push(initial.streamingData);
   const sources=[],seen=new Set();
-  let listed=0,linked=0,sabr=false;
+  let listed=0,linked=0,sabr=false,width=0,height=0;
   for(const streams of lists){
     sabr||=!!streams.serverAbrStreamingUrl;
     for(const [rows,combined] of [[streams.formats,true],[streams.adaptiveFormats,false]]){
@@ -57,7 +57,9 @@ function jfReadYouTubePlayer(expectedUrl,id){
       for(const f of rows.slice(0,128)){
         if(!f||f.drmFamilies?.length||f.drmTrackType||f.type==='FORMAT_STREAM_TYPE_OTF'||f.targetDurationSec)continue;
         const edge=Math.min(Number(f.width),Number(f.height));
-        if(Number.isInteger(edge)&&edge>0&&edge<=16384)listed=Math.max(listed,edge);
+        if(edge>listed&&[f.width,f.height].every(n=>Number.isInteger(n)&&n>0&&n<=16384)){
+          width=f.width;height=f.height;listed=edge;
+        }
         if(typeof f.url!=='string'||!f.url||f.url.length>4096||f.signatureCipher||f.cipher||seen.has(f.url))continue;
         if(Number.isInteger(edge)&&edge>0&&edge<=16384)linked=Math.max(linked,edge);
         seen.add(f.url);
@@ -71,7 +73,7 @@ function jfReadYouTubePlayer(expectedUrl,id){
       video.videoWidth&&video.videoHeight&&!sources.some(s=>s.url===video.currentSrc))
     sources.push({url:video.currentSrc,mime:'video/mp4',width:video.videoWidth,height:video.videoHeight,
       combined:true,bitrate:0,fps:0});
-  return {id,duration,listed,linked,sabr,title:String(details.title||'').slice(0,256),author:String(details.author||'').slice(0,100),sources};
+  return {id,duration,listed,linked,sabr,width,height,title:String(details.title||'').slice(0,256),author:String(details.author||'').slice(0,100),sources};
 }
 
 // Normalize the untrusted MAIN-world response again in the worker. Do not

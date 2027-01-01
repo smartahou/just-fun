@@ -78,6 +78,7 @@ const jfYoutubeTransfers=new WeakMap();
 async function jfYoutubeChunk(row){
   const progress=jfVideoJobs.get(row?.job)?.progress;
   const put=jfYoutubeTransfers.get(progress);
+  if(put&&progress.phase==='fragments')return put(row);
   if(!put||row.track!==progress.browserTrack||(row.variant??0)!==progress.browserVariant)
     throw jfReaderError(409,'当前视频任务未在等待此音轨或画面');
   return {ok:true,written:await put(row)};
@@ -147,6 +148,7 @@ function jfYoutubeReceive(progress,handle,track,last,signal,budget,original,vari
 
 async function jfYoutubeSaveTracks(directory,task,progress){
   const plan=task.player,signal=AbortSignal.timeout(2*60*60*1000);
+  if(plan.fragments)return jfYoutubeSaveFragments(directory,plan,progress,signal);
   const budget={left:JF_DLP_MAX},file=path.join(directory,'video.mp4');
   const total=plan.video.length+(plan.audio?.length||0);
   if(total>JF_DLP_MAX)throw new JfVideoImportError(jfDlpLimit);
