@@ -10,7 +10,9 @@ https://github.com/user-attachments/assets/783f078f-68bd-406c-877d-fa8b89fae601
 
 58 秒 · [1080p 原片](assets/demo/just-fun-trailer.mp4) · [720p 轻量版](assets/demo/just-fun-preview.mp4) · [用宣传片开发和测试](assets/demo/README.md)
 
-**当前版本：v7.262.0 / Current version: v7.262.0** · 持续迭代 / Actively evolving
+**当前版本：v7.263.0 / Current version: v7.263.0** · 持续迭代 / Actively evolving
+
+**v7.263 · 简化 YouTube 保存**　重启 Just Fun，重新加载扩展 2.6.0。点一次收藏，遇到验证或缺少可用格式时会自动检查当前播放器提供的完整音画。可直接保存时无需准备授权文件。[使用方法](#浏览器一键收藏) · [验证记录](GOVERNANCE-CHECKPOINT-v7.263.md)。
 
 **v7.262 · YouTube 本机授权**　重启 Just Fun，重新加载扩展 2.5.0。公开和「不公开列出」的视频可凭链接保存。遇到登录要求时，可为当前视频单独使用自己的 YouTube 授权文件。扩展不申请浏览器 Cookie 权限。[使用方法](#浏览器一键收藏) · [验证记录](GOVERNANCE-CHECKPOINT-v7.262.md)。
 
@@ -428,9 +430,11 @@ git clone https://github.com/smartahou/just-fun.git D:\JustFun
 - **抖音**　在作品详情页、可识别的推荐流或精选弹层点击图标，或右键选择「保存最高清晰度视频到 Just Fun」。仅在主动点击时按作品号核对当前播放器、同源详情和页面数据。站内下载按钮关闭时，须由当前播放器明确表明公开播放且无其他限制。弹层未加载完成时可从弹窗打开该作品的详情页。
 - **B 站**　用扩展 2.4.0 或更新版本。打开普通投稿点扩展图标，或在 B 站右键投稿链接选「保存 B 站视频到 Just Fun」。支持 BV、AV 和移动版投稿链接。多 P 只存链接中的一集，例如 `?p=2` 保存第 2 P。按 BV 号和分 P 去重，卡片菜单「在 B 站打开」会回到对应分 P。短链接请先打开，跳转到投稿页后再收藏。
 - **YouTube**　用扩展 2.3.0 或更新版本。打开单条公开点播视频或 Shorts 点扩展图标，或在 YouTube 站内右键视频链接选「保存 YouTube 视频到 Just Fun」。播放列表中只保存当前一条。带时间点的链接仍保存整条视频。卡片菜单「在 YouTube 打开」可返回原页。
-- **YouTube 本机授权**　扩展 2.5.0 起默认先尝试匿名保存，包括「不公开列出」的链接。若有权保存的视频要求登录，在原视频点扩展图标。Windows 点「选择授权文件」，选自己准备的、仅含 `youtube.com` 的 Netscape 格式 `cookies.txt`。也可以放在 `%USERPROFILE%\JustFun-YouTube.cookies.txt`（其他系统为 `~/JustFun-YouTube.cookies.txt`），再点「用本机授权」。删除固定文件即可取消配置。弹窗因选文件而关闭时，可回到该标签页再点图标查看进度。
-- **授权范围**　仅在本机为这条视频发起一次授权任务。等待授权超过 10 分钟，请重新收藏。「普通重试」仍用匿名方式。授权文件相当于登录凭证，请勿分享或放进媒体库。Just Fun 在用户主目录为 yt-dlp 建立临时副本，任务结束后清理，保留原文件。会话可能失效，使用账号也可能受到站点限制，详见 [yt-dlp 的 YouTube 授权说明](https://github.com/yt-dlp/yt-dlp/wiki/Extractors#exporting-youtube-cookies)。
-- **本机准备**　运行 Just Fun 的电脑需要能从 PATH 调用近期版本的 [yt-dlp](https://github.com/yt-dlp/yt-dlp#installation)、FFmpeg、FFprobe。建议使用带有配套组件的 yt-dlp 官方发行版及 Deno 或受支持的 Node.js。安装或更新后重启 Just Fun。扩展只提交视频编号、规范链接及授权重试所需的任务编号，不接触授权文件。本机不加载个人 yt-dlp 配置和插件。Windows 会按目标站点（www.youtube.com 或 www.bilibili.com）的系统代理设置识别本机回环 HTTP 代理。
+- **自动尝试当前视频**　先用本机下载器匿名保存，包括「不公开列出」的链接。扩展 2.6.0 配合服务 7.263.0，若遇到网页验证、找不到格式等情况，会在原视频页检查当前播放器提供的完整文件。支持带声音的 MP4 和可与 M4A 合并的 MP4、WebM 画面。只有分段流或临时链接失效时，可能仍无法保存。
+- **其他方式**　若弹窗有「复制并打开 iiiLab」，点它会复制去掉列表、分享参数和时间点的单条视频链接，并打开 [iiiLab 首页](https://youtube.iiilab.com/)。自行决定是否粘贴解析。外站下载的文件不会由扩展自动入库。
+- **YouTube 本机授权**　若有权保存的视频要求登录，点弹窗左下角的「更多选项」。Windows 点「选择授权文件」，选自己准备的、仅含 `youtube.com` 的 Netscape 格式 `cookies.txt`。也可以放在 `%USERPROFILE%\JustFun-YouTube.cookies.txt`（其他系统为 `~/JustFun-YouTube.cookies.txt`），再点「用本机授权」。删除固定文件即可取消配置。弹窗因选文件而关闭时，可回到该标签页再点图标查看进度。
+- **授权范围**　仅在本机为这条视频发起一次授权任务。等待授权超过 10 分钟，请重新收藏。「重试」仍用匿名方式。授权文件相当于登录凭证，请勿分享或放进媒体库。Just Fun 在用户主目录为 yt-dlp 建立临时副本，任务结束后清理，保留原文件。会话可能失效，使用账号也可能受到站点限制，详见 [yt-dlp 的 YouTube 授权说明](https://github.com/yt-dlp/yt-dlp/wiki/Extractors#exporting-youtube-cookies)。
+- **本机准备**　运行 Just Fun 的电脑需要能从 PATH 调用近期版本的 [yt-dlp](https://github.com/yt-dlp/yt-dlp#installation)、FFmpeg、FFprobe。建议使用带有配套组件的 yt-dlp 官方发行版及 Deno 或受支持的 Node.js。安装或更新后重启 Just Fun。扩展先提交视频编号和规范链接。需要重试时提交原任务编号，使用播放器文件时将临时音画地址发给本机服务。地址不写入待导入队列或媒体库。扩展不读取授权文件。本机不加载个人 yt-dlp 配置和插件。Windows 会按目标站点（YouTube、视频 CDN 或 B 站）的系统代理设置识别本机回环 HTTP 代理。
 - **B 站与 YouTube 的画质与范围**　从本机工具可获取的版本中优先选择高分辨率，兼顾帧率和码率。音画分离时优先配 M4A 音轨，合并为 MP4，校验尺寸、音视频轨和时长后入库。无需保持弹窗打开。仅保存有权下载的点播内容。B 站限公开投稿，YouTube 授权后仍需账号具备访问权限。不支持直播、预告或 DRM 保护的视频。单个成片最多 8 GiB，下载合并限时 2 小时，建议预留至少两倍成片空间。需登录验证或站点未返回相应清晰度时，可能无法保存或获取与浏览器相同的档位。
 - **X（Twitter）试用**　在 x.com 或 twitter.com 打开公开推文，等视频加载后点击扩展图标，或右键选「保存推文视频到 Just Fun」。同帖最多四段视频分别入库，记录作者、推文摘要和原帖链接。在视频卡片的「更多」菜单选「打开原帖」。时间线上有多个可能的目标时，请打开原帖再点。选中文字仍可收藏选段。
 - **X 视频一直显示 0.0 MB**　Windows 下，若浏览器使用本机 HTTP 代理，请保持代理运行并确认系统设置已开启。Just Fun 在开始下载时读取当前用户的手动代理和例外列表，只支持回环地址上的 HTTP 代理。PAC、SOCKS 和需要认证的代理暂不支持。该连接方式只用于 X 视频。

@@ -289,6 +289,22 @@ function localVideoSite(id){
   if(id?.startsWith('bili-'))return 'B 站';
   return '';
 }
+// The page fallback is ephemeral. Send only the selected tracks to the
+// same receiver, and keep only the new job handle for progress polling.
+async function youtubePlayerJob(target,item){
+  const {tabId,request,clip,fingerprint}=item;
+  const tab=await chrome.tabs.get(tabId);
+  if(latest.get(tabId)!==request||!tab.url||await digest(tab.url)!==fingerprint||
+      jfYouTubePage(tab.url)?.id!==clip.id)return;
+  const id=clip.id.slice(3);
+  const [row]=await chrome.scripting.executeScript({
+    target:{tabId},world:'MAIN',func:jfReadYouTubePlayer,args:[tab.url,id]
+  });
+  const player=jfYouTubeStreams(row?.result,id);
+  if(!player||latest.get(tabId)!==request||(await chrome.tabs.get(tabId)).url!==tab.url)return;
+  return call(target,'clip-video',{id:clip.id,url:clip.url,youtubeRetry:item.job,youtubePlayer:player});
+}
+
 async function videoResult(target,key,item,restarted=false){
   const site=localVideoSite(item.clip.id);
   if(site==='B 站'&&target.bilibili!==true)
@@ -306,6 +322,17 @@ async function videoResult(target,key,item,restarted=false){
       await badge(item,percent,(phase||'正在下载视频')+' · '+label+(['inspect','authorize'].includes(result.phase)?site:size),'#155783');
       await wait(1100);
       result=await check();
+    }
+    if(site==='YouTube'&&result.stage==='failed'&&result.youtubePlayer===true&&!item.pollOnly&&
+        !item.clip.youtubeRetry&&!item.playerTried){
+      item.playerTried=true;
+      await badge(item,'…','正在检查当前视频','#155783');
+      const next=await youtubePlayerJob(target,item).catch(()=>null);
+      if(next?.job){
+        item.job=next.job;
+        if(key)await session.set({[key]:item});
+        return videoResult(target,key,item,true);
+      }
     }
     if(result.status!==404||restarted||item.pollOnly)return result;
   }
@@ -392,8 +419,9 @@ async function deliver(key,item,target,mode){
     }
     if(!result.ok||result.stage==='failed'){
       if(clip.id?.startsWith('yt-')){
-        if(result.youtubeAuth&&item.job)return await problem(item,result.error,{
-          mode:result.youtubeAuth,job:item.job,id:clip.id,library:target.library});
+        const external=result.youtubePlayer===true||item.playerTried===true;
+        if((result.youtubeAuth||external)&&item.job)return await problem(item,result.error,{
+          mode:result.youtubeAuth,external,job:item.job,id:clip.id,library:target.library});
         if(result.error?.includes('仅支持无需登录的公开视频'))
           return await problem(item,'请更新并重启 Just Fun · YouTube 本机授权需要 7.262 或以上版本');
       }
@@ -656,7 +684,7 @@ async function sendArticle(tab,mode='save',selected=false,request=crypto.randomU
   const library=target?.library||(await session.get('lastLibrary')).lastLibrary||'';
   await enqueue({...source,library,video:saveVideo,clip},target,mode);
 }
-// Only a button press in the native action panel may spend a retry. Bind it
+// Only a button press in the native action panel may spend an account retry. Bind it
 // to the current work and receiver. Never add it to the automatic outbox.
 async function youtubeAction(tab,request,retry,poll){
   const ticket=retry||poll,clip=jfYouTubePage(tab.url);

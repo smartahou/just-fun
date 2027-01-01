@@ -62,6 +62,7 @@ function jfVideoImproves(known,target){
 }
 function jfVideoCdn(raw,source,base){
   const url=jfWebUrl(raw,base);
+  if(source.youtubeTrack)return jfYoutubeTrackURL(url,source.youtubeTrack);
   if(source.mediaId){
     // Check the path on every hop as well as the exact origin. The CDN
     // also hosts playlist fragments, previews and unrelated attachments.
@@ -204,8 +205,7 @@ async function jfVideoSystemProxy(host){
 
 // CONNECT receives only a validated public IP and port. TLS and the HTTP
 // Host inside the tunnel still identify the original video CDN.
-function jfVideoTunnel(proxy,signal,done){
-  const host='video.twimg.com';
+function jfVideoTunnel(proxy,signal,done,host='video.twimg.com'){
   jfWebLookup(host,{all:true},(error,answers)=>{
     if(error||signal.aborted)return done(error||signal.reason);
     const ip=answers.find(a=>a.family===4)||answers[0];
@@ -229,14 +229,20 @@ function jfVideoTunnel(proxy,signal,done){
 }
 
 async function jfVideoDownload(url,handle,progress,signal,budget,source){
+  const track=source.youtubeTrack,offset=progress.bytes;
   function checkSize(fileBytes,transferLeft){
     if(!Number.isSafeInteger(fileBytes)||fileBytes<0)throw new JfVideoImportError('视频长度无效');
+    if(track){
+      if(transferLeft<0||fileBytes>JF_DLP_MAX)throw new JfVideoImportError(jfDlpLimit);
+      return;
+    }
     if(fileBytes>JF_VIDEO_MAX)throw new JfVideoImportError('单个视频超过 512 MiB');
     if(transferLeft<0)throw new JfVideoImportError('视频累计下载量超过 1024 MiB');
   }
-  const proxy=source.mediaId?await jfVideoSystemProxy():null;
+  const primaryProxy=source.mediaId?await jfVideoSystemProxy():null;
   for(let hop=0;hop<=4;hop++){
     signal.throwIfAborted();
+    const proxy=track?await jfVideoSystemProxy(url.hostname):primaryProxy;
     let firstResponse,timedOut=false;
     const connecting=proxy?new AbortController():null;
     const response=await new Promise((resolve,reject)=>{
@@ -244,12 +250,13 @@ async function jfVideoDownload(url,handle,progress,signal,budget,source){
         // Supplying createConnection bypasses the HTTPS agent's port defaults.
         defaultPort:443,port:443,
         createConnection(_options,done){
-          jfVideoTunnel(proxy,AbortSignal.any([signal,connecting.signal]),done);
+          jfVideoTunnel(proxy,AbortSignal.any([signal,connecting.signal]),done,url.hostname);
         }
       }:{agent:false,lookup:jfWebLookup};
       const req=require('node:https').get(url,{
         ...route,signal,rejectUnauthorized:true,
-        headers:{Accept:'video/mp4, application/octet-stream','Accept-Encoding':'identity','User-Agent':'Just-Fun/1.0'}
+        headers:{Accept:(track?.mime||'video/mp4')+', application/octet-stream','Accept-Encoding':'identity',
+          'User-Agent':'Just-Fun/1.0',...(track?{Referer:'https://www.youtube.com/'}:{})}
       },resolve);
       const timeout=()=>{
         if(timedOut)return;
@@ -276,14 +283,15 @@ async function jfVideoDownload(url,handle,progress,signal,budget,source){
       }
       if(status!==200||headers['content-range'])throw new JfVideoImportError('直链失效或作品未开放下载');
       const type=(headers['content-type']||'').split(';')[0].trim().toLowerCase();
-      if(!['video/mp4','application/octet-stream'].includes(type)||
+      if(![track?.mime||'video/mp4','application/octet-stream'].includes(type)||
          (headers['content-encoding']||'identity').toLowerCase()!=='identity')
-        throw new JfVideoImportError('直链没有返回 MP4 视频');
+        throw new JfVideoImportError(track?'当前链接没有返回完整音视频':'直链没有返回 MP4 视频');
       const size=Number(headers['content-length']||0);
       checkSize(size,budget.left-size);
+      if(track?.length&&size&&track.length!==size)throw new JfVideoImportError('音视频长度不符，未保存');
       for await(const chunk of response){
         signal.throwIfAborted();
-        if(size&&!progress.total){
+        if(size&&progress.bytes===offset){
           // Keep the stream's error handler attached during the volume
           // check. Reserve the remaining bytes of the other active job.
           const volume=await fs.promises.statfs(CACHE_DIR).catch(()=>null);
@@ -294,20 +302,22 @@ async function jfVideoDownload(url,handle,progress,signal,budget,source){
             }
             if(size>free)throw Object.assign(new Error('Insufficient disk space'),{code:'ENOSPC'});
           }
-          progress.total=size;
+          if(!track||track.last)progress.total=offset+size;
         }
         budget.left-=chunk.length;
         checkSize(progress.bytes+chunk.length,budget.left);
         let at=0;
         while(at<chunk.length){
-          const {bytesWritten}=await handle.write(chunk,at,chunk.length-at,progress.bytes);
+          const {bytesWritten}=await handle.write(chunk,at,chunk.length-at,progress.bytes-offset);
           if(!bytesWritten)throw new JfVideoImportError('写入媒体库失败');
           at+=bytesWritten;progress.bytes+=bytesWritten;
         }
       }
-      if(response.complete===false||!progress.bytes||(size&&progress.bytes!==size))
+      const received=progress.bytes-offset;
+      if(response.complete===false||!received||(size&&received!==size)||(track?.length&&received!==track.length))
         throw new JfVideoImportError('视频下载不完整');
-      return await jfVideoCheckMp4(handle,progress.bytes);
+      if(track)return;
+      return await jfVideoCheckMp4(handle,received);
     }catch(error){
       if(signal.aborted)throw signal.reason;
       if(timedOut)throw new JfVideoImportError('视频下载超时，请重试');
@@ -420,21 +430,25 @@ function jfVideoImportStatus(job){
 function jfVideoImport(body,boundLocal=false){
   const id=body?.id,source=jfVideoSource(id);
   const page=jfWebUrl(body.url);
-  let retry;
+  let retry,player;
+  const fromPage=Object.hasOwn(body,'youtubePlayer');
+  if(fromPage&&!Object.hasOwn(body,'youtubeRetry'))throw jfReaderError(400,'缺少原视频任务');
   if(Object.hasOwn(body,'youtubeRetry')){
-    // One explicit retry on the same receiver and the same failed video.
+    // A failed anonymous lookup can issue a single player or account retry.
     // Never accept a caller-selected file, credentials or account mode.
     const previous=boundLocal&&source.extractor==='youtube'&&typeof body.youtubeRetry==='string'&&
       jfVideoJobs.get(body.youtubeRetry);
-    if(!previous||previous.id!==id||previous.progress.stage!=='failed'||!previous.progress.youtubeAuth||
+    if(!previous||previous.id!==id||previous.progress.stage!=='failed'||
+        !(fromPage?previous.progress.youtubePlayer:previous.progress.youtubeAuth)||
         previous.retried||Date.now()>=previous.retryUntil)
-      throw jfReaderError(409,'授权请求已失效，请在原视频重新收藏');
+      throw jfReaderError(409,fromPage?'原视频任务已失效，请重新收藏':'授权请求已失效，请在原视频重新收藏');
+    if(fromPage)player=jfYoutubePlan(body.youtubePlayer,source.work);
     retry=previous;
   }
   if(source.extractor){
-    // Reconstruct the only allowed URL locally. No format, download target,
-    // playlist, user credentials or CLI arguments are accepted from the tab.
-    if(body.url!==source.page||Object.keys(body).some(k=>k!=='id'&&k!=='url'&&k!=='youtubeRetry'))
+    // Always reconstruct the watch URL. A separate player retry accepts
+    // only validated, work-bound CDN files, never CLI options or credentials.
+    if(body.url!==source.page||Object.keys(body).some(k=>k!=='id'&&k!=='url'&&k!=='youtubeRetry'&&k!=='youtubePlayer'))
       throw jfReaderError(400,source.site+' 视频链接与编号不匹配');
   }else if(source.postId){
     const post=/^\/([A-Za-z0-9_]{1,15})\/status\/(\d{1,24})\/?$/.exec(page.pathname);
@@ -465,7 +479,11 @@ function jfVideoImport(body,boundLocal=false){
   const task={id,source,target,known};
   if(retry){
     retry.retried=true;
-    task.youtubeAuth=retry.progress.youtubeAuth;
+    if(player){
+      task.player=player;
+      task.target=jfVideoTarget(player);
+      task.loginFallback=retry.progress.youtubeAuth;
+    }else task.youtubeAuth=retry.progress.youtubeAuth;
   }
   if(!source.extractor){
     task.author=jfVideoCaption(body.author,40);
@@ -473,13 +491,14 @@ function jfVideoImport(body,boundLocal=false){
   }
   const job=crypto.randomBytes(12).toString('hex');
   const progress={stage:'downloading',bytes:0,total:0};
-  const state={id,progress,target,authorized:!!retry};
+  const state={id,progress,target:task.target,authorized:!!retry&&!player};
   jfVideoJobs.set(job,state);
   const run=source.extractor?jfDlpRun(task,progress):jfVideoRun(task,sources,progress);
   run.then(()=>{progress.stage='done';},error=>{
     progress.stage='failed';
-    if(source.extractor==='youtube'&&error instanceof JfVideoImportError&&error.youtubeAuth){
-      progress.youtubeAuth=error.youtubeAuth;
+    if(source.extractor==='youtube'&&error instanceof JfVideoImportError&&(error.youtubeAuth||error.youtubePlayer)){
+      if(error.youtubeAuth)progress.youtubeAuth=error.youtubeAuth;
+      if(error.youtubePlayer&&!retry)progress.youtubePlayer=true;
       state.retryUntil=Date.now()+600000;
     }
     progress.error=error instanceof JfVideoImportError?error.message:

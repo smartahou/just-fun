@@ -126,6 +126,42 @@ async function bilibiliMenu(){
   await click(url);await click(url+'?p=1');await click(url+'?p=2');
   assert.deepEqual([...(await worker.queued())].map(([,row])=>row.clip.id).sort(),['bili-'+work+'-p1',id]);
 }
+function youtubePlayer(){
+  const {worker}=setup(),id='Jf_a-Z12345';
+  const base='https://r1-example.googlevideo.com/videoplayback?id=demo&itag=';
+  const clip={url:base+'18',width:320,height:180,combined:true,mime:'video/mp4'};
+  const picture={...clip,url:base+'137',width:1920,height:1080,combined:false};
+  const sound={url:base+'140',mime:'audio/mp4',primary:true,bitrate:128000};
+  const choose=(...sources)=>worker.jfYouTubeStreams({id,duration:60,sources},id);
+  assert(!choose(picture));
+  assert(!choose(picture,{...sound,url:sound.url.replace('demo','other')}));
+  assert.equal(choose(clip,picture,sound).video,picture.url);
+  assert.equal(choose(picture,sound,{...sound,url:base+'141',primary:false,bitrate:256000}).audio,sound.url);
+  for(const url of [picture.url+'&range=0-9',picture.url+'&dur=2',picture.url+'&sq=1',
+      picture.url+'&sabr=1',picture.url+'&expire=5',picture.url.replace('googlevideo.com','googlevideo.com.invalid'),
+      picture.url.replace('https:','http:'),picture.url+'&itag=18',picture.url+'&mime=audio/mp4','blob:https://example.com/id'])
+    assert.equal(choose({...picture,url},clip,sound).video,clip.url);
+
+  const page=worker.location={href:'https://www.youtube.com/watch?v='+id};
+  const video={currentSrc:clip.url,videoWidth:320,videoHeight:180};
+  const response={videoDetails:{videoId:id,lengthSeconds:'60'},playabilityStatus:{status:'OK'},streamingData:{}};
+  const root={querySelector:()=>video,classList:{contains:()=>false},getVideoData:()=>({video_id:id}),
+    getPlayerResponse:()=>response};
+  worker.document={querySelector:()=>null,getElementById:()=>root};
+  const read=()=>worker.jfReadYouTubePlayer(page.href,id);
+  assert.equal(choose(...read().sources).video,clip.url);
+  assert(!worker.jfReadYouTubePlayer(page.href+'&other',id));
+  for(const key of ['isPrivate','isLive','isMembersOnly','isPaid','isRental','isUpcoming']){
+    response.videoDetails[key]=true;
+    assert(!read());
+    delete response.videoDetails[key];
+  }
+  video.mediaKeys={};
+  assert(!read());
+  delete video.mediaKeys;
+  root.classList.contains=name=>name==='ad-showing';
+  assert(!read());
+}
 async function youtubeMenu(){
   const {worker,menu,menus,pages,state,complete,submitted,labels,titles}=setup();
   const id='Jf_a-Z12345',url='https://www.youtube.com/watch?v='+id;
@@ -372,7 +408,7 @@ async function backlog(){
   assert.equal((await worker.queued()).length,0);
 }
 (async()=>{
-  for(const test of [bilibiliMenu,youtubeMenu,incognitoMenu,videoMenu,xVideos,xOlderReceiver,swipe,duplicates,offlineDuplicates,qualityUpgrade,backlog]){
+  for(const test of [bilibiliMenu,youtubePlayer,youtubeMenu,incognitoMenu,videoMenu,xVideos,xOlderReceiver,swipe,duplicates,offlineDuplicates,qualityUpgrade,backlog]){
     try{await test();console.log('PASS',test.name);}
     catch(error){console.error('FAIL',test.name,error);process.exitCode=1;}
   }

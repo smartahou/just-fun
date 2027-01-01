@@ -123,11 +123,11 @@ def exercise(context, root, origin, library):
     def interact(value):
         steps.append(value)
         if len(steps)==1:
-            assert '需要登录' in value and '普通重试' in value and '用本机授权' in value, value
+            assert '需要登录' in value and '重试' in value and '授权' not in value and 'cookies.txt' not in value, value
             assert submitted==[clip(ID)] and calls()==['anon save '+ID]
             return "document.querySelector('#guide').click()"
         if len(steps)==2:
-            assert FILENAME in value and 'Netscape' in value, value
+            assert FILENAME in value and '用本机授权' in value, value
             return "document.querySelector('#authorize').click()"
 
     content=action['trigger'](tab,worker,'!',interact=interact)

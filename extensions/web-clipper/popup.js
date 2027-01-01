@@ -12,33 +12,52 @@ const paths={
 const direct=document.getElementById('direct');
 const authorize=document.getElementById('authorize'),guide=document.getElementById('guide');
 const sessionHelp=document.getElementById('sessionHelp');
-let request,timer,sourceWindow,ticket;
+const iiilab=document.getElementById('iiilab');
+let request,timer,sourceWindow,ticket,alternative;
+iiilab.onclick=async()=>{
+  const id=alternative;
+  if(!id||iiilab.disabled)return;
+  iiilab.disabled=true;
+  try{
+    const [tab]=await chrome.tabs.query({active:true,currentWindow:true});
+    const page=jfYouTubePage(tab?.url);
+    if(!page||page.id!==id||id!==alternative)return show('error','页面已切换','请在当前页重试。');
+    // Never forward the video, tracking parameters or local job to the site.
+    // The user chooses whether to paste the canonical watch URL.
+    await navigator.clipboard.writeText(page.url);
+    await chrome.tabs.create({windowId:tab.windowId,url:'https://youtube.iiilab.com/'});
+  }catch{
+    detail.textContent='请手动复制链接，前往 youtube.iiilab.com 粘贴解析。';
+    detail.hidden=false;
+  }finally{iiilab.disabled=false;}
+};
 function toggleHelp(open){
-  sessionHelp.hidden=!open;
+  sessionHelp.hidden=authorize.hidden=!open;
+  iiilab.hidden=open||!alternative;
   guide.setAttribute('aria-expanded',String(open));
 }
 guide.onclick=()=>toggleHelp(sessionHelp.hidden);
 function setupAuthorization(state,work){
   ticket=state==='error'&&['file','pick','setup'].includes(work?.mode)?work:null;
-  authorize.hidden=guide.hidden=!ticket;
-  toggleHelp(ticket?.mode==='setup');
+  alternative=state==='error'&&work?.external&&/^yt-[\w-]{11}$/.test(work.id)?work.id:null;
+  guide.hidden=!ticket;
+  toggleHelp(false);
   if(!ticket)return;
   const pick=ticket.mode==='pick',setup=ticket.mode==='setup';
   authorize.querySelector('span').textContent=pick?'选择授权文件':'用本机授权';
   authorize.title=pick?'选择文件，仅为此视频授权保存':'仅为此视频使用本机 YouTube 授权文件';
-  retry.textContent='普通重试';
+  const location=document.getElementById('location');
+  location.hidden=pick;
   const path=document.createElement('code');
   path.textContent=(navigator.platform.startsWith('Win')?'%USERPROFILE%\\':'~/')+'JustFun-YouTube.cookies.txt';
-  document.getElementById('location').replaceChildren(pick?'可逐次选文件，也可存到固定位置':'本机授权文件位置',path,
-    setup?'放好后点「用本机授权」。':'删除此文件即可取消配置。');
+  location.replaceChildren(setup?'将 Netscape 格式文件放在':'Netscape 授权文件',path);
 }
 function show(state,title,description,work){
   clearTimeout(timer);
   retry.textContent='重试';
   setupAuthorization(state,work);
-  if(ticket){
-    description=[description,ticket.mode==='pick'?'选择本机文件，仅授权保存这条视频。':'仅为这条视频使用本机授权文件。'].filter(Boolean).join(' ');
-  }
+  if(alternative&&title==='YouTube 要求验证')description='播放后重试，或到 iiiLab 粘贴链接解析。';
+  if(ticket&&!description&&title==='YouTube 需要登录验证')description='请在当前页登录并播放后重试。';
   document.body.dataset.state=state;
   document.querySelector('#symbol path').setAttribute('d',ticket?paths.disabled:paths[state]);
   heading.textContent=title;

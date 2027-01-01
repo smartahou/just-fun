@@ -1,5 +1,5 @@
-// The extension sends an ID, never a player URL or a format list. Let the
-// local tool choose both streams in one extraction and mux without re-encoding.
+// First try the watch ID alone. Only the local downloader chooses its options.
+// Player files take a separate validated path and never reach the CLI as URLs.
 const JF_DLP_MAX=8*1024**3;
 const jfDlpLimit='最高画质超过 8 GiB，未保存';
 function jfDlpProblem(log,site){
@@ -27,12 +27,16 @@ function jfDlpFailure(log,site,authorized){
     if(authorized&&/cookie.*(?:invalid|expired|rotated|no longer valid)|failed to load cookies/i.test(failure))
       return jfYoutubeLogin('本机授权已失效 · 请更新 YouTube 授权文件');
     if(/confirm you.re not a bot|confirm you are not a bot|确认您不是机器人/i.test(failure))
-      return jfYoutubeLogin('YouTube 要求验证 · 请先在 YouTube 网页完成验证');
+      return Object.assign(jfYoutubeLogin('YouTube 要求验证 · 请先在 YouTube 网页完成验证并播放后重试'),{youtubePlayer:!authorized});
     if(/private video|members[ -]only|premium[ -]only|join this channel|sign[ -]?in|log[ -]?in (?:required|to)|age[ -]restricted|requires authentication|confirm your age|需要登录|请登录|登录以|登录后|仅限会员/i.test(failure))
       return jfYoutubeLogin(authorized?'账号无权访问或授权已过期 · 请检查账号和授权文件':
         /private video/i.test(failure)?'私享视频不可用 · 需要获准访问的 YouTube 账号':'YouTube 需要登录验证');
   }
-  return new JfVideoImportError(jfDlpProblem(failure,site));
+  const error=new JfVideoImportError(jfDlpProblem(failure,site));
+  if(site==='YouTube'&&!authorized&&/requested format|no video formats|unable to extract|unable to download webpage|challenge solving failed/i.test(failure)&&
+      !/DRM|private video|members.only|premium|sign.in|age.restricted|geo.restricted|removed/i.test(failure))
+    error.youtubePlayer=true;
+  return error;
 }
 
 // The extractor uses a bare BV for a single video and BV_pN for a part.
@@ -154,7 +158,12 @@ async function jfDlpFetch(directory,task,progress,probe,proxy){
     });
     child.stderr.setEncoding('utf8');
     child.stderr.on('data',chunk=>{log=(log+chunk).slice(-8192);});
-    child.once('error',err=>stop(err.code==='ENOENT'?'未找到 yt-dlp · 安装后重启 Just Fun':'无法启动 yt-dlp'));
+    child.once('error',err=>{
+      const missing=err.code==='ENOENT';
+      const issue=new JfVideoImportError(missing?'未找到 yt-dlp · 安装后重启 Just Fun':'无法启动 yt-dlp');
+      if(missing&&site==='YouTube'&&!task.session)issue.youtubePlayer=true;
+      stop(issue);
+    });
     child.once('close',code=>{
       clearTimeout(timer);
       activeMediaChildren.delete(child);
@@ -183,7 +192,8 @@ async function jfDlpCheck(file,meta){
   const {streams}=JSON.parse(stdout);
   for(const type of ['video','audio']){
     const seconds=Number(streams.find(s=>s.codec_type===type)?.duration);
-    if(!(seconds>0)||meta.duration>0&&seconds+Math.max(3,meta.duration*.01)<meta.duration)
+    if(!Number.isFinite(seconds)||!(seconds>0)||meta.duration>0&&(meta.video?Math.abs(seconds-meta.duration)>Math.max(1,meta.duration*.01):
+        seconds+Math.max(3,meta.duration*.01)<meta.duration))
       throw new JfVideoImportError('视频或音轨不完整，未保存');
   }
   const current=await fs.promises.lstat(file);
@@ -198,7 +208,7 @@ async function jfDlpRun(task,progress){
   if(!HAS_FFMPEG||!HAS_FFPROBE)throw new JfVideoImportError('请安装 FFmpeg 和 FFprobe 后重启 Just Fun');
   const cache=await fs.promises.lstat(CACHE_DIR);
   if(!cache.isDirectory()||cache.isSymbolicLink())throw new JfVideoImportError('媒体库缓存目录不可用');
-  const proxy=await jfVideoSystemProxy(new URL(task.source.page).hostname);
+  const proxy=task.player?null:await jfVideoSystemProxy(new URL(task.source.page).hostname);
   const directory=await fs.promises.mkdtemp(path.join(CACHE_DIR,'.'+task.source.extractor.toLowerCase()+'-'));
   try{
     if(task.youtubeAuth){
@@ -207,7 +217,11 @@ async function jfDlpRun(task,progress){
       progress.phase='inspect';
     }
     const legacy=task.source.part&&task.source.work.startsWith('av');
-    if(legacy||task.known.existing){
+    if(task.player&&task.known.existing&&(!jfVideoImproves(task.known,task.player)||jfVideoMeets(task.known,task.player))){
+      Object.assign(progress,task.known);
+      return;
+    }
+    if(!task.player&&(legacy||task.known.existing)){
       // Resolve a legacy ID or recheck a rendition without fetching its bytes.
       const best=await jfDlpFetch(directory,task,progress,true,proxy);
       if(legacy){
@@ -224,7 +238,8 @@ async function jfDlpRun(task,progress){
     const check=path.join(directory,'link-test');
     await fs.promises.writeFile(check,'',{flag:'wx',mode:0o600});
     jfVideoTestLink(check);
-    const meta=await jfDlpFetch(directory,task,progress,false,proxy);
+    const meta=task.player?await jfYoutubeSaveTracks(directory,task,progress):
+      await jfDlpFetch(directory,task,progress,false,proxy);
     progress.phase='verify';
     const file=path.join(directory,'video.mp4');
     if(!(await fs.promises.lstat(file)).isFile())throw new JfVideoImportError('未生成独立 MP4 文件');
@@ -236,6 +251,11 @@ async function jfDlpRun(task,progress){
     Object.assign(progress,existing||actual,{bytes:stat.size,total:stat.size,title:task.title});
     if(!existing&&task.known.existing)progress.upgraded=true;
   }catch(error){
+    if(task.player&&['download','merge','verify'].includes(progress.phase)&&error.code!=='ENOSPC'){
+      const issue=error instanceof JfVideoImportError?error:new JfVideoImportError('未能取得完整音画 · 请播放后重试');
+      if(task.loginFallback)issue.youtubeAuth=task.loginFallback;
+      throw issue;
+    }
     if(error instanceof JfVideoImportError||error.code==='ENOSPC')throw error;
     throw new JfVideoImportError('无法读取下载文件 · 请检查 FFmpeg 和媒体库权限');
   }finally{
