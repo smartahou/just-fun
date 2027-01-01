@@ -9,13 +9,30 @@ function jfDlpProblem(log,site){
   if(/no such option|unrecognized arguments|javascript runtime|challenge solving failed/i.test(log))
     return '请更新 yt-dlp 并确认本机可运行 Deno 或 Node.js';
   if(site==='B 站'&&/\bHTTP (?:Error )?412\b|risk control|请求被拦截|风控/i.test(log))return 'B 站暂时拒绝访问 · 请稍后重试';
-  if(/private video|supporter.only|大会员|充电专属|登录|付费|members.only|sign.in|log.in|not available|unavailable|age.restricted|DRM|premium/i.test(log))
+  if(/requested format|no video formats/i.test(log))return '未找到可用的音画版本 · 请检查视频或更新 yt-dlp';
+  if(/DRM|digital rights management/i.test(log))return '受保护的视频无法保存';
+  if(site==='YouTube'&&/not available|unavailable|removed by|has been removed/i.test(log))return 'YouTube 视频不可用 · 请检查原视频和地区限制';
+  if(site==='B 站'&&/private video|supporter.only|大会员|充电专属|登录|付费|members.only|sign.in|log.in|not available|unavailable|age.restricted|premium/i.test(log))
     return site+' 视频不可用或需要授权 · 仅支持无需登录的公开视频';
   if(/timed out|network|proxy|connection|unable to download|resolve host/i.test(log))
     return '无法连接 '+site+' · 请检查本机网络与代理';
-  if(/requested format|no video formats/i.test(log))return '未找到公开的音画版本 · 请检查视频或更新 yt-dlp';
   if(/ffmpeg|postprocessing/i.test(log))return '音画合并失败 · 请检查 FFmpeg 和剩余空间';
   return site+' 保存失败 · 请检查网络并更新 yt-dlp';
+}
+
+function jfDlpFailure(log,site,authorized){
+  // A preceding warning about signing in must not mask the actual failure.
+  const failure=log.split(/(?:^|\n)ERROR:\s*/i).at(-1);
+  if(site==='YouTube'&&!/\bDRM\b|digital rights management|removed by|has been removed|requested format|no video formats/i.test(failure)){
+    if(authorized&&/cookie.*(?:invalid|expired|rotated|no longer valid)|failed to load cookies/i.test(failure))
+      return jfYoutubeLogin('本机授权已失效 · 请更新 YouTube 授权文件');
+    if(/confirm you.re not a bot|confirm you are not a bot|确认您不是机器人/i.test(failure))
+      return jfYoutubeLogin('YouTube 要求验证 · 请先在 YouTube 网页完成验证');
+    if(/private video|members[ -]only|premium[ -]only|join this channel|sign[ -]?in|log[ -]?in (?:required|to)|age[ -]restricted|requires authentication|confirm your age|需要登录|请登录|登录以|登录后|仅限会员/i.test(failure))
+      return jfYoutubeLogin(authorized?'账号无权访问或授权已过期 · 请检查账号和授权文件':
+        /private video/i.test(failure)?'私享视频不可用 · 需要获准访问的 YouTube 账号':'YouTube 需要登录验证');
+  }
+  return new JfVideoImportError(jfDlpProblem(failure,site));
 }
 
 // The extractor uses a bare BV for a single video and BV_pN for a part.
@@ -30,13 +47,19 @@ function jfDlpMatches(source,info){
   return Array.isArray(info._old_archive_ids)&&info._old_archive_ids.some(id=>String(id).toLowerCase()===expected);
 }
 
-function jfDlpArgs({page,extractor},probe,proxy){
+function jfDlpArgs({page,extractor},probe,proxy,session){
+  const youtube=extractor==='youtube';
+  const vod='!is_live & live_status!=?is_upcoming & live_status!=?post_live & !has_drm';
+  const filters=session?[vod]:[vod+' & availability=?public'];
+  if(youtube&&!session)filters.push(vod+' & availability=unlisted');
   const args=[
     '--ignore-config','--no-plugin-dirs','--no-remote-components','--no-cache-dir','--no-update',
     '--no-playlist','--use-extractors',extractor,
     ...(extractor==='youtube'?['--js-runtimes','node:'+process.execPath]:['--no-js-runtimes']),
     '--socket-timeout','20','--retries','2','--fragment-retries','2','--abort-on-unavailable-fragments',
-    '--match-filters','!is_live & live_status!=?is_upcoming & availability=?public & !has_drm',
+    ...filters.flatMap(filter=>['--match-filters',filter]),
+    ...(session?['--cookies',session]:youtube?
+      ['--print','pre_process:JF_ACCESS:%(.{id,availability,live_status,is_live,has_drm})j']:[]),
     '--quiet','--newline','--encoding','utf-8','--color','never',
     // Rank pixels ahead of extractor preference, even when a smaller
     // combined stream is preferred. Keep audio language ahead of bitrate.
@@ -55,7 +78,7 @@ function jfDlpArgs({page,extractor},probe,proxy){
 async function jfDlpFetch(directory,task,progress,probe,proxy){
   const {source}=task;
   const {site}=source;
-  const args=jfDlpArgs(source,probe,proxy);
+  const args=jfDlpArgs(source,probe,proxy,task.session);
   const volume=probe?null:await fs.promises.statfs(directory).catch(()=>null);
   return new Promise((resolve,reject)=>{
     const child=spawn('yt-dlp',args,{cwd:directory,windowsHide:true,stdio:['ignore','pipe','pipe']});
@@ -64,17 +87,29 @@ async function jfDlpFetch(directory,task,progress,probe,proxy){
     const bytes=new Map();
     function stop(reason){
       if(error)return;
-      error=new JfVideoImportError(reason);
+      error=reason instanceof JfVideoImportError?reason:new JfVideoImportError(reason);
       child.kill('SIGKILL');
     }
     const timer=setTimeout(()=>stop(site+' 处理超时，请重试'),probe?90000:2*60*60*1000);
     function parse(line){
-      if(line.startsWith('JF_META:')){
-        const info=JSON.parse(line.slice(8));
+      // The availability filter may reject a private entry before video:
+      // is printed. Read its type only, never a stream URL or an account.
+      if(line.startsWith('JF_META:')||line.startsWith('JF_ACCESS:')){
+        const access=line.startsWith('JF_ACCESS:');
+        const info=JSON.parse(line.slice(access?10:8));
         if(meta||!jfDlpMatches(source,info))
           return stop(source.part?'B 站稿件或分 P 不符，未保存':'YouTube 视频已变化，请重新收藏');
-        if(info.has_drm||info.is_live||['is_live','is_upcoming','post_live'].includes(info.live_status)||
-            info.availability&&info.availability!=='public')return stop('只支持公开且已完成处理的 '+site+' 视频');
+        if(info.has_drm||info.is_live||['is_live','is_upcoming','post_live'].includes(info.live_status))
+          return stop('直播、预告和受保护视频无法保存');
+        if(info.availability&&info.availability!=='public'){
+          if(source.extractor!=='youtube')return stop('只支持公开且已完成处理的 '+site+' 视频');
+          if(info.availability!=='unlisted'){
+            if(!['needs_auth','private','premium_only','subscriber_only'].includes(info.availability))
+              return stop('未知的访问权限，未保存');
+            if(!task.session)return stop(jfYoutubeLogin('YouTube 需要登录验证'));
+          }
+        }
+        if(access)return;
         if(!Number.isSafeInteger(info.width)||!Number.isSafeInteger(info.height)||
             info.width<=0||info.height<=0||info.width>16384||info.height>16384||
             info.vcodec==='none'||info.acodec==='none')return stop('未找到完整的 '+site+' 音画版本');
@@ -124,7 +159,8 @@ async function jfDlpFetch(directory,task,progress,probe,proxy){
       clearTimeout(timer);
       activeMediaChildren.delete(child);
       if(error)return reject(error);
-      if(code!==0)return reject(new JfVideoImportError(jfDlpProblem(log,site)));
+      if(code!==0)return reject(jfDlpFailure(log,site,!!task.session));
+      if(!meta&&site==='YouTube')return reject(new JfVideoImportError('无法保存此视频 · 不支持直播、预告或受保护内容'));
       if(!meta)return reject(new JfVideoImportError('仅支持 '+site+' 公开点播视频 · 直播、预告和受限视频不支持'));
       if(!probe&&!complete)return reject(new JfVideoImportError(site+' 视频未下载完整，请重试'));
       resolve(meta);
@@ -165,6 +201,11 @@ async function jfDlpRun(task,progress){
   const proxy=await jfVideoSystemProxy(new URL(task.source.page).hostname);
   const directory=await fs.promises.mkdtemp(path.join(CACHE_DIR,'.'+task.source.extractor.toLowerCase()+'-'));
   try{
+    if(task.youtubeAuth){
+      progress.phase='authorize';
+      task.session=await jfYoutubeSession(task.youtubeAuth);
+      progress.phase='inspect';
+    }
     const legacy=task.source.part&&task.source.work.startsWith('av');
     if(legacy||task.known.existing){
       // Resolve a legacy ID or recheck a rendition without fetching its bytes.
@@ -198,6 +239,7 @@ async function jfDlpRun(task,progress){
     if(error instanceof JfVideoImportError||error.code==='ENOSPC')throw error;
     throw new JfVideoImportError('无法读取下载文件 · 请检查 FFmpeg 和媒体库权限');
   }finally{
+    jfYoutubeDiscard(task.session);
     await fs.promises.rm(directory,{recursive:true,force:true,maxRetries:3}).catch(()=>{});
   }
 }

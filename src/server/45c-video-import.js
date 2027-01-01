@@ -417,13 +417,24 @@ function jfVideoImportStatus(job){
   if(!progress)throw jfReaderError(404,'找不到视频导入任务');
   return {ok:true,...progress};
 }
-function jfVideoImport(body){
+function jfVideoImport(body,boundLocal=false){
   const id=body?.id,source=jfVideoSource(id);
   const page=jfWebUrl(body.url);
+  let retry;
+  if(Object.hasOwn(body,'youtubeRetry')){
+    // One explicit retry on the same receiver and the same failed video.
+    // Never accept a caller-selected file, credentials or account mode.
+    const previous=boundLocal&&source.extractor==='youtube'&&typeof body.youtubeRetry==='string'&&
+      jfVideoJobs.get(body.youtubeRetry);
+    if(!previous||previous.id!==id||previous.progress.stage!=='failed'||!previous.progress.youtubeAuth||
+        previous.retried||Date.now()>=previous.retryUntil)
+      throw jfReaderError(409,'授权请求已失效，请在原视频重新收藏');
+    retry=previous;
+  }
   if(source.extractor){
     // Reconstruct the only allowed URL locally. No format, download target,
     // playlist, user credentials or CLI arguments are accepted from the tab.
-    if(body.url!==source.page||Object.keys(body).some(k=>k!=='id'&&k!=='url'))
+    if(body.url!==source.page||Object.keys(body).some(k=>k!=='id'&&k!=='url'&&k!=='youtubeRetry'))
       throw jfReaderError(400,source.site+' 视频链接与编号不匹配');
   }else if(source.postId){
     const post=/^\/([A-Za-z0-9_]{1,15})\/status\/(\d{1,24})\/?$/.exec(page.pathname);
@@ -438,6 +449,7 @@ function jfVideoImport(body){
   for(const [job,state] of jfVideoJobs){
     if(state.progress.stage!=='downloading')continue;
     if(state.id===id){
+      if(retry||state.authorized)throw jfReaderError(409,'这个视频正在保存，请稍后查看');
       // A lower-quality in-flight job cannot fulfill a higher-quality request.
       const edge=target.width?Math.min(target.width,target.height):target.qualityShortEdge;
       const enough=state.target.width?jfVideoMeets(state.target,target):state.target.qualityShortEdge>=edge;
@@ -451,16 +463,25 @@ function jfVideoImport(body){
     throw jfReaderError(400,'需要 1 至 6 条公开视频直链');
   const sources=source.extractor?[]:Array.from(new Set(body.urls)).map(raw=>jfVideoCdn(raw,source));
   const task={id,source,target,known};
+  if(retry){
+    retry.retried=true;
+    task.youtubeAuth=retry.progress.youtubeAuth;
+  }
   if(!source.extractor){
     task.author=jfVideoCaption(body.author,40);
     task.title=jfVideoCaption(body.title,source.postId?280:88)||(source.postId?'X 视频':'抖音视频');
   }
   const job=crypto.randomBytes(12).toString('hex');
   const progress={stage:'downloading',bytes:0,total:0};
-  jfVideoJobs.set(job,{id,progress,target});
+  const state={id,progress,target,authorized:!!retry};
+  jfVideoJobs.set(job,state);
   const run=source.extractor?jfDlpRun(task,progress):jfVideoRun(task,sources,progress);
   run.then(()=>{progress.stage='done';},error=>{
     progress.stage='failed';
+    if(source.extractor==='youtube'&&error instanceof JfVideoImportError&&error.youtubeAuth){
+      progress.youtubeAuth=error.youtubeAuth;
+      state.retryUntil=Date.now()+600000;
+    }
     progress.error=error instanceof JfVideoImportError?error.message:
       error.code==='ENOSPC'?'媒体库磁盘空间不足':
       error.name==='TimeoutError'||error.name==='AbortError'?'视频下载超时':'无法下载视频，请检查网络与直链';

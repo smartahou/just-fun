@@ -152,6 +152,9 @@ const session=chrome.storage.session;
 const running=new Map(),waiting=new Map(),adding=new Map();
 // The recommendation feed can switch works without changing its URL.
 const latest=new Map();
+// The OS file picker can dismiss the action panel. Remember only an
+// in-flight status handle in memory so reopening can poll, never resubmit.
+const youtubeProgress=new Map();
 // Only display the final checkmark after every attachment has settled.
 // The queue and receiver still own one independent job per video.
 const batches=new Map();
@@ -189,7 +192,7 @@ function subscribe(item,{tabId,fingerprint,request}){
   }
 }
 // The action panel may close at any time. Only send display text and the
-// public work number, never the source URL, captured article or CDN links.
+// work number or a scoped retry handle, never a source URL or credentials.
 function notifyPanel(request,state,title,text='',work=''){
   chrome.runtime.sendMessage?.({request,state,title,text,work}).catch(()=>{});
 }
@@ -296,15 +299,15 @@ async function videoResult(target,key,item,restarted=false){
     const check=()=>call(target,'clip-video?job='+encodeURIComponent(item.job));
     let result=await check();
     while(result.stage==='downloading'){
-      const phase={inspect:'正在选择清晰度',merge:'正在合并音画',verify:'正在校验视频'}[result.phase];
+      const phase={authorize:'等待本机授权',inspect:'正在选择清晰度',merge:'正在合并音画',verify:'正在校验视频'}[result.phase];
       const percent=phase?'…':result.total?Math.min(99,Math.floor(100*result.bytes/result.total))+'%':'↓';
       const size=result.bytes?(result.bytes/1048576).toFixed(1)+' MiB':'正在连接';
       const label=result.width&&result.height?result.width+'×'+result.height+' · ':'';
-      await badge(item,percent,(phase||'正在下载视频')+' · '+label+(result.phase==='inspect'?site:size),'#155783');
+      await badge(item,percent,(phase||'正在下载视频')+' · '+label+(['inspect','authorize'].includes(result.phase)?site:size),'#155783');
       await wait(1100);
       result=await check();
     }
-    if(result.status!==404||restarted)return result;
+    if(result.status!==404||restarted||item.pollOnly)return result;
   }
   if(item.clip.id?.startsWith('x-')&&target.xVideo!==true){
     // 7.248 and 7.249 understand X IDs but do not advertise support.
@@ -315,6 +318,9 @@ async function videoResult(target,key,item,restarted=false){
   const start=await call(target,'clip-video',item.clip);
   if(!start.job)return start;
   item.job=start.job;
+  if(item.clip.youtubeRetry&&latest.get(item.tabId)===item.request)
+    youtubeProgress.set(item.tabId,{job:item.job,id:item.clip.id,library:target.library,
+      fingerprint:item.fingerprint,expires:Date.now()+130*60000});
   // Unstarted clips still expire in ten minutes. A running downloader job can
   // outlive that window and the MV3 worker must be able to resume polling it.
   if(site)item.expires=Date.now()+130*60000;
@@ -379,7 +385,20 @@ async function deliver(key,item,target,mode){
       return await later(item);
     }
     if(key)await session.remove(key);
-    if(!result.ok||result.stage==='failed')return await problem(item,result.error||'未能保存，请重新采集');
+    const authorization=youtubeProgress.get(item.tabId);
+    if(authorization&&authorization.job===item.job){
+      if(item.pollOnly)youtubeProgress.delete(item.tabId);
+      else authorization.expires=Date.now()+9*60000;
+    }
+    if(!result.ok||result.stage==='failed'){
+      if(clip.id?.startsWith('yt-')){
+        if(result.youtubeAuth&&item.job)return await problem(item,result.error,{
+          mode:result.youtubeAuth,job:item.job,id:clip.id,library:target.library});
+        if(result.error?.includes('仅支持无需登录的公开视频'))
+          return await problem(item,'请更新并重启 Just Fun · YouTube 本机授权需要 7.262 或以上版本');
+      }
+      return await problem(item,result.error||'未能保存，请重新采集');
+    }
     saved=true;
     if(video&&result.width&&result.height){
       // Completion describes the file that was measured on disk.
@@ -637,6 +656,26 @@ async function sendArticle(tab,mode='save',selected=false,request=crypto.randomU
   const library=target?.library||(await session.get('lastLibrary')).lastLibrary||'';
   await enqueue({...source,library,video:saveVideo,clip},target,mode);
 }
+// Only a button press in the native action panel may spend a retry. Bind it
+// to the current work and receiver. Never add it to the automatic outbox.
+async function youtubeAction(tab,request,retry,poll){
+  const ticket=retry||poll,clip=jfYouTubePage(tab.url);
+  const source={tabId:tab.id,fingerprint:await digest(tab.url),request};
+  latest.set(tab.id,request);
+  if(!clip?.id||clip.id!==ticket.id||!/^[a-f0-9]{24}$/.test(ticket.job)||
+      poll&&source.fingerprint!==poll.fingerprint)
+    return problem(source,'视频已切换 · 请在当前页重新收藏');
+  const targets=await receivers(false,tab.incognito);
+  if(targets.length!==1||targets[0].library!==ticket.library)
+    return problem(source,'请打开原来的本机媒体库后重试');
+  const current=await chrome.tabs.get(tab.id);
+  if(current.url!==tab.url||!current.active||latest.get(tab.id)!==request)
+    return problem(source,'页面已切换 · 请在当前页重试');
+  const item={...source,video:true,clip};
+  if(retry)clip.youtubeRetry=retry.job;
+  else Object.assign(item,{job:poll.job,pollOnly:true});
+  return deliver(null,item,targets[0],'save');
+}
 function collect(tab,mode,selected=false){
   return sendArticle(tab,mode,selected).catch(()=>help('changed'));
 }
@@ -665,10 +704,11 @@ chrome.contextMenus.onClicked.addListener((info,tab)=>{
   if(['read','preview'].includes(info.menuItemId))return collect(tab,info.menuItemId,!!info.selectionText);
 });
 chrome.alarms.onAlarm.addListener(event=>{if(event.name===alarm)void flush();});
-chrome.tabs.onRemoved.addListener(id=>{latest.delete(id);batches.delete(id);});
+chrome.tabs.onRemoved.addListener(id=>{latest.delete(id);batches.delete(id);youtubeProgress.delete(id);});
 chrome.tabs.onUpdated.addListener((tabId,change,tab)=>{
   if((change.url||change.status==='loading')&&(tab.url||latest.has(tabId))){
     latest.delete(tabId);
+    youtubeProgress.delete(tabId);
     batches.delete(tabId);
     void chrome.action.setBadgeText({tabId,text:''}).catch(()=>{});
     void chrome.action.setTitle({tabId,title:chrome.runtime.getManifest().action.default_title}).catch(()=>{});
@@ -686,6 +726,10 @@ chrome.runtime.onMessage.addListener((message,sender,reply)=>{
         reply(false);return;
       }
       reply(true);
+      if(message.youtubeRetry)return youtubeAction(tab,request,message.youtubeRetry);
+      const poll=youtubeProgress.get(tab.id);
+      if(poll&&!message.fresh&&poll.expires>Date.now())return youtubeAction(tab,request,null,poll);
+      youtubeProgress.delete(tab.id);
       return sendArticle(tab,'save',false,request);
     }).catch(()=>notifyPanel(request,'error','无法完成收藏 · 请刷新原页后重试'));
     return true;

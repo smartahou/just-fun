@@ -30,6 +30,14 @@
     h1{font-size:15px;font-weight:640;line-height:1.45}
     p{margin-top:4px;color:var(--soft);text-wrap:pretty}
     footer{justify-content:flex-end}
+    #guide{margin-right:auto;padding:8px;border-color:transparent;background:none;color:var(--soft)}
+    #guide:hover,#guide[aria-expanded=true]{color:var(--tint);background:var(--line)}
+    #authorize{color:var(--bg);background:var(--tint);gap:6px}
+    #authorize:hover{box-shadow:0 0 0 3px var(--line)}
+    #sessionHelp{margin-top:14px;padding:10px 12px;background:var(--surface);border-radius:12px}
+    #sessionHelp p{margin-top:6px;font-size:12px}
+    #sessionHelp a{color:var(--tint)}
+    code{display:block;user-select:all;font:11px/1.65 ui-monospace,Consolas,monospace;color:var(--ink);margin:3px 0}
     button{font:inherit;font-weight:550;color:var(--tint);background:var(--surface);cursor:pointer;padding:7px 14px;margin-top:14px;border:1px solid var(--line);border-radius:20px}
     [hidden]{display:none}
     :is(a,button):hover{background:var(--line)}
@@ -53,9 +61,22 @@
       <p id="detail">文章、选段、抖音、X、YouTube 或 B 站视频</p>
     </div>
   </main>
+  <aside id="sessionHelp" hidden>
+    <b>仅使用自己的 YouTube 授权</b>
+    <p>准备只含 youtube.com 的 Netscape 格式 cookies.txt。<a target="_blank" rel="noopener noreferrer" href="https://github.com/yt-dlp/yt-dlp/wiki/Extractors#exporting-youtube-cookies">查看 yt-dlp 说明</a></p>
+    <p id="location"></p>
+    <p>文件相当于登录凭证，请勿分享或放在媒体库。仅保存有权下载的视频，使用账号可能受到站点限制。</p>
+  </aside>
   <footer>
+    <button id="guide" hidden title="如何使用本机授权" aria-label="如何使用本机授权" aria-controls="sessionHelp" aria-expanded="false">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M9.5 9a2.6 2.6 0 1 1 4 2.2Q12 12 12 13.5m0 3v.1"/></svg>
+    </button>
     <button id="open" hidden>打开作品详情</button>
     <button id="retry" hidden>重试</button>
+    <button id="authorize" hidden>
+      <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="5" y="10" width="14" height="11" rx="3"/><path d="M8 10V7a4 4 0 0 1 8 0v3m-4 5v2"/></svg>
+      <span></span>
+    </button>
   </footer>
   <script src="x.js"></script>
   <script src="youtube.js"></script>

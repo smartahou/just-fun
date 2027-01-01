@@ -10,11 +10,37 @@ const paths={
   guide:'M6 20V5a2 2 0 0 1 2-2h8a2 2 0 0 1 2 2v15l-6-4z'
 };
 const direct=document.getElementById('direct');
-let request,timer,sourceWindow;
+const authorize=document.getElementById('authorize'),guide=document.getElementById('guide');
+const sessionHelp=document.getElementById('sessionHelp');
+let request,timer,sourceWindow,ticket;
+function toggleHelp(open){
+  sessionHelp.hidden=!open;
+  guide.setAttribute('aria-expanded',String(open));
+}
+guide.onclick=()=>toggleHelp(sessionHelp.hidden);
+function setupAuthorization(state,work){
+  ticket=state==='error'&&['file','pick','setup'].includes(work?.mode)?work:null;
+  authorize.hidden=guide.hidden=!ticket;
+  toggleHelp(ticket?.mode==='setup');
+  if(!ticket)return;
+  const pick=ticket.mode==='pick',setup=ticket.mode==='setup';
+  authorize.querySelector('span').textContent=pick?'选择授权文件':'用本机授权';
+  authorize.title=pick?'选择文件，仅为此视频授权保存':'仅为此视频使用本机 YouTube 授权文件';
+  retry.textContent='普通重试';
+  const path=document.createElement('code');
+  path.textContent=(navigator.platform.startsWith('Win')?'%USERPROFILE%\\':'~/')+'JustFun-YouTube.cookies.txt';
+  document.getElementById('location').replaceChildren(pick?'可逐次选文件，也可存到固定位置':'本机授权文件位置',path,
+    setup?'放好后点「用本机授权」。':'删除此文件即可取消配置。');
+}
 function show(state,title,description,work){
   clearTimeout(timer);
+  retry.textContent='重试';
+  setupAuthorization(state,work);
+  if(ticket){
+    description=[description,ticket.mode==='pick'?'选择本机文件，仅授权保存这条视频。':'仅为这条视频使用本机授权文件。'].filter(Boolean).join(' ');
+  }
   document.body.dataset.state=state;
-  document.querySelector('#symbol path').setAttribute('d',paths[state]);
+  document.querySelector('#symbol path').setAttribute('d',ticket?paths.disabled:paths[state]);
   heading.textContent=title;
   detail.textContent=description;
   detail.hidden=!description;
@@ -34,7 +60,7 @@ chrome.runtime.onMessage.addListener(message=>{
   const progress=/^\d+%$/.test(message.text)?' '+message.text:'';
   show(message.state,title+progress,parts.join(' · '),message.work);
 });
-async function capture(){
+async function capture(youtubeRetry,fresh){
   request=crypto.randomUUID();
   show('busy','正在识别当前页','');
   const [tab]=await chrome.tabs.query({active:true,currentWindow:true});
@@ -53,11 +79,13 @@ async function capture(){
   const bili=jfBiliPage(tab.url),youtube=jfYouTubePage(tab.url),x=jfXPage(tab.url),video=bili||youtube||x||['www.douyin.com','douyin.com'].includes(page.hostname);
   document.getElementById('kind').textContent=bili?'B 站视频':youtube?'YouTube 视频':x?'X 视频':video?'抖音视频':'网页收藏';
   show('busy',bili?'正在识别 B 站视频':youtube?'正在识别 YouTube 视频':x?'正在识别推文':video?'正在识别抖音作品':'正在提取文章或选段',video?'优先选择高分辨率':'保存到本机书架');
-  const started=await chrome.runtime.sendMessage({capture:true,tabId:tab.id,request});
+  if(youtubeRetry)show('busy','正在请求本机授权','YouTube');
+  const started=await chrome.runtime.sendMessage({capture:true,tabId:tab.id,request,youtubeRetry,fresh});
   if(!started)show('error','无法读取当前页','请刷新网页并允许扩展访问当前页。');
 }
-function start(){
-  capture().catch(()=>show('error','扩展连接中断','请在扩展管理页重新加载 Just Fun。'));
+function start(youtubeRetry,fresh=false){
+  capture(youtubeRetry,fresh).catch(()=>show('error','扩展连接中断','请在扩展管理页重新加载 Just Fun。'));
 }
-retry.onclick=start;
+retry.onclick=()=>start(null,true);
+authorize.onclick=()=>{if(ticket)start(ticket);};
 start();

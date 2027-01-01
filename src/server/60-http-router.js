@@ -187,7 +187,8 @@ function startServer() {
                   sendJson(res,{ok:true,existing:!!book,id:book?.id||null});
                 }
               }else if(url.pathname==='/api/reading/clip-video'&&req.method==='POST')
-                sendJson(res,await jfVideoImport(await parseBody(req)));
+                sendJson(res,await jfVideoImport(await parseBody(req),library===catalog.libraryId&&
+                  !!library&&req.headers.origin==='http://'+req.headers.host));
               else if(url.pathname==='/api/reading/clip-video'&&req.method==='GET')
                 sendJson(res,jfVideoImportStatus(url.searchParams.get('job')));
               else if(['/api/reading/import-web','/api/reading/web-preview'].includes(url.pathname)&&req.method==='POST')

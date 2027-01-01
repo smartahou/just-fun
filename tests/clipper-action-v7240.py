@@ -45,7 +45,7 @@ def configure_shortcut(context):
     settings.close()
 
 
-def popup_text(source, worker, retry=False):
+def popup_text(source, worker, retry=False, interact=None):
     # A browser-action popup is a separate, short-lived Chromium target.
     # Read the visible panel, then dismiss it before the next shortcut.
     cdp = source.context.new_cdp_session(source)
@@ -65,6 +65,13 @@ def popup_text(source, worker, retry=False):
                     assert 'exceptionDetails' not in row.get('result', {}), row
                 value = row.get('result', {}).get('result', {}).get('value')
                 if value:
+                    if interact:
+                        expression=interact(value)
+                        if expression:
+                            cdp.send('Target.sendMessageToTarget', {'sessionId':session,'message':json.dumps({
+                                'id':1000,'method':'Runtime.evaluate','params':{'expression':expression}})})
+                            replies.clear()
+                            break
                     if retry:
                         assert '打开作品详情' in value and '重试' in value and '最高清晰度' in value, value
                         print('popup', value, flush=True)
@@ -102,14 +109,14 @@ def observe_actions(worker):
     }""")
 
 
-def trigger(source, worker, expected='✓', retry=False):
+def trigger(source, worker, expected='✓', retry=False, interact=None, reopen=False):
     # No source host permissions. Navigation to the other origin must also
     # revoke the previous activeTab grant, even when reusing the same tab.
     tab_id, url, private = worker.evaluate("""async () => {
       const [tab] = await chrome.tabs.query({active:true,lastFocusedWindow:true});
       return [tab.id,tab.url ?? null,tab.incognito];
     }""")
-    assert url is None, url
+    assert url==(source.url if reopen else None),url
     # Playwright keyboard.press alone misses the browser-level accelerator.
     # Send a native key code as well as CDP's virtual key code to dispatch it.
     cdp = source.context.new_cdp_session(source)
@@ -131,7 +138,9 @@ def trigger(source, worker, expected='✓', retry=False):
             break
         source.wait_for_timeout(100)
     assert granted == source.url and clicks == [source.url] and badge == expected, state
-    content = popup_text(source, worker, retry)
+    content = popup_text(source, worker, retry, interact)
+    if interact:
+        return content
     if '?modal_id=' in source.url and '未识别到当前视频' in content:
         assert '打开作品详情' in content and '重试' in content, content
     if '/video/' in source.url:

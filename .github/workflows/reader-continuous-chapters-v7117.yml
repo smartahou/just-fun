@@ -183,6 +183,7 @@ jobs:
           python tests/x-clipper-v7248.py
           python tests/youtube-clipper-v7260.py
           python tests/bilibili-clipper-v7261.py
+          python tests/youtube-authorization-v7262.py
       - name: Tablet handoff - repeated scans, reconnect and PDF rotation
         run: |
           python tests/relay-repeat-v7229.py
