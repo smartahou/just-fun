@@ -197,7 +197,53 @@ function notifyPanel(request,state,title,text='',work=''){
   chrome.runtime.sendMessage?.({request,state,title,text,work}).catch(()=>{});
 }
 function partsPanel(run){
+  if(run.text==='✓')return '';
+  if(run.text==='!')return run.cancelled?'':{parts:'offer',id:run.id};
   return {parts:run.finalizing?'verify':run.cancelled?'stopping':'running'};
+}
+function partsVideo(url){
+  const clip=jfYouTubePage(url);
+  return clip?.id&&new URL(url).pathname==='/watch'?clip.id:null;
+}
+// A result is a short-lived receipt, never a resumable transfer. Do not
+// retain player messages, the video URL, the import ticket or private work.
+function forgetPartsResult(tabId){
+  return session.remove('parts:'+tabId).catch(()=>{});
+}
+async function rememberPartsResult(run,text,title){
+  if(run.incognito||run.cancelled||title==='分段保存已取消')return;
+  const {tabId,id}=run;
+  const fingerprint=await digest(id);
+  if(segmentRuns.get(tabId)!==run||latest.get(tabId)!==run.request)return;
+  const saved=text==='✓';
+  const cause=['等待广告结束超时','广告期间正片轨道发生变化','广告后播放源已变化',
+    '等待画面分片超时','等待音频分片超时','等待音画分片超时','媒体库响应超时',
+    '播放画质过低','本机接收速度不足','分片不完整','播放器响应超时','播放源已切换',
+    '播放源已变化','视频已切换或不可用','音画中间缺少分片','原视频页已关闭','音画格式发生变化',
+    '请只保留一个接收媒体库','请在此浏览器打开新版 Just Fun'].find(word=>title.includes(word));
+  const description=saved?'视频已存入媒体库'+(title.match(/ · \d{1,5}×\d{1,5}$/)?.[0]||''):
+    '分段保存中断'+(cause?' · '+cause:'');
+  await session.set({['parts:'+tabId]:{fingerprint,saved,title:description,expires:Date.now()+600000}}).catch(()=>{});
+}
+function startParts(tab,request){
+  if(!segmentRuns.has(tab.id)){
+    if(!tab.incognito)void forgetPartsResult(tab.id);
+    youtubeProgress.delete(tab.id);
+  }
+  return saveYouTubeParts(tab,request);
+}
+async function reopenParts(tab,id,request){
+  const tabId=tab.id,key='parts:'+tabId;
+  const receipt=(await session.get(key).catch(()=>({})))[key];
+  const matches=receipt&&receipt.expires>Date.now()&&receipt.fingerprint===await digest(id);
+  // A new subscriber or transfer may have taken over during the storage read.
+  if(latest.get(tabId)!==request||segmentRuns.has(tabId))return;
+  if(!matches){
+    if(receipt)void forgetPartsResult(tabId);
+    return sendArticle(tab,'save',false,request);
+  }
+  notifyPanel(request,receipt.saved?'saved':'error',receipt.title,receipt.saved?'✓':'!',
+    receipt.saved?'':{parts:'offer',id});
 }
 function badge(source,text,title,color='#196958',work=''){
   return Promise.all([source,...(source.followers||[])].map(tab=>paint(tab,source,text,title,color,work)));
@@ -220,7 +266,7 @@ async function paint({tabId,fingerprint,request},source,text,title,color,work){
     const batch=batches.get(tabId);
     if(batch?.request===request&&source.clip?.id&&text)
       [state,title,text,color]=batchStatus(batch,source.clip.id,state,title);
-    if(state==='busy'&&segmentRuns.get(tabId)===source)work=partsPanel(source);
+    if(segmentRuns.get(tabId)===source)work=partsPanel(source);
     if(text)notifyPanel(request,state,title,text,work);
     await Promise.all([chrome.action.setBadgeBackgroundColor({tabId,color}),
       chrome.action.setTitle({tabId,title}),chrome.action.setBadgeText({tabId,text})]);
@@ -254,7 +300,7 @@ async function receivers(preview=false,privateSource=false){
       const target={id,windowId,origin,documentId:probe.documentId};
       if(!preview){
         if(!probe.result.quick)continue;
-        const {library,xVideo,youtube,youtubeBrowser,youtubeAlternates,youtubeFragments,bilibili}=await call(target,'clip-status');
+        const {library,xVideo,youtube,youtubeBrowser,youtubeAlternates,youtubeFragments,youtubeFragmentHold,bilibili}=await call(target,'clip-status');
         if(!/^[0-9a-f]{24}$/.test(library))continue;
         target.library=library;
         target.xVideo=xVideo;
@@ -262,6 +308,7 @@ async function receivers(preview=false,privateSource=false){
         target.youtubeBrowser=youtubeBrowser;
         target.youtubeAlternates=youtubeAlternates;
         target.youtubeFragments=youtubeFragments;
+        target.youtubeFragmentHold=youtubeFragmentHold;
         target.bilibili=bilibili;
       }
       const key=preview?origin:new URL(origin).port+':'+target.library;
@@ -305,10 +352,11 @@ async function youtubePlayerJob(target,item){
       jfYouTubePage(tab.url)?.id!==clip.id)return;
   const id=clip.id.slice(3);
   const [row]=await chrome.scripting.executeScript({
-    target:{tabId},world:'MAIN',func:jfReadYouTubePlayer,args:[tab.url,id]
+    target:{tabId},world:'MAIN',func:jfReadYouTubePlayer,args:[tab.url,id,true]
   });
-  const player=jfYouTubeStreams(row?.result,id,target.youtubeAlternates===true);
   if(latest.get(tabId)!==request||(await chrome.tabs.get(tabId)).url!==tab.url)return;
+  if(row?.result?.ad===true)return {parts:target.youtubeFragments===true&&new URL(tab.url).pathname==='/watch',quality:'正在播放广告'};
+  const player=jfYouTubeStreams(row?.result,id,target.youtubeAlternates===true);
   const quality=jfYouTubeQuality(row?.result,player);
   const parts=target.youtubeFragments===true&&!!row?.result?.width&&new URL(tab.url).pathname==='/watch';
   if(!player)return {quality,parts};
@@ -818,9 +866,10 @@ chrome.runtime.onInstalled.addListener(()=>{
   });
 });
 chrome.contextMenus.onClicked.addListener((info,tab)=>{
-  if(info.menuItemId==='youtube-parts'&&!segmentRuns.get(tab.id)?.finalizing)return saveYouTubeParts(tab);
+  if(info.menuItemId==='youtube-parts'&&!segmentRuns.get(tab.id)?.finalizing)return startParts(tab);
   if(info.menuItemId==='youtube-check')return checkYouTubeSource(tab).catch(()=>{});
   if(info.menuItemId==='douyin')return collect(tab,'save');
+  if(info.menuItemId==='youtube'&&!tab.incognito)void forgetPartsResult(tab.id);
   if(info.menuItemId==='youtube'||info.menuItemId==='bilibili')
     return sendArticle(tab,'save',false,crypto.randomUUID(),info.linkUrl||tab.url).catch(()=>help('changed'));
   if(info.menuItemId==='x-video')
@@ -829,9 +878,15 @@ chrome.contextMenus.onClicked.addListener((info,tab)=>{
   if(['read','preview'].includes(info.menuItemId))return collect(tab,info.menuItemId,!!info.selectionText);
 });
 chrome.alarms.onAlarm.addListener(event=>{if(event.name===alarm)void flush();});
-chrome.tabs.onRemoved.addListener(id=>{latest.delete(id);batches.delete(id);youtubeProgress.delete(id);});
+chrome.tabs.onRemoved.addListener(id=>{
+  latest.delete(id);batches.delete(id);youtubeProgress.delete(id);
+  void forgetPartsResult(id);
+});
 chrome.tabs.onUpdated.addListener((tabId,change,tab)=>{
   if((change.url||change.status==='loading')&&(tab.url||latest.has(tabId))){
+    const run=segmentRuns.get(tabId);
+    if(run&&run.id===partsVideo(tab.url))return;
+    if(!tab.incognito)void forgetPartsResult(tabId);
     latest.delete(tabId);
     youtubeProgress.delete(tabId);
     batches.delete(tabId);
@@ -851,30 +906,37 @@ chrome.runtime.onMessage.addListener((message,sender,reply)=>{
         reply(false);return;
       }
       const run=segmentRuns.get(tabId);
+      const videoId=partsVideo(tab.url);
+      if(run&&run.id!==videoId){
+        reply(false);return;
+      }
       // A stale Stop must never start a new transfer. Reopening a running
       // action panel only subscribes to progress for its current document.
       if(message.parts){
-        const page=jfYouTubePage(tab.url);
-        if(latest.get(tabId)!==request||!page?.id||page.id!==message.id||new URL(tab.url).pathname!=='/watch'||
+        if(latest.get(tabId)!==request||!videoId||videoId!==message.id||
             !['start','stop'].includes(message.parts)||message.parts==='stop'&&run?.request!==request){
           reply(false);return;
         }
         if(!run){
           reply(true);
-          return saveYouTubeParts(tab,request);
+          return startParts(tab,request);
         }
         if(message.parts==='stop'&&!run.finalizing)run.cancelled=true;
       }
       reply(true);
+      latest.set(tabId,request);
       if(run){
-        run.request=request;latest.set(tabId,request);
-        if(run.text==='✓'||run.text==='!')return notifyPanel(request,run.text==='✓'?'saved':'error',run.title,run.text);
+        run.request=request;
+        if(run.text==='✓'||run.text==='!')return notifyPanel(request,run.text==='✓'?'saved':'error',run.title,run.text,
+          partsPanel(run));
         return notifyPanel(request,'busy',run.title||'正在保存原始分片',run.text,partsPanel(run));
       }
+      if(videoId&&!tab.incognito&&(message.fresh||message.youtubeRetry))void forgetPartsResult(tabId);
       if(message.youtubeRetry)return youtubeAction(tab,request,message.youtubeRetry);
       const poll=youtubeProgress.get(tab.id);
       if(poll&&!message.fresh&&poll.expires>Date.now())return youtubeAction(tab,request,null,poll);
       youtubeProgress.delete(tab.id);
+      if(videoId&&!tab.incognito&&!message.fresh)return reopenParts(tab,videoId,request);
       return sendArticle(tab,'save',false,request);
     }).catch(()=>notifyPanel(request,'error','无法完成收藏 · 请刷新原页后重试'));
     return true;

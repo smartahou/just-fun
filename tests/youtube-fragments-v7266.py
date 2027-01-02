@@ -28,10 +28,11 @@ PRELUDE = r"""
     module.get=module.request=unexpected;
   }
   globalThis.fetch=unexpected;
-  // Exercise the actual idle cleanup path without a three-minute CI delay.
+  // Exercise both idle deadlines without waiting several minutes in CI.
   const later=setTimeout;
+  const marked=name=>require('node:fs').existsSync(require('node:path').join(__dirname,name));
   globalThis.setTimeout=(fn,ms,...args)=>later(fn,
-    ms===180000&&require('node:fs').existsSync(require('node:path').join(__dirname,'idle'))?250:ms,...args);
+    ms===180000&&marked('idle')?500:ms===360000&&marked('hold-limit')?500:ms,...args);
 })();
 """
 
@@ -133,6 +134,7 @@ def exercise(root, library, origin):
             return json.load(result)
     info=get(origin+'/api/reading/clip-status')
     assert info.get('youtubeFragments') is True,info
+    assert info.get('youtubeFragmentHold') is True,info
 
     def post(data, status=200, *, upload=False, lib=info['library'], source=origin):
         headers={'Content-Type':'application/json','Origin':source}
@@ -182,6 +184,8 @@ def exercise(root, library, origin):
                 block=data[pos:pos+48973]
                 if block:
                     assert put(job,chunk(kind,pos,block))['written']==pos+len(block)
+            if pos==0 and expected=='done':
+                assert put(job,dict(hold=True,video=min(len(video),48973),audio=min(len(audio),48973)))==dict(ok=True,held=True)
         assert movies()==before
         put(job,dict(end=True,video=len(video),audio=len(audio)))
         state=wait(job,expected)
@@ -215,11 +219,23 @@ def exercise(root, library, origin):
     for status,options in denied:
         put(job,dict(abort=True),status,**options)
     first=chunk('video',0,b'123')
+    hold=dict(hold=True,video=0,audio=0)
+    for status,options in denied:
+        put(job,hold,status,**options)
+    for malformed in [dict(hold=True,audio=0),dict(hold,video='0'),dict(hold,hold=False),
+                      dict(hold,extra=True),dict(hold,end=True),dict(hold,data='QQ==')]:
+        put(job,malformed,400)
+    assert put(job,hold)==dict(ok=True,held=True)
     put(job,chunk('video',7,b'bad'),409)
     put(job,chunk('audio',8*1024**3+1,b'bad'),409)
     assert put(job,first)['written']==3
     put(job,first,409)
     assert put(job,chunk('audio',0,b'4567'))['written']==4
+    before=get(api+'?job='+job)
+    for bad in [hold,dict(hold,video=3),dict(hold,audio=4)]:
+        put(job,bad,409)
+    assert put(job,dict(hold,video=3,audio=4))==dict(ok=True,held=True)
+    assert before==get(api+'?job='+job)
     assert put(job,chunk('video',3,b'89'))['written']==5
     put(job,dict(abort=True))
     wait(job,'failed')
@@ -240,6 +256,31 @@ def exercise(root, library, origin):
     (root/'idle').unlink()
     assert not movies()
     print('PASS same-library and origin checks, offsets, chunk limits, invalid end, idle timeout, abort and cleanup')
+
+    # Only an accepted hold renews the idle timer. Actual bytes, unlike a
+    # hold, also reset the absolute deadline for a continuous interruption.
+    for marker,renew in [('idle',True),('hold-limit',False)]:
+        (root/marker).touch()
+        job=start(work)
+        (root/marker).unlink()
+        assert put(job,hold)==dict(ok=True,held=True)
+        if renew:
+            time.sleep(.7)
+            assert put(job,first)['written']==3
+            put(job,dict(abort=True))
+            wait(job,'failed')
+        else:
+            assert '超时' in wait(job,'failed')['error']
+        put(job,hold,409)
+    (root/'hold-limit').touch()
+    job=start(work)
+    (root/'hold-limit').unlink()
+    assert put(job,first)['written']==3
+    time.sleep(.7)
+    assert put(job,dict(hold,video=3))==dict(ok=True,held=True)
+    put(job,dict(abort=True))
+    wait(job,'failed')
+    print('PASS bounded holds, exact offsets, unchanged progress and renewed deadlines on media writes')
 
     picture='testsrc2=s=320x180:r=30:d=5'
     sound='sine=f=231:sample_rate=48000:duration=5'

@@ -44,13 +44,57 @@ def html(tracks):
           const sb=ms.addSourceBuffer(mime),data=Uint8Array.from(atob(media[type]),v=>v.charCodeAt(0));
           if(window.resumeHistory&&type==='audio')sb.timestampOffset=2;
           const cuts=[0,10,4096,data.length];
+          if(window.midroll)cuts.splice(3,0,window.breakOffsets[type]);
           let i=0;
-          const append=()=>{if(i<3)sb.appendBuffer(data.subarray(cuts[i],cuts[++i]))};
+          const append=()=>{
+            if(i===cuts.length-1)return;
+            const push=()=>sb.appendBuffer(data.subarray(cuts[i],cuts[++i]));
+            if(window.midroll&&i===3)window.midroll(push);
+            else push();
+          };
           sb.addEventListener('updateend',append);append();
         }
       });
     };
     </script>"""
+
+def midroll(root,tracks):
+    # Play a separate, deliberately different clip. Hold the two main tracks
+    # after their first fragment, then let the same SourceBuffers continue.
+    path=root/'ad.mp4'
+    subprocess.run(['ffmpeg','-nostdin','-v','error','-f','lavfi','-i','color=red:s=320x180:r=24:d=1.5',
+                    '-an','-c:v','libx264','-preset','ultrafast','-movflags','dash+empty_moov',str(path)],
+                   check=True,timeout=20)
+    offsets={k:v.index(b'moof',v.index(b'moof')+4)-4 for k,v in tracks.items()}
+    assert min(offsets.values())>4096,offsets
+    return """
+    window.breakOffsets="""+json.dumps(offsets)+""";
+    const resume=[];
+    window.midroll=push=>{
+      if(resume.push(push)!==2)return;
+      const ad=document.createElement('video'),source=new MediaSource();
+      root.classList.add('ad-showing','ad-interrupting');
+      const original=root.getVideoData;
+      root.getVideoData=()=>({video_id:'samplead001'});
+      ad.className='html5-main-video';
+      ad.muted=true;
+      root.prepend(ad);
+      ad.addEventListener('ended',()=>{
+        window.adEnded=ad.currentTime;
+        ad.remove();
+        root.getVideoData=original;
+        root.classList.remove('ad-showing','ad-interrupting');
+        for(const next of resume)next();
+      });
+      source.addEventListener('sourceopen',()=>{
+        const sb=source.addSourceBuffer('video/mp4; codecs="avc1.42c01e"');
+        sb.addEventListener('updateend',()=>source.endOfStream(),{once:true});
+        sb.appendBuffer(Uint8Array.from(atob('"""+base64.b64encode(path.read_bytes()).decode()+"""'),v=>v.charCodeAt(0)));
+        ad.play();
+      },{once:true});
+      ad.src=URL.createObjectURL(source);
+    };
+    """
 
 def check(page, tracks):
     page.route('**/*',lambda route: route.fulfill(content_type='text/html',body=html(tracks)) if route.request.url==WATCH else route.abort())
@@ -124,21 +168,63 @@ def popup(context,root,origin,library):
     result=action['trigger'](page,worker,'!',interact=cancel_from_panel)
     assert '分段保存已取消' in result and not list(library.glob('*yt-'+ID+'*.mp4')),result
     assert worker.evaluate('segmentRuns.size')==0
+    # Even an ad already playing when the action opens must lead to a
+    # cancellable wait. Do not start a transfer or touch that player.
+    page.evaluate("""() => {
+      root.classList.add('ad-showing');window.startedDuringAd=false;
+      root.loadVideoById=()=>{window.startedDuringAd=true;};
+    }""")
+    worker.evaluate('observedClicks.length=activatedTabs.length=0')
+    def cancel_ad(text):
+        if '分段保存已取消' in text:
+            return
+        return save_from_panel(text)+""";
+          const cancel=setInterval(()=>{
+            const stop=document.querySelector('#stopParts');
+            if(!stop.hidden&&document.querySelector('#title').innerText.includes('广告')){
+              clearInterval(cancel);
+              stop.click();
+            }
+          },20);"""
+    result=action['trigger'](page,worker,'!',interact=cancel_ad,reopen=True)
+    assert '分段保存已取消' in result and not page.evaluate('window.startedDuringAd'),result
+    assert not list(library.glob('*yt-'+ID+'*.mp4'))
+    page.evaluate("root.classList.remove('ad-showing')")
+    print('PASS opening during pre-roll, waiting and cancelling without touching the player')
     # A live page may resume after loadVideoById, despite requesting t=0.
     # The worker must discard that startup data and bind both new tracks
     # in a fresh document, before movie_player exists.
     page.evaluate("() => { root.loadVideoById=window.originalLoad; window.resumeHistory=true; }")
+    interrupt=midroll(root,tracks)
     def fresh_document(route):
         body="<html><body><script>setTimeout(()=>{"+\
              "const host=document.createElement('div');document.body.appendChild(host);"+\
              "host.innerHTML="+json.dumps(html(tracks).split('<script>')[0])+";"+\
-             html(tracks).split('<script>')[1].split('</script>')[0]+\
+             html(tracks).split('<script>')[1].split('</script>')[0]+interrupt+\
              "root.loadVideoById(info.videoDetails.videoId,0);},600)</script></body></html>"
         route.fulfill(content_type='text/html',body=body)
     page.route(WATCH+'&t=0s',fresh_document)
     worker.evaluate('observedClicks.length=activatedTabs.length=0')
-    result=action['trigger'](page,worker,'!',interact=save_from_panel,reopen=True)
+    worker.evaluate("""()=>{
+      globalThis.adPanel=[];
+      chrome.runtime.onMessage.addListener((msg,sender)=>{
+        if(sender.url===chrome.runtime.getURL('popup.html')&&msg.adSnapshot)adPanel.push(msg.adSnapshot);
+      });
+    }""")
+    def observe_ad(text):
+        click=save_from_panel(text)
+        if click:
+            return """new MutationObserver(()=>{
+              const title=document.querySelector('#title').innerText,stop=document.querySelector('#stopParts');
+              if(title.includes('广告'))chrome.runtime.sendMessage({adSnapshot:{title,
+                canStop:!!stop.getClientRects().length&&!stop.disabled}});
+            }).observe(document.body,{childList:true,subtree:true});"""+click
+    result=action['trigger'](page,worker,'!',interact=observe_ad,reopen=True)
     assert '已存入媒体库' in result,result
+    snapshots=worker.evaluate('adPanel')
+    assert any(item['canStop'] for item in snapshots),snapshots
+    assert page.evaluate('window.adEnded>=1.4')
+    print('PASS visible, cancellable mid-roll wait and return to the original player',snapshots[0])
     assert page.url==WATCH+'&t=0s',page.url
     result=worker.evaluate("""async () => {
       const [tab]=await chrome.tabs.query({active:true,lastFocusedWindow:true});
@@ -146,6 +232,9 @@ def popup(context,root,origin,library):
     }""")
     print('segment action',result)
     assert result[0]=='✓' and not result[2],result
+    worker.evaluate('observedClicks.length=activatedTabs.length=0')
+    receipt=action['trigger'](page,worker,'✓',reopen=True)
+    assert '已存入媒体库' in receipt and '640×360' in receipt,receipt
     [movie]=library.glob('*yt-'+ID+'*.mp4')
     for track,kind in [('video','v'),('audio','a')]:
         def packets(path):

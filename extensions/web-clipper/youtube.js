@@ -22,11 +22,12 @@ function jfYouTubePage(raw){
 // Runs once in the active YouTube document if anonymous collection failed.
 // Never inspect credentials or alter media URLs. A player can expose a
 // complete file, separate tracks, or only an opaque playback stream.
-function jfReadYouTubePlayer(expectedUrl,id){
+function jfReadYouTubePlayer(expectedUrl,id,reportAd=false){
   if(location.href!==expectedUrl)return null;
   const root=document.querySelector('ytd-reel-video-renderer[is-active] .html5-video-player')||
     document.getElementById('movie_player');
-  if(root?.classList.contains('ad-showing')||root?.classList.contains('ad-interrupting'))return null;
+  if(root?.classList.contains('ad-showing')||root?.classList.contains('ad-interrupting'))
+    return reportAd&&location.pathname==='/watch'&&new URL(location.href).searchParams.get('v')===id?{ad:true}:null;
   const video=root?.querySelector('video.html5-main-video')||root?.querySelector('video');
   if(video?.mediaKeys)return null;
   const current=root?.getVideoData?.()?.video_id;

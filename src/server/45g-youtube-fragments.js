@@ -14,23 +14,42 @@ function jfYoutubeFragmentPlan(input,id){
 // the destination. Acknowledgements refer to the selected track's next byte.
 function jfYoutubeReceiveFragments(tracks,progress,signal){
   return new Promise((resolve,reject)=>{
-    let timer,busy=false,closed=false,checkAt=0;
+    let timer,holdLimit,busy=false,closed=false,checkAt=0;
     const cancel=()=>finish(new JfVideoImportError('原始分段接收超时，未保存'));
     function finish(error){
       if(closed)return;
       closed=true;
       clearTimeout(timer);
+      clearTimeout(holdLimit);
       signal.removeEventListener('abort',cancel);
       jfYoutubeTransfers.delete(progress);
       if(error)reject(error);else resolve();
     }
-    const arm=()=>{timer=setTimeout(cancel,180000);};
+    function arm(){
+      clearTimeout(timer);
+      timer=setTimeout(cancel,180000);
+    }
+    // A waiting player can renew the idle timer, but only media bytes can
+    // begin another six-minute window. Neither extends the job's own signal.
+    function armAfterWrite(){
+      clearTimeout(holdLimit);
+      holdLimit=setTimeout(cancel,360000);
+      arm();
+    }
     signal.addEventListener('abort',cancel,{once:true});
     jfYoutubeTransfers.set(progress,async row=>{
       if(busy||closed)throw jfReaderError(409,'当前分段尚未写完');
       const allowed=keys=>Object.keys(row).every(k=>k==='job'||keys.includes(k));
+      if(Object.hasOwn(row,'hold')){
+        if(row.hold!==true||!allowed(['hold','video','audio'])||
+            ![row.video,row.audio].every(n=>Number.isSafeInteger(n)&&n>=0))
+          throw jfReaderError(400,'分段等待信息无效');
+        if(row.video!==tracks.video.size||row.audio!==tracks.audio.size)
+          throw jfReaderError(409,'传输位置已改变');
+        arm();
+        return {ok:true,held:true};
+      }
       busy=true;
-      clearTimeout(timer);
       try{
         if(row.abort===true&&allowed(['abort'])){
           finish(new JfVideoImportError('原始分段传输已取消'));
@@ -52,6 +71,8 @@ function jfYoutubeReceiveFragments(tracks,progress,signal){
         if(!data?.length||data.length>524288||data.toString('base64')!==row.data)
           throw new JfVideoImportError('原始分段数据无效');
         if(progress.bytes+data.length>JF_DLP_MAX)throw new JfVideoImportError(jfDlpLimit);
+        clearTimeout(timer);
+        clearTimeout(holdLimit);
         if(progress.bytes>=checkAt){
           const volume=await fs.promises.statfs(CACHE_DIR).catch(()=>null);
           if(volume&&volume.bsize*volume.bavail<progress.bytes+data.length*2)
@@ -60,8 +81,10 @@ function jfYoutubeReceiveFragments(tracks,progress,signal){
         }
         signal.throwIfAborted();
         await track.handle.writeFile(data);
+        signal.throwIfAborted();
         progress.bytes+=data.length;
         track.size+=data.length;
+        armAfterWrite();
         return {ok:true,written:track.size};
       }catch(error){
         if(error.status===409)throw error;
@@ -69,11 +92,10 @@ function jfYoutubeReceiveFragments(tracks,progress,signal){
         throw jfReaderError(400,'原始分段传输已中止');
       }finally{
         busy=false;
-        if(!closed)arm();
       }
     });
     progress.phase='fragments';
-    arm();
+    armAfterWrite();
   });
 }
 
