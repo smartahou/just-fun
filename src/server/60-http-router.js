@@ -178,7 +178,7 @@ function startServer() {
                 throw jfReaderError(409,'接收的媒体库已切换');
               if(url.pathname.startsWith('/api/reading/clip-'))jfWebLocal(req,server.address().port);
               if(url.pathname==='/api/reading/clip-status'&&req.method==='GET')
-                sendJson(res,{ok:true,library:catalog.libraryId,xVideo:true,youtube:true,youtubeBrowser:true,youtubeAlternates:true,youtubeFragments:true,youtubeFragmentHold:true,bilibili:true});
+                sendJson(res,{ok:true,library:catalog.libraryId,xVideo:true,youtube:true,youtubeBrowser:true,youtubeAlternates:true,youtubeFragments:true,youtubeFragmentHold:true,youtubeResume:true,bilibili:true});
               else if(url.pathname==='/api/reading/clip-lookup'&&req.method==='POST'){
                 const body=await parseBody(req);
                 if(body.kind==='video')sendJson(res,{ok:true,...jfVideoLookup(body.id)});
@@ -1577,6 +1577,8 @@ function startServer() {
     server.listen(nextPort,HOST);
   });
   server.listen(nextPort,HOST,()=>{
+    jfYoutubeSweepCheckpoints().catch(()=>{});
+    setInterval(()=>jfYoutubeSweepCheckpoints().catch(()=>{}),3600000).unref();
     const address=server.address();
     const actualPort=address && address.port;
     jfHlsServerPort=actualPort;

@@ -198,8 +198,8 @@ function notifyPanel(request,state,title,text='',work=''){
 }
 function partsPanel(run){
   if(run.text==='✓')return '';
-  if(run.text==='!')return run.cancelled?'':{parts:'offer',id:run.id};
-  return {parts:run.finalizing?'verify':run.cancelled?'stopping':'running'};
+  if(run.text==='!')return run.cancelled&&!run.paused?'':{parts:'offer',id:run.id,resume:!!run.kept};
+  return {parts:run.finalizing?'verify':run.cancelled?'stopping':'running',pausable:!!run.pausable};
 }
 function partsVideo(url){
   const clip=jfYouTubePage(url);
@@ -211,26 +211,26 @@ function forgetPartsResult(tabId){
   return session.remove('parts:'+tabId).catch(()=>{});
 }
 async function rememberPartsResult(run,text,title){
-  if(run.incognito||run.cancelled||title==='分段保存已取消')return;
+  if(run.incognito||run.cancelled&&!run.paused||title==='分段保存已取消')return;
   const {tabId,id}=run;
   const fingerprint=await digest(id);
   if(segmentRuns.get(tabId)!==run||latest.get(tabId)!==run.request)return;
-  const saved=text==='✓';
+  const saved=text==='✓',resume=!saved&&!!run.kept;
   const cause=['等待广告结束超时','广告期间正片轨道发生变化','广告后播放源已变化',
     '等待画面分片超时','等待音频分片超时','等待音画分片超时','媒体库响应超时',
     '播放画质过低','本机接收速度不足','分片不完整','播放器响应超时','播放源已切换',
-    '播放源已变化','视频已切换或不可用','音画中间缺少分片','原视频页已关闭','音画格式发生变化',
+    '画质或时长已变化','断点不匹配','播放源已变化','视频已切换或不可用','音画中间缺少分片','原视频页已关闭','音画格式发生变化',
     '请只保留一个接收媒体库','请在此浏览器打开新版 Just Fun'].find(word=>title.includes(word));
   const description=saved?'视频已存入媒体库'+(title.match(/ · \d{1,5}×\d{1,5}$/)?.[0]||''):
-    '分段保存中断'+(cause?' · '+cause:'');
-  await session.set({['parts:'+tabId]:{fingerprint,saved,title:description,expires:Date.now()+600000}}).catch(()=>{});
+    resume&&run.paused?'分段保存已暂停':'分段保存中断'+(cause?' · '+cause:'')+(resume?' · 断点已保留':'');
+  await session.set({['parts:'+tabId]:{fingerprint,saved,resume,title:description,expires:Date.now()+600000}}).catch(()=>{});
 }
-function startParts(tab,request){
+function startParts(tab,request,background=false){
   if(!segmentRuns.has(tab.id)){
     if(!tab.incognito)void forgetPartsResult(tab.id);
     youtubeProgress.delete(tab.id);
   }
-  return saveYouTubeParts(tab,request);
+  return saveYouTubeParts(tab,request,background);
 }
 async function reopenParts(tab,id,request){
   const tabId=tab.id,key='parts:'+tabId;
@@ -243,7 +243,7 @@ async function reopenParts(tab,id,request){
     return sendArticle(tab,'save',false,request);
   }
   notifyPanel(request,receipt.saved?'saved':'error',receipt.title,receipt.saved?'✓':'!',
-    receipt.saved?'':{parts:'offer',id});
+    receipt.saved?'':{parts:'offer',id,resume:!!receipt.resume});
 }
 function badge(source,text,title,color='#196958',work=''){
   return Promise.all([source,...(source.followers||[])].map(tab=>paint(tab,source,text,title,color,work)));
@@ -300,7 +300,7 @@ async function receivers(preview=false,privateSource=false){
       const target={id,windowId,origin,documentId:probe.documentId};
       if(!preview){
         if(!probe.result.quick)continue;
-        const {library,xVideo,youtube,youtubeBrowser,youtubeAlternates,youtubeFragments,youtubeFragmentHold,bilibili}=await call(target,'clip-status');
+        const {library,xVideo,youtube,youtubeBrowser,youtubeAlternates,youtubeFragments,youtubeFragmentHold,youtubeResume,bilibili}=await call(target,'clip-status');
         if(!/^[0-9a-f]{24}$/.test(library))continue;
         target.library=library;
         target.xVideo=xVideo;
@@ -309,6 +309,7 @@ async function receivers(preview=false,privateSource=false){
         target.youtubeAlternates=youtubeAlternates;
         target.youtubeFragments=youtubeFragments;
         target.youtubeFragmentHold=youtubeFragmentHold;
+        target.youtubeResume=youtubeResume;
         target.bilibili=bilibili;
       }
       const key=preview?origin:new URL(origin).port+':'+target.library;
@@ -854,7 +855,9 @@ chrome.runtime.onInstalled.addListener(()=>{
       documentUrlPatterns:['https://*.bilibili.com/*']});
     chrome.contextMenus.create({id:'youtube',title:'保存 YouTube 视频到 Just Fun',contexts:['page','video','link'],
       documentUrlPatterns:jfYouTubeHosts.map(host=>'https://'+host+'/*')});
-    chrome.contextMenus.create({id:'youtube-parts',title:'分段保存 / 停止（本页静音从头加载）',contexts:['action','page'],
+    chrome.contextMenus.create({id:'youtube-parts',title:'分段保存 / 停止（本页静音）',contexts:['action','page'],
+      documentUrlPatterns:['https://www.youtube.com/watch*','https://youtube.com/watch*']});
+    chrome.contextMenus.create({id:'youtube-background',title:'后台分段保存（另开一页继续观看）',contexts:['action','page'],
       documentUrlPatterns:['https://www.youtube.com/watch*','https://youtube.com/watch*']});
     chrome.contextMenus.create({id:'youtube-check',title:'检查 YouTube 原文件',contexts:['page','action'],
       documentUrlPatterns:jfYouTubeHosts.map(host=>'https://'+host+'/*')});
@@ -867,6 +870,7 @@ chrome.runtime.onInstalled.addListener(()=>{
 });
 chrome.contextMenus.onClicked.addListener((info,tab)=>{
   if(info.menuItemId==='youtube-parts'&&!segmentRuns.get(tab.id)?.finalizing)return startParts(tab);
+  if(info.menuItemId==='youtube-background'&&!segmentRuns.has(tab.id))return startParts(tab,undefined,true);
   if(info.menuItemId==='youtube-check')return checkYouTubeSource(tab).catch(()=>{});
   if(info.menuItemId==='douyin')return collect(tab,'save');
   if(info.menuItemId==='youtube'&&!tab.incognito)void forgetPartsResult(tab.id);
@@ -914,14 +918,19 @@ chrome.runtime.onMessage.addListener((message,sender,reply)=>{
       // action panel only subscribes to progress for its current document.
       if(message.parts){
         if(latest.get(tabId)!==request||!videoId||videoId!==message.id||
-            !['start','stop'].includes(message.parts)||message.parts==='stop'&&run?.request!==request){
+            !['start','background','stop','pause'].includes(message.parts)||
+            ['stop','pause'].includes(message.parts)&&(run?.request!==request||run.finalizing||run.cancelled)||
+            message.parts==='pause'&&!run?.pausable){
           reply(false);return;
         }
         if(!run){
           reply(true);
-          return startParts(tab,request);
+          return startParts(tab,request,message.parts==='background');
         }
-        if(message.parts==='stop'&&!run.finalizing)run.cancelled=true;
+        if(message.parts==='stop'||message.parts==='pause'){
+          run.paused=message.parts==='pause';
+          run.cancelled=true;
+        }
       }
       reply(true);
       latest.set(tabId,request);

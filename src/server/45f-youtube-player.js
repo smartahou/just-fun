@@ -76,9 +76,18 @@ function jfYoutubePlan(input,id){
 // upload path. The channel exists only while this one track is waiting.
 const jfYoutubeTransfers=new WeakMap();
 async function jfYoutubeChunk(row){
-  const progress=jfVideoJobs.get(row?.job)?.progress;
+  const state=jfVideoJobs.get(row?.job),progress=state?.progress;
   const put=jfYoutubeTransfers.get(progress);
-  if(put&&progress.phase==='fragments')return put(row);
+  if(put&&progress.phase==='fragments'){
+    const reply=await put(row);
+    // A new request for the same work must see the saved prefix, not a
+    // still-exclusive job or a checkpoint whose files are still open.
+    if(row.abort===true){
+      await state.finished;
+      if(row.keep&&progress.kept)reply.kept=true;
+    }
+    return reply;
+  }
   if(!put||row.track!==progress.browserTrack||(row.variant??0)!==progress.browserVariant)
     throw jfReaderError(409,'当前视频任务未在等待此音轨或画面');
   return {ok:true,written:await put(row)};

@@ -15,14 +15,15 @@ const authorize=document.getElementById('authorize'),guide=document.getElementBy
 const sessionHelp=document.getElementById('sessionHelp');
 const iiilab=document.getElementById('iiilab');
 const parts=document.getElementById('parts'),stopParts=document.getElementById('stopParts');
+const backgroundParts=document.getElementById('backgroundParts'),pauseParts=document.getElementById('pauseParts');
 const partsHint=document.getElementById('partsHint'),partsMeter=document.getElementById('partsMeter');
 let request,timer,sourceWindow,ticket,alternative,sourceTab,sourceId,offerParts;
 async function controlParts(action){
   if(!sourceId)return;
-  const button=action==='start'?parts:stopParts;
+  const button={start:parts,background:backgroundParts,pause:pauseParts,stop:stopParts}[action];
   if(button.hidden||button.disabled)return;
   button.disabled=true;
-  show('busy',action==='start'?'正在检查原始分片':'正在停止分段保存','');
+  show('busy',action==='pause'?'正在保留断点':action==='stop'?'正在停止分段保存':'正在检查原始分片','');
   try{
     const accepted=await chrome.runtime.sendMessage({capture:true,tabId:sourceTab,request,parts:action,id:sourceId});
     if(!accepted)show('error','当前视频或任务已切换','请重新打开扩展。');
@@ -30,6 +31,8 @@ async function controlParts(action){
   finally{button.disabled=false;}
 }
 parts.onclick=()=>controlParts('start');
+backgroundParts.onclick=()=>controlParts('background');
+pauseParts.onclick=()=>controlParts('pause');
 stopParts.onclick=()=>controlParts('stop');
 iiilab.onclick=async()=>{
   const id=alternative;
@@ -51,13 +54,17 @@ iiilab.onclick=async()=>{
 function toggleHelp(open){
   sessionHelp.hidden=authorize.hidden=!open;
   iiilab.hidden=open||!alternative;
-  partsHint.hidden=parts.hidden=open||!offerParts;
+  partsHint.hidden=backgroundParts.hidden=parts.hidden=open||!offerParts;
   guide.setAttribute('aria-expanded',String(open));
 }
 guide.onclick=()=>toggleHelp(sessionHelp.hidden);
 function setupAuthorization(state,work){
   ticket=state==='error'&&['file','pick','setup'].includes(work?.mode)?work:null;
   offerParts=state==='error'&&work?.parts==='offer'&&work.id===sourceId;
+  if(offerParts){
+    parts.querySelector('span').textContent=work.resume?'继续保存':'分段保存';
+    partsHint.textContent=work.resume?'断点最多保留 24 小时，本页静音续传。':'本页静音从头加载，有断点时续传。';
+  }
   alternative=state==='error'&&work?.external&&/^yt-[\w-]{11}$/.test(work.id)?work.id:null;
   guide.hidden=!ticket;
   toggleHelp(false);
@@ -77,6 +84,7 @@ function show(state,title,description,work,percent){
   setupAuthorization(state,work);
   const running=state==='busy'&&work?.parts==='running';
   stopParts.hidden=!running;
+  pauseParts.hidden=!running||!work.pausable;
   partsMeter.hidden=!running||percent===undefined;
   if(!partsMeter.hidden)partsMeter.value=percent;
   if(state==='busy'&&work?.parts==='stopping'){
@@ -85,10 +93,12 @@ function show(state,title,description,work,percent){
   }
   if(alternative&&title==='YouTube 要求验证')description='播放后重试，或到 iiiLab 粘贴链接解析。';
   if(ticket&&!description&&title==='YouTube 需要登录验证')description='请在当前页登录并播放后重试。';
+  if(offerParts&&work.resume)state='queued';
   document.body.dataset.state=state;
   document.querySelector('#symbol path').setAttribute('d',offerParts?paths.layers:ticket?paths.disabled:paths[state]);
   heading.textContent=title;
-  detail.textContent=description;
+  // Keep speed and ETA on a single line as the numbers change.
+  detail.textContent=running?description.replace(/ · (?=\d+(?:\.\d+)? [KM]iB\/s)/,'\n'):description;
   detail.hidden=!description;
   retry.hidden=state!=='error';
   const preview=/^x-(\d{1,24})$/.exec(work||'');

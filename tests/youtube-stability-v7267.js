@@ -172,7 +172,7 @@ async function runJob({initial=0,parts,freeze=false,hold=true,startAd=false}){
   assert(!tab.mutedInfo.muted);
   return {seen,uploads,calls,elapsed:now-100000};
 }
-const part={width:640,height:360,through:55,tracks:2,audioEnd:55,videoEnd:55};
+const part={width:640,height:360,through:55,tracks:2,audioEnd:55,videoEnd:55,audioBytes:1,videoBytes:1};
 const one=track=>({...part,track,data:'AA=='});
 test('pre-roll allocates no job, 90s mid-roll keeps exact offsets, then both tracks finish',async()=>{
   const {seen,uploads}=await runJob({initial:2000,parts:(n,ms)=>
@@ -184,7 +184,7 @@ test('pre-roll allocates no job, 90s mid-roll keeps exact offsets, then both tra
 });
 test('continuous audio cannot conceal a frozen video track',async()=>{
   const {seen,uploads,elapsed}=await runJob({parts:n=>n>100?{...part,end:true}:
-    {...one('audio'),audioEnd:Math.min(100,55+n)}});
+    n===1?one('video'):{...one('audio'),audioEnd:Math.min(100,55+n),audioBytes:n-1}});
   assert.equal(seen.at(-1).label,'!');
   assert.match(seen.at(-1).title,/画面分片/);
   assert(seen.some(row=>row.label==='55%'&&row.title.includes('画面分片')));

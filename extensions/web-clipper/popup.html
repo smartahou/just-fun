@@ -29,7 +29,7 @@
     h1,p{margin:0;overflow-wrap:anywhere}
     h1{font-size:15px;font-weight:640;line-height:1.45}
     p{margin-top:4px;color:var(--soft);text-wrap:pretty}
-    [data-state=error] #detail{white-space:pre-line}
+    #detail{white-space:pre-line;font-variant-numeric:tabular-nums}
     #partsHint{font-size:12px;margin:8px 0 0 50px}
     #partsMeter{display:block;width:100%;height:5px;margin-top:14px;accent-color:var(--tint);border-radius:4px;overflow:hidden}
     #partsMeter::-webkit-progress-bar{background:var(--line)}
@@ -39,6 +39,7 @@
     #guide:hover,#guide[aria-expanded=true]{color:var(--tint);background:var(--line)}
     :is(#authorize,#iiilab,#parts){color:var(--bg);background:var(--tint);gap:6px}
     :is(#authorize,#iiilab,#parts):hover{box-shadow:0 0 0 3px var(--line)}
+    #backgroundParts,#pauseParts{padding:8px;border-radius:50%}
     #stopParts{color:var(--warn);gap:5px}
     #sessionHelp{margin-top:14px;padding:10px 12px;background:var(--surface);border-radius:12px}
     #sessionHelp p{margin-top:6px;font-size:12px}
@@ -67,7 +68,7 @@
       <p id="detail">文章、选段、抖音、X、YouTube 或 B 站视频</p>
     </div>
   </main>
-  <p id="partsHint" hidden>本页将静音并从头加载，请保持打开。</p>
+  <p id="partsHint" hidden>本页静音从头加载，有断点时续传。</p>
   <progress id="partsMeter" aria-label="分段保存进度" hidden max="100"></progress>
   <aside id="sessionHelp" hidden>
     <b>本机授权</b>
@@ -80,11 +81,17 @@
     </button>
     <button id="open" hidden>打开作品详情</button>
     <button id="retry" hidden>重试</button>
+    <button id="backgroundParts" hidden title="后台分段保存，另开一页继续观看" aria-label="后台分段保存，另开一页继续观看">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 8V5a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2h-3"/><rect x="3" y="8" width="13" height="13" rx="3"/><path d="m8 12 4 2.5L8 17z" fill="currentColor" stroke="none"/></svg>
+    </button>
     <button id="parts" hidden aria-describedby="partsHint">
       <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3v12m-5-5 5 5 5-5M3 20h4m3 0h4m3 0h4"/></svg>
-      分段保存
+      <span>分段保存</span>
     </button>
-    <button id="stopParts" hidden aria-label="停止分段保存" title="停止分段保存">
+    <button id="pauseParts" hidden aria-label="暂停并保留断点" title="暂停并保留断点">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 5v14m8-14v14" stroke-width="3"/></svg>
+    </button>
+    <button id="stopParts" hidden aria-label="停止分段保存并丢弃断点" title="停止并丢弃本次断点">
       <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="6" y="6" width="12" height="12" rx="2"/></svg>
       停止
     </button>

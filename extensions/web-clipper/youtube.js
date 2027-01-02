@@ -74,7 +74,7 @@ function jfReadYouTubePlayer(expectedUrl,id,reportAd=false){
       video.videoWidth&&video.videoHeight&&!sources.some(s=>s.url===video.currentSrc))
     sources.push({url:video.currentSrc,mime:'video/mp4',width:video.videoWidth,height:video.videoHeight,
       combined:true,bitrate:0,fps:0});
-  return {id,duration,listed,linked,sabr,width,height,title:String(details.title||'').slice(0,256),author:String(details.author||'').slice(0,100),sources};
+  return {id,duration,listed,linked,sabr,width,height,position:video?.currentTime,title:String(details.title||'').slice(0,256),author:String(details.author||'').slice(0,100),sources};
 }
 
 // Normalize the untrusted MAIN-world response again in the worker. Do not

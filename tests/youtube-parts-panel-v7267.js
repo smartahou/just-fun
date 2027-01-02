@@ -167,3 +167,30 @@ test('reopened timeout explains what stalled without storing the page message',a
   assert.match(out[0].title,/等待画面分片超时/);
   assert.doesNotMatch(out[0].title,/PRIVATE/);
 });
+
+test('pause is unavailable until an acknowledged checkpoint and a paused receipt offers resume',async()=>{
+  const {run,start,send,out,finish,store}=setup();
+  start();
+  assert.equal(await send('first',{parts:'pause',id}),false);
+  run.pausable=true;
+  await send('panel');
+  assert.equal(out.at(-1).work.pausable,true);
+  assert.equal(await send('first',{parts:'pause',id}),false);
+  assert.equal(await send('panel',{parts:'pause',id}),true);
+  assert(run.paused&&run.cancelled);
+  run.kept=true;
+  await finish('!','分段保存已暂停 · PRIVATE');
+  const again=setup(store);
+  await again.send('new');
+  assert.equal(again.out.at(-1).work.resume,true);
+  assert.match(again.out.at(-1).title,/暂停/);
+  assert.doesNotMatch(JSON.stringify(store),/PRIVATE|localTEST01|youtube\.com/);
+});
+test('only the current panel can initiate a separate viewing tab',async()=>{
+  const {worker,out,send,tab}=setup();
+  worker.latest.set(tab.id,'now');
+  worker.saveYouTubeParts=async(tab,req,background)=>out.push({background});
+  assert.equal(await send('old',{parts:'background',id}),false);
+  assert.equal(await send('now',{parts:'background',id}),true);
+  assert.equal(out.at(-1).background,true);
+});

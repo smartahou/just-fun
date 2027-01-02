@@ -510,7 +510,7 @@ function jfVideoImport(body,boundLocal=false){
   const state={id,progress,target:task.target,exclusive:fragments||!!retry&&!player};
   jfVideoJobs.set(job,state);
   const run=source.extractor?jfDlpRun(task,progress):jfVideoRun(task,sources,progress);
-  run.then(()=>{progress.stage='done';},error=>{
+  state.finished=run.then(()=>{progress.stage='done';},error=>{
     progress.stage='failed';
     if(source.extractor==='youtube'&&error instanceof JfVideoImportError&&(error.youtubeAuth||error.youtubePlayer)){
       if(error.youtubeAuth)progress.youtubeAuth=error.youtubeAuth;

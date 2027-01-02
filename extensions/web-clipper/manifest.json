@@ -2,7 +2,7 @@
   "manifest_version": 3,
   "name": "Just Fun · 一键收藏",
   "description": "一键收藏网页正文、选段、抖音、X（Twitter）、YouTube 和 B 站视频到本机 Just Fun。优先选择高分辨率，YouTube 可逐条使用本机授权。",
-  "version": "2.9.1",
+  "version": "2.10.0",
   "minimum_chrome_version": "106",
   "permissions": ["activeTab", "scripting", "storage", "contextMenus", "alarms"],
   "host_permissions": ["http://127.0.0.1/*", "http://localhost/*"],
